@@ -1,4 +1,4 @@
-export type ProductSheetGroup = "800ML" | "425MLX24" | "425MLX6" | "ALL"
+export type ProductSheetGroup = "800MLX20" | "800MLX12" | "425MLX24" | "425MLX6" | "ALL"
 
 export type ProductDecisionCategoryValue = "HOLD" | "RELEASE" | "DISPOSED" | "INTERNAL"
 
@@ -135,7 +135,8 @@ export interface ExtractedCoaDocument {
 }
 
 export const PRODUCT_SHEET_TABS: Array<{ id: ProductSheetGroup; label: string; shortLabel: string }> = [
-  { id: "800ML", label: "800MLX20, 800MLX12", shortLabel: "800MLX20, 800MLX12" },
+  { id: "800MLX20", label: "800MLX20", shortLabel: "800MLX20" },
+  { id: "800MLX12", label: "800MLX12", shortLabel: "800MLX12" },
   { id: "425MLX24", label: "425MLX24", shortLabel: "425MLX24" },
   { id: "425MLX6", label: "425MLX6", shortLabel: "425MLX6" },
   { id: "ALL", label: "All SKUs", shortLabel: "ALL" },
@@ -170,10 +171,10 @@ export function normalizeProductTypeToSku(rawProductType: string): {
 } | null {
   const key = (rawProductType || "").trim().toLowerCase().replace(/\s+/g, "")
   if (key === "p800_20" || key === "800mlx20") {
-    return { sku: "800MLX20", bottleSize: "800", sheetGroup: "800ML" }
+    return { sku: "800MLX20", bottleSize: "800", sheetGroup: "800MLX20" }
   }
   if (key === "p800_12" || key === "800mlx12") {
-    return { sku: "800MLX12", bottleSize: "800", sheetGroup: "800ML" }
+    return { sku: "800MLX12", bottleSize: "800", sheetGroup: "800MLX12" }
   }
   if (key === "p425_24" || key === "425mlx24") {
     return { sku: "425MLX24", bottleSize: "425", sheetGroup: "425MLX24" }

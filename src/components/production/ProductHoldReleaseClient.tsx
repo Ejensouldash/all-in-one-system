@@ -106,7 +106,7 @@ export function ProductHoldReleaseClient({
   const [monthsList, setMonthsList] = useState<string[]>(availableMonths)
 
   // Sheet & Filter State
-  const [activeSheet, setActiveSheet] = useState<ProductSheetGroup>("800ML")
+  const [activeSheet, setActiveSheet] = useState<ProductSheetGroup>("800MLX20")
   const [searchQuery, setSearchQuery] = useState("")
   const [weekFilter, setWeekFilter] = useState<string>("ALL")
   const [monthFilter, setMonthFilter] = useState<string>("ALL")
@@ -192,7 +192,8 @@ export function ProductHoldReleaseClient({
 
   const sheetCounts = useMemo(() => {
     const counts: Record<ProductSheetGroup, number> = {
-      "800ML": 0,
+      "800MLX20": 0,
+      "800MLX12": 0,
       "425MLX24": 0,
       "425MLX6": 0,
       ALL: baseFilteredRows.length,

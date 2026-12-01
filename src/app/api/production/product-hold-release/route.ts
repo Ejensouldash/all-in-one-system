@@ -12,7 +12,7 @@ import type {
 
 export const runtime = "nodejs"
 
-const VALID_SHEETS = new Set<ProductSheetGroup>(["800ML", "425MLX24", "425MLX6", "ALL"])
+const VALID_SHEETS = new Set<ProductSheetGroup>(["800MLX20", "800MLX12", "425MLX24", "425MLX6", "ALL"])
 const VALID_DECISIONS = new Set<ProductDecisionCategoryValue>(["HOLD", "RELEASE", "DISPOSED", "INTERNAL"])
 const VALID_LAB_STATUSES = new Set<ProductLabStatusValue>([
   "NOT_SENT",

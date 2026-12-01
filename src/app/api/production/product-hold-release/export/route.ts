@@ -7,7 +7,8 @@ import { LAB_STATUS_LABELS, type ProductHoldReleaseRow } from "@/lib/production/
 export const runtime = "nodejs"
 
 const SHEET_DEFS = [
-  { id: "800ML", name: "800MLX20, 800MLX12" },
+  { id: "800MLX20", name: "800MLX20" },
+  { id: "800MLX12", name: "800MLX12" },
   { id: "425MLX24", name: "425MLX24" },
   { id: "425MLX6", name: "425MLX6" },
 ] as const

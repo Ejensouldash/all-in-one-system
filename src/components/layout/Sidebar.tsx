@@ -94,7 +94,7 @@ const staffLinks: NavLink[] = [
     name: "Production",
     icon: Factory,
     subLinks: [
-      { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
+      { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "PRODUCT_HOLD_RELEASE", "HANDOVER"] },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },
@@ -184,7 +184,7 @@ const adminLinks: NavLink[] = [
     name: "Production",
     icon: Factory,
     subLinks: [
-      { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
+      { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "PRODUCT_HOLD_RELEASE", "HANDOVER"] },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },

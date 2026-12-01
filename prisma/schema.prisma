@@ -3588,3 +3588,133 @@ model ProcurementPriceComparison {
   @@index([department])
   @@map("procurement_price_comparisons")
 }
+
+// ---------------------------------------------------------------------------------------------
+// PRODUCT HOLD & RELEASE (FINISHED GOODS QC + AI COA LAB REPORTS)
+// Live feed from DailyReport -> ProductionOutput -> ProductionBatch (>= 2026-10-01).
+// Keyed on natural composite key (productionDate, sku, batchNo, allocationType) so editing
+// a Daily KAR report never deletes QC decisions, taste/smell checks, or COA attachments.
+// ---------------------------------------------------------------------------------------------
+
+enum ProductDecisionCategory {
+  HOLD
+  RELEASE
+  DISPOSED
+  INTERNAL
+}
+
+enum ProductLabStatus {
+  NOT_SENT
+  SENT_TO_LAB
+  PENDING_RESULT
+  RESULT_RECEIVED
+}
+
+model ProductHoldReleaseRecord {
+  id               String                  @id @default(uuid())
+  productionDate   DateTime                @db.Date
+  sku              String
+  bottleSize       String
+  batchNo          String
+  allocationType   String                  @default("STANDARD")
+  dateVerifiedText String?
+  decisionCategory ProductDecisionCategory @default(HOLD)
+  decisionLabel    String                  @default("HOLD")
+  qcCheckText      String?                 @db.Text
+  labStatus        ProductLabStatus        @default(NOT_SENT)
+  labSentDate      DateTime?               @db.Date
+  labVendorName    String?
+  labResultLabel   String?
+  updatedById      String?
+  updatedByName    String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  coaLinks ProductHoldReleaseCoaLink[]
+  audits   ProductHoldReleaseAudit[]
+
+  @@unique([productionDate, sku, batchNo, allocationType])
+  @@index([productionDate])
+  @@index([batchNo, bottleSize])
+  @@index([sku])
+}
+
+model ProductCoaDocument {
+  id                 String   @id @default(uuid())
+  fileName           String
+  r2ObjectKey        String   @unique
+  mimeType           String   @default("application/pdf")
+  fileSizeBytes      Int
+  labVendorName      String?
+  labAddress         String?  @db.Text
+  labContact         String?
+  labJobNo           String?
+  reportStage        String   @default("FINAL") // PRELIMINARY | FINAL | UNKNOWN
+  reportedDate       String?
+  sampleReceivedDate String?
+  testingPeriod      String?
+  sampleCondition    String?
+  aiModel            String?
+  aiConfidence       Float?
+  aiWarnings         Json?
+  rawAiJson          Json?
+  uploadedById       String?
+  uploadedByName     String?
+  createdAt          DateTime @default(now())
+
+  samples ProductCoaSample[]
+}
+
+model ProductCoaSample {
+  id                String   @id @default(uuid())
+  documentId        String
+  reportNo          String?
+  sampleId          String?
+  sampleMarkingRaw  String
+  batchNo           String
+  bottleSize        String
+  sampleDescription String?
+  pageRange         String?
+  testResults       Json
+  verdictLabel      String
+  verdictNotes      String?  @db.Text
+  confirmedById     String?
+  confirmedByName   String?
+  confirmedAt       DateTime @default(now())
+
+  document ProductCoaDocument          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  links    ProductHoldReleaseCoaLink[]
+
+  @@index([batchNo, bottleSize])
+  @@index([documentId])
+}
+
+model ProductHoldReleaseCoaLink {
+  id       String   @id @default(uuid())
+  recordId String
+  sampleId String
+  linkedAt DateTime @default(now())
+
+  record ProductHoldReleaseRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  sample ProductCoaSample         @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, sampleId])
+  @@index([recordId])
+  @@index([sampleId])
+}
+
+model ProductHoldReleaseAudit {
+  id        String   @id @default(uuid())
+  recordId  String
+  field     String
+  oldValue  String?  @db.Text
+  newValue  String?  @db.Text
+  note      String?  @db.Text
+  actorId   String?
+  actorName String
+  createdAt DateTime @default(now())
+
+  record ProductHoldReleaseRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId, createdAt])
+}

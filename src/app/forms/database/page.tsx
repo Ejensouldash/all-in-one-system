@@ -1,4 +1,4 @@
-import { auth } from "@/auth"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import { FormsTabs } from "@/components/forms/FormsTabs"
@@ -6,17 +6,21 @@ import { DatabaseManagerClient } from "@/components/forms/DatabaseManagerClient"
 import { AlertTriangle, Database } from "lucide-react"
 
 export default async function FormsDatabasePage() {
-  const session = await auth()
-  if (!session) redirect("/login")
+  const access = await getAccessInfo()
+  if (!access) redirect("/login")
 
-  const user = session.user as any
-  const isSuperAdmin = user.trueRole === "SUPERADMIN"
-  const hasDatabaseAccess = isSuperAdmin || (user.modules || []).includes("DATABASE_MANAGER")
+  const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
+  const hasDatabaseAccess = hasAnyModule(access, ["DATABASE_MANAGER"])
+  const hasProductHoldReleaseAccess = hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])
 
   if (!hasDatabaseAccess) {
     return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-      <FormsTabs role={user.trueRole || user.role} hasDatabaseAccess={hasDatabaseAccess} />
+      <FormsTabs
+        role={role}
+        hasDatabaseAccess={hasDatabaseAccess}
+        hasProductHoldReleaseAccess={hasProductHoldReleaseAccess}
+      />
         <div className="bg-red-50 border border-red-200 rounded-xl p-12 text-center flex flex-col items-center">
           <AlertTriangle className="h-16 w-16 text-red-500 mb-4" />
           <h2 className="text-2xl font-black text-red-800 tracking-tight">Access Restricted</h2>
@@ -38,7 +42,11 @@ export default async function FormsDatabasePage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 animate-in fade-in duration-500 pb-12">
-      <FormsTabs role={user.trueRole || user.role} hasDatabaseAccess={hasDatabaseAccess} />
+      <FormsTabs
+        role={role}
+        hasDatabaseAccess={hasDatabaseAccess}
+        hasProductHoldReleaseAccess={hasProductHoldReleaseAccess}
+      />
 
       <div className="mb-6 flex items-center justify-between">
         <div>

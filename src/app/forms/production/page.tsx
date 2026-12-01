@@ -219,7 +219,11 @@ export default async function ProductionDashboard(props: PageProps) {
           </div>
         </div>
 
-        <FormsTabs role={access.isSuperAdmin ? "SUPERADMIN" : access.role} />
+        <FormsTabs
+          role={access.isSuperAdmin ? "SUPERADMIN" : access.role}
+          hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
+          hasProductHoldReleaseAccess={hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])}
+        />
 
         {/* Module CTAs */}
         <div className={`grid grid-cols-1 ${hasHandoverAccess ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-8 mb-12`}>

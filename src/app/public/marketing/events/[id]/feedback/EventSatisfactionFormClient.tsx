@@ -199,8 +199,13 @@ export function EventSatisfactionFormClient({
 
         {/* Question 1: Name */}
         <div className="space-y-2.5">
-          <label htmlFor="q1-name" className="block text-sm sm:text-base font-bold text-slate-900">
-            1. Please enter your name <span className="text-rose-500">*</span>
+          <label htmlFor="q1-name" className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              1. Please enter your name <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Sila isikan nama anda
+            </span>
           </label>
           <input
             id="q1-name"
@@ -215,8 +220,13 @@ export function EventSatisfactionFormClient({
 
         {/* Question 2: Liked Most */}
         <div className="space-y-2.5">
-          <label htmlFor="q2-liked-most" className="block text-sm sm:text-base font-bold text-slate-900">
-            2. What did you like most about the event? <span className="text-rose-500">*</span>
+          <label htmlFor="q2-liked-most" className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              2. What did you like most about the event? <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Apakah yang paling anda gemar tentang acara ini?
+            </span>
           </label>
           <textarea
             id="q2-liked-most"
@@ -231,8 +241,13 @@ export function EventSatisfactionFormClient({
 
         {/* Question 3: Liked Least */}
         <div className="space-y-2.5">
-          <label htmlFor="q3-liked-least" className="block text-sm sm:text-base font-bold text-slate-900">
-            3. What did you like least about the event? <span className="text-rose-500">*</span>
+          <label htmlFor="q3-liked-least" className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              3. What did you like least about the event? <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Apakah yang paling anda tidak gemar tentang acara ini?
+            </span>
           </label>
           <textarea
             id="q3-liked-least"
@@ -247,16 +262,21 @@ export function EventSatisfactionFormClient({
 
         {/* Question 4: Satisfaction Rating */}
         <div className="space-y-3">
-          <label className="block text-sm sm:text-base font-bold text-slate-900">
-            4. How satisfied were you with the event? <span className="text-rose-500">*</span>
+          <label className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              4. How satisfied were you with the event? <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Adakah anda berpuas hati dengan acara ini?
+            </span>
           </label>
           <div className="space-y-2 pt-1">
             {[
-              { value: "EXTREMELY_SATISFIED", label: "Extremely satisfied" },
-              { value: "VERY_SATISFIED", label: "Very satisfied" },
-              { value: "SOMEWHAT_SATISFIED", label: "Somewhat satisfied" },
-              { value: "NOT_SO_SATISFIED", label: "Not so satisfied" },
-              { value: "NOT_AT_ALL_SATISFIED", label: "Not at all satisfied" },
+              { value: "EXTREMELY_SATISFIED", label: "Extremely satisfied", msLabel: "Sangat berpuas hati" },
+              { value: "VERY_SATISFIED", label: "Very satisfied", msLabel: "Berpuas hati" },
+              { value: "SOMEWHAT_SATISFIED", label: "Somewhat satisfied", msLabel: "Agak berpuas hati" },
+              { value: "NOT_SO_SATISFIED", label: "Not so satisfied", msLabel: "Kurang berpuas hati" },
+              { value: "NOT_AT_ALL_SATISFIED", label: "Not at all satisfied", msLabel: "Langsung tidak berpuas hati" },
             ].map((opt) => (
               <label
                 key={opt.value}
@@ -274,7 +294,16 @@ export function EventSatisfactionFormClient({
                   onChange={() => setSatisfaction(opt.value)}
                   className="w-4 h-4 text-teal-600 focus:ring-teal-500 border-slate-300 accent-teal-600"
                 />
-                <span className="text-sm select-none">{opt.label}</span>
+                <div className="flex flex-col select-none">
+                  <span className="text-sm">{opt.label}</span>
+                  <span
+                    className={`text-xs italic font-normal ${
+                      satisfaction === opt.value ? "text-teal-700/80" : "text-slate-500"
+                    }`}
+                  >
+                    {opt.msLabel}
+                  </span>
+                </div>
               </label>
             ))}
           </div>
@@ -282,13 +311,18 @@ export function EventSatisfactionFormClient({
 
         {/* Question 5: Well Organized */}
         <div className="space-y-3">
-          <label className="block text-sm sm:text-base font-bold text-slate-900">
-            5. Do you think the event was well organized? <span className="text-rose-500">*</span>
+          <label className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              5. Do you think the event was well organized? <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Pada pendapat anda, adakah acara ini dianjurkan dengan baik?
+            </span>
           </label>
           <div className="space-y-2 pt-1">
             {[
-              { val: true, label: "Yes" },
-              { val: false, label: "No" },
+              { val: true, label: "Yes", msLabel: "Ya" },
+              { val: false, label: "No", msLabel: "Tidak" },
             ].map((opt) => (
               <label
                 key={opt.label}
@@ -305,7 +339,16 @@ export function EventSatisfactionFormClient({
                   onChange={() => setWellOrganized(opt.val)}
                   className="w-4 h-4 text-teal-600 focus:ring-teal-500 border-slate-300 accent-teal-600"
                 />
-                <span className="text-sm select-none">{opt.label}</span>
+                <div className="flex flex-col select-none">
+                  <span className="text-sm">{opt.label}</span>
+                  <span
+                    className={`text-xs italic font-normal ${
+                      wellOrganized === opt.val ? "text-teal-700/80" : "text-slate-500"
+                    }`}
+                  >
+                    {opt.msLabel}
+                  </span>
+                </div>
               </label>
             ))}
           </div>
@@ -313,8 +356,13 @@ export function EventSatisfactionFormClient({
 
         {/* Question 6: Comments & Suggestions */}
         <div className="space-y-2.5">
-          <label htmlFor="q6-comments" className="block text-sm sm:text-base font-bold text-slate-900">
-            6. Comments/Suggestions for improvement <span className="text-rose-500">*</span>
+          <label htmlFor="q6-comments" className="block">
+            <span className="block text-sm sm:text-base font-bold text-slate-900">
+              6. Comments/Suggestions for improvement <span className="text-rose-500">*</span>
+            </span>
+            <span className="block text-xs sm:text-sm italic font-normal text-slate-500 mt-0.5">
+              Komen / Cadangan penambahbaikan
+            </span>
           </label>
           <textarea
             id="q6-comments"

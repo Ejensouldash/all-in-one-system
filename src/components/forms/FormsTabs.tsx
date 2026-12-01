@@ -2,24 +2,15 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ClipboardList, LayoutDashboard, Database, History, FileSpreadsheet, AlertTriangle, FlaskConical } from "lucide-react"
+import { ClipboardList, LayoutDashboard, Database, History, FileSpreadsheet, AlertTriangle } from "lucide-react"
 
-export function FormsTabs({
-  role,
-  hasDatabaseAccess,
-  hasProductHoldReleaseAccess,
-}: {
-  role: string
-  hasDatabaseAccess?: boolean
-  hasProductHoldReleaseAccess?: boolean
-}) {
+export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDatabaseAccess?: boolean }) {
   const pathname = usePathname()
 
   // Match root forms, transfer-in, and daily report
   const isHome = pathname === "/forms/production" || 
                  (pathname.startsWith("/forms/production/") &&
                   !pathname.startsWith("/forms/production/stock") &&
-                  !pathname.startsWith("/forms/production/product-hold-release") &&
                   !pathname.startsWith("/forms/production/hold-items"))
 
   return (
@@ -60,20 +51,6 @@ export function FormsTabs({
           <LayoutDashboard className="w-5 h-5 mr-2" />
           Analytics
         </Link>
-
-        {(role === "SUPERADMIN" || hasProductHoldReleaseAccess) && (
-          <Link 
-            href="/forms/production/product-hold-release"
-            className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
-              pathname.startsWith("/forms/production/product-hold-release")
-                ? "border-sky-600 text-sky-700" 
-                : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-            }`}
-          >
-            <FlaskConical className="w-5 h-5 mr-2" />
-            Product Hold &amp; Release
-          </Link>
-        )}
 
         <Link 
           href="/forms/production/hold-items"

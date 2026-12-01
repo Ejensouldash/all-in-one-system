@@ -1,12 +1,11 @@
 import { redirect } from "next/navigation"
 import { FlaskConical } from "lucide-react"
-import { FormsTabs } from "@/components/forms/FormsTabs"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
 import { ProductHoldReleaseClient } from "@/components/production/ProductHoldReleaseClient"
 
 export const metadata = {
-  title: "Product Hold & Release | Production Dashboard",
+  title: "QC Lab Test | Production",
 }
 
 export default async function ProductHoldReleasePage() {
@@ -17,7 +16,6 @@ export default async function ProductHoldReleasePage() {
     redirect("/forms/production")
   }
 
-  const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
   const data = await getProductHoldReleaseData({ sheet: "ALL", sort: "desc" })
 
   return (
@@ -28,20 +26,14 @@ export default async function ProductHoldReleasePage() {
             <FlaskConical className="h-10 w-10 text-sky-700" />
             <div>
               <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-gray-900">
-                Production Dashboard
+                QC Lab Test
               </h1>
               <p className="font-bold text-gray-500 uppercase tracking-widest text-xs mt-1">
-                Finished Goods QC • Product Hold &amp; Release Ledger
+                Finished Goods • Product Hold, Release &amp; Lab COA Ledger
               </p>
             </div>
           </div>
         </div>
-
-        <FormsTabs
-          role={role}
-          hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
-          hasProductHoldReleaseAccess={true}
-        />
 
         <ProductHoldReleaseClient
           initialRows={data.allRows}

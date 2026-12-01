@@ -37,7 +37,6 @@ export default async function QuarantinePage() {
         <FormsTabs
           role={role}
           hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
-          hasProductHoldReleaseAccess={hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])}
         />
 
         <div className="mb-8">

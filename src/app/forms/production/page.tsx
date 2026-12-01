@@ -222,7 +222,6 @@ export default async function ProductionDashboard(props: PageProps) {
         <FormsTabs
           role={access.isSuperAdmin ? "SUPERADMIN" : access.role}
           hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
-          hasProductHoldReleaseAccess={hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])}
         />
 
         {/* Module CTAs */}

@@ -11,7 +11,6 @@ export default async function FormsDatabasePage() {
 
   const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
   const hasDatabaseAccess = hasAnyModule(access, ["DATABASE_MANAGER"])
-  const hasProductHoldReleaseAccess = hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])
 
   if (!hasDatabaseAccess) {
     return (
@@ -19,7 +18,6 @@ export default async function FormsDatabasePage() {
       <FormsTabs
         role={role}
         hasDatabaseAccess={hasDatabaseAccess}
-        hasProductHoldReleaseAccess={hasProductHoldReleaseAccess}
       />
         <div className="bg-red-50 border border-red-200 rounded-xl p-12 text-center flex flex-col items-center">
           <AlertTriangle className="h-16 w-16 text-red-500 mb-4" />
@@ -45,7 +43,6 @@ export default async function FormsDatabasePage() {
       <FormsTabs
         role={role}
         hasDatabaseAccess={hasDatabaseAccess}
-        hasProductHoldReleaseAccess={hasProductHoldReleaseAccess}
       />
 
       <div className="mb-6 flex items-center justify-between">

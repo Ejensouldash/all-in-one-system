@@ -37,7 +37,6 @@ export default async function ProductionStockPage() {
       <FormsTabs
         role={role}
         hasDatabaseAccess={role === "SUPERADMIN" || modules.includes("DATABASE_MANAGER")}
-        hasProductHoldReleaseAccess={hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])}
       />
 
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between">

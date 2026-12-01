@@ -65,7 +65,6 @@ export default async function FormsDashboardPage({
       <FormsTabs
         role={role}
         hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
-        hasProductHoldReleaseAccess={hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])}
       />
 
       <div className="mb-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">

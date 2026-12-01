@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { auth } from "@/auth"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { redirect } from "next/navigation"
 import { FormsTabs } from "@/components/forms/FormsTabs"
 import { LayoutDashboard } from "lucide-react"
@@ -47,9 +47,9 @@ export default async function FormsDashboardPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const session = await auth()
-  if (!session) redirect("/login")
-  const user = session.user as any
+  const access = await getAccessInfo()
+  if (!access) redirect("/login")
+  const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
 
   const params = await searchParams
   const fallback = defaultRange()
@@ -62,7 +62,10 @@ export default async function FormsDashboardPage({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 animate-in fade-in duration-500 pb-12">
-      <FormsTabs role={user.trueRole || user.role} />
+      <FormsTabs
+        role={role}
+        hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
+      />
 
       <div className="mb-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div>

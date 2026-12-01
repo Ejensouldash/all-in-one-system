@@ -111,6 +111,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "RAW_MATERIAL_WITHDRAWAL", name: "Ambil Bahan dari Warehouse", description: "Record raw material taken off the warehouse rack. Grants the Daily Raw Material screens only, not the rest of the warehouse module.", icon: PackageOpen },
       { id: "RAW_MATERIAL_WITHDRAWAL_BACKDATE", name: "Ambil Bahan — Rekod Tarikh Lepas", description: "Allows recording a withdrawal that was missed on the day, up to 7 days back, with a written reason. The generated DO is still posted with today's date so production can claim it.", icon: CalendarClock },
       { id: "PRODUCTION_STOCK", name: "Production Stock", description: "View and manage production stock balances.", icon: Boxes },
+      { id: "PRODUCT_HOLD_RELEASE", name: "Product Hold & Release (QC)", description: "Access the Finished Goods Product Hold & Release ledger, update QC decisions and taste/smell checks, and upload AI-parsed Lab COA reports.", icon: ShieldCheck },
       { id: "TRANSFER_IN_HISTORY", name: "Transfer In History", description: "View, edit, and delete transfer in historical records.", icon: History },
       { id: "DAILY_REPORT_EDIT_APPROVED", name: "Edit Approved Daily Report", description: "Allows editing production daily reports even after they have been approved.", icon: FileSpreadsheet },
       { id: "KBP", name: "KBP — Batch QR", description: "Generate and print batch QR stickers for the Pedas bottle & cap machines.", icon: QrCode },

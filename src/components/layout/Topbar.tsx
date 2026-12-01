@@ -30,6 +30,7 @@ export function Topbar({
   else if (pathname.includes("/forms/warehouse/gatepass")) title = "Warehouse Gatepass"
   else if (pathname.includes("/forms/warehouse/distribution")) title = "Distribution Orders"
   else if (pathname.includes("/forms/warehouse")) title = "Warehouse Management"
+  else if (pathname.startsWith("/forms/production/product-hold-release")) title = "QC Lab Test"
   else if (pathname.includes("/forms/production")) title = "Daily Production Report"
   else if (pathname.includes("/forms/sales-ordering")) title = "Sales Ordering"
   else if (pathname.includes("/forms")) title = "Forms & Operations"

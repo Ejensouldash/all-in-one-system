@@ -34,7 +34,10 @@ export default async function ProductionStockPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 animate-in fade-in duration-500 pb-12">
-      <FormsTabs role={role} hasDatabaseAccess={role === "SUPERADMIN" || modules.includes("DATABASE_MANAGER")} />
+      <FormsTabs
+        role={role}
+        hasDatabaseAccess={role === "SUPERADMIN" || modules.includes("DATABASE_MANAGER")}
+      />
 
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>

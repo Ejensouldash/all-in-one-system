@@ -42,6 +42,9 @@ function isSubLinkActive(subHref: string, currentPath: string): boolean {
     // Only active when strictly on /forms/maintenance (and not /forms/maintenance/tickets or /dashboard)
     return currentPath === "/forms/maintenance" || currentPath.startsWith("/forms/maintenance?")
   }
+  if (basePath === "/forms/production") {
+    return currentPath.startsWith("/forms/production") && !currentPath.startsWith("/forms/production/product-hold-release")
+  }
   return currentPath.startsWith(basePath)
 }
 
@@ -95,6 +98,7 @@ const staffLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
+      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },
@@ -185,6 +189,7 @@ const adminLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
+      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },

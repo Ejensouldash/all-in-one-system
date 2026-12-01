@@ -1,4 +1,4 @@
-import { auth } from "@/auth"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { redirect } from "next/navigation"
 import { FormsTabs } from "@/components/forms/FormsTabs"
 import { ShieldAlert } from "lucide-react"
@@ -10,10 +10,10 @@ export const metadata = {
 }
 
 export default async function QuarantinePage() {
-  const session = await auth()
-  if (!session) redirect("/login")
+  const access = await getAccessInfo()
+  if (!access) redirect("/login")
 
-  const role = (session.user as any).trueRole || session.user.role
+  const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
   const itemsReq = await getHoldItems()
   const holdItems = itemsReq.success ? (itemsReq.data || []) : []
 
@@ -34,7 +34,10 @@ export default async function QuarantinePage() {
           </div>
         </div>
 
-        <FormsTabs role={role} />
+        <FormsTabs
+          role={role}
+          hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
+        />
 
         <div className="mb-8">
           <h2 className="text-2xl font-black uppercase tracking-tight text-gray-900 mb-2">Quarantine / Hold Items</h2>

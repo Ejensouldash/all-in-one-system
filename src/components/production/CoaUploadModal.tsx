@@ -136,6 +136,7 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
       }
 
       const data = json as AnalyzeResponse
+      const isPrelim = data.extracted.reportStage === "PRELIMINARY"
       setAnalysis(data)
       setSamplesState(
         data.sampleMatches.map((m, idx) => ({
@@ -144,7 +145,8 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
           batchNo: m.sample.batchNo,
           bottleSize: m.sample.bottleSize,
           selectedRowKeys: m.matchedRowKeys,
-          verdictLabel: "", // Human QC must explicitly select verdict
+          // Preliminary reports default to PENDING so QC can finalize to PASSED/FAILED once settled
+          verdictLabel: isPrelim ? "PENDING" : "",
           verdictNotes: "",
           expanded: idx === 0,
           manualSearch: "",
@@ -461,11 +463,13 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
                 <div className="text-xs font-bold text-indigo-950">
                   QC Official Verdict (Human Verification Required):
                   <span className="font-medium text-indigo-800 ml-1">
-                    Select per sample below, or quick-apply to all samples:
+                    {analysis.extracted.reportStage === "PRELIMINARY"
+                      ? "Preliminary Report detected — pre-set to PENDING. QC can finalize to COA PASSED / FAILED once settled."
+                      : "Select per sample below, or quick-apply to all samples:"}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {COA_VERDICT_OPTIONS.slice(0, 4).map((opt) => (
+                  {COA_VERDICT_OPTIONS.map((opt) => (
                     <button
                       key={opt}
                       type="button"
@@ -473,6 +477,8 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-black uppercase border transition-colors ${
                         opt === "COA PASSED" || opt === "ND"
                           ? "bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                          : opt === "PENDING"
+                          ? "bg-white border-amber-300 text-amber-800 hover:bg-amber-100"
                           : "bg-white border-red-300 text-red-800 hover:bg-red-100"
                       }`}
                     >
@@ -607,7 +613,7 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
                               QC Verdict <span className="text-red-600">*</span>
                             </label>
                             <div className="flex flex-wrap gap-1">
-                              {COA_VERDICT_OPTIONS.slice(0, 4).map((opt) => {
+                              {COA_VERDICT_OPTIONS.map((opt) => {
                                 const isSelected = sState.verdictLabel === opt
                                 return (
                                   <button
@@ -618,6 +624,8 @@ export function CoaUploadModal({ open, onClose, onConfirmed }: CoaUploadModalPro
                                       isSelected
                                         ? opt === "COA PASSED" || opt === "ND"
                                           ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                                          : opt === "PENDING"
+                                          ? "bg-amber-500 text-white border-amber-600 shadow-xs"
                                           : "bg-red-600 text-white border-red-700 shadow-xs"
                                         : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
                                     }`}

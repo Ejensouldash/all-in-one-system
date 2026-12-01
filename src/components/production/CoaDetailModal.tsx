@@ -16,8 +16,14 @@ import {
   MapPin,
   Phone,
   Hash,
+  Clock,
+  Loader2,
+  PencilLine,
 } from "lucide-react"
-import type { CoaSampleAttachment } from "@/lib/production/productHoldReleaseTypes"
+import {
+  COA_VERDICT_OPTIONS,
+  type CoaSampleAttachment,
+} from "@/lib/production/productHoldReleaseTypes"
 
 interface CoaDetailModalProps {
   open: boolean
@@ -26,6 +32,7 @@ interface CoaDetailModalProps {
   sku: string
   attachments: CoaSampleAttachment[]
   onUploadNew?: () => void
+  onVerdictUpdated?: (newVerdict: string) => void
 }
 
 function verdictStyle(verdict: string) {
@@ -46,8 +53,14 @@ export function CoaDetailModal({
   sku,
   attachments,
   onUploadNew,
+  onVerdictUpdated,
 }: CoaDetailModalProps) {
   const [selectedIdx, setSelectedIdx] = useState(0)
+  const [editingVerdict, setEditingVerdict] = useState(false)
+  const [draftVerdict, setDraftVerdict] = useState("")
+  const [draftNotes, setDraftNotes] = useState("")
+  const [savingVerdict, setSavingVerdict] = useState(false)
+  const [verdictError, setVerdictError] = useState<string | null>(null)
 
   if (!open || attachments.length === 0) return null
 
@@ -55,6 +68,39 @@ export function CoaDetailModal({
   const pdfInlineUrl = `/api/production/product-hold-release/coa/pdf?documentId=${encodeURIComponent(active.documentId)}`
   const pdfDownloadUrl = `/api/production/product-hold-release/coa/pdf?documentId=${encodeURIComponent(active.documentId)}&download=true`
   const isPreliminary = active.reportStage === "PRELIMINARY"
+  const isPendingVerdict = active.verdictLabel.toUpperCase().startsWith("PENDING")
+
+  const showVerdictEditor = isPendingVerdict || editingVerdict
+  const effectiveVerdict = draftVerdict || active.verdictLabel
+
+  const handleSaveVerdict = async () => {
+    const nextVerdict = (draftVerdict || active.verdictLabel).trim().toUpperCase()
+    if (!nextVerdict) return
+    setSavingVerdict(true)
+    setVerdictError(null)
+    try {
+      const res = await fetch("/api/production/product-hold-release/coa/verdict", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sampleId: active.sampleId,
+          verdictLabel: nextVerdict,
+          verdictNotes: draftNotes.trim() || active.verdictNotes || "",
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json?.error || "Failed to update QC verdict.")
+      setEditingVerdict(false)
+      setDraftVerdict("")
+      setDraftNotes("")
+      onVerdictUpdated?.(nextVerdict)
+      onClose()
+    } catch (err) {
+      setVerdictError(err instanceof Error ? err.message : "Failed to save QC verdict.")
+    } finally {
+      setSavingVerdict(false)
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
@@ -117,6 +163,8 @@ export function CoaDetailModal({
               {active.verdictLabel.toUpperCase().includes("FAIL") ||
               active.verdictLabel.toUpperCase().includes("DETECT") ? (
                 <ShieldAlert className="w-6 h-6 shrink-0 mt-0.5" />
+              ) : isPendingVerdict ? (
+                <Clock className="w-6 h-6 shrink-0 mt-0.5" />
               ) : (
                 <CheckCircle2 className="w-6 h-6 shrink-0 mt-0.5" />
               )}
@@ -180,10 +228,117 @@ export function CoaDetailModal({
               <div>
                 <span className="font-black uppercase">Preliminary Lab Report Notice:</span> Results shown are from a
                 preliminary laboratory report and are subject to confirmation in the Final Report. Upload the signed
-                Final Report once issued by the lab.
+                Final Report once issued by the lab, or finalize the QC Verdict below once settled.
               </div>
             </div>
           )}
+
+          {/* Finalize / Update QC Verdict Panel */}
+          <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider text-indigo-950 flex items-center gap-1.5">
+                  <PencilLine className="w-3.5 h-3.5 text-indigo-600" />
+                  {isPendingVerdict ? "Finalize QC Verdict (Pending Preliminary Review)" : "QC Verdict Control"}
+                </h3>
+                <p className="text-[11px] font-medium text-indigo-800 mt-0.5">
+                  {isPendingVerdict
+                    ? "Once the preliminary results are verified/settled, choose the official QC verdict below to update this batch and all rows linked to this sample."
+                    : "Need to revise this sample's official QC verdict?"}
+                </p>
+              </div>
+              {!isPendingVerdict && !editingVerdict && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingVerdict(true)
+                    setDraftVerdict(active.verdictLabel)
+                    setDraftNotes(active.verdictNotes || "")
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 text-[11px] font-black uppercase shrink-0"
+                >
+                  Update Verdict
+                </button>
+              )}
+            </div>
+
+            {showVerdictEditor && (
+              <div className="space-y-3 pt-1">
+                {verdictError && (
+                  <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
+                    {verdictError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {COA_VERDICT_OPTIONS.map((opt) => {
+                    const isSelected = effectiveVerdict === opt
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setDraftVerdict(opt)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase border transition-all cursor-pointer ${
+                          isSelected
+                            ? opt === "COA PASSED" || opt === "ND"
+                              ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                              : opt === "PENDING"
+                              ? "bg-amber-500 text-white border-amber-600 shadow-xs"
+                              : "bg-red-600 text-white border-red-700 shadow-xs"
+                            : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={draftNotes}
+                    onChange={(e) => setDraftNotes(e.target.value)}
+                    placeholder="Optional QC verification notes..."
+                    className="flex-1 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!isPendingVerdict && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingVerdict(false)
+                          setDraftVerdict("")
+                          setDraftNotes("")
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveVerdict}
+                      disabled={savingVerdict || !effectiveVerdict || effectiveVerdict === active.verdictLabel}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-black uppercase tracking-wider transition-colors"
+                    >
+                      {savingVerdict ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Save QC Verdict
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Lab Vendor & Sample Metadata Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

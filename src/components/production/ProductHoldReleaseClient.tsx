@@ -1406,6 +1406,10 @@ export function ProductHoldReleaseClient({
         sku={coaDetailRow?.sku || ""}
         attachments={coaDetailRow?.coaAttachments || []}
         onUploadNew={() => setUploadModalOpen(true)}
+        onVerdictUpdated={(newVerdict) => {
+          showToast("success", `QC verdict updated to ${newVerdict}.`)
+          reloadData()
+        }}
       />
     </div>
   )

@@ -90,6 +90,8 @@ export async function POST(request: Request) {
 
       for (const s of samples) {
         const verdictLabel = String(s.verdictLabel).trim().toUpperCase()
+        const isPendingVerdict = verdictLabel.startsWith("PENDING")
+        const targetLabStatus = isPendingVerdict ? "PENDING_RESULT" : "RESULT_RECEIVED"
         const sampleRecord = await tx.productCoaSample.create({
           data: {
             documentId: doc.id,
@@ -147,14 +149,14 @@ export async function POST(request: Request) {
               allocationType,
               decisionCategory: fallbackDecision.decisionCategory,
               decisionLabel: fallbackDecision.decisionLabel,
-              labStatus: "RESULT_RECEIVED",
+              labStatus: targetLabStatus,
               labVendorName: doc.labVendorName,
               labResultLabel: verdictLabel,
               updatedById: actorId,
               updatedByName: actorName,
             },
             update: {
-              labStatus: "RESULT_RECEIVED",
+              labStatus: targetLabStatus,
               labVendorName: doc.labVendorName || existing?.labVendorName || null,
               labResultLabel: verdictLabel,
               updatedById: actorId,

@@ -161,7 +161,7 @@ export const COA_VERDICT_OPTIONS = [
   "COA FAILED",
   "ND",
   "DETECTED",
-  "PENDING RESULT",
+  "PENDING",
 ] as const
 
 export function normalizeProductTypeToSku(rawProductType: string): {

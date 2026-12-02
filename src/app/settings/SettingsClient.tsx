@@ -855,7 +855,7 @@ export function BackupRestorePanel() {
           <div className="flex-1">
             <h3 className="font-semibold text-emerald-900">Enterprise Database Backups</h3>
             <p className="text-sm text-emerald-700 mt-1 mb-4">
-              Full PostgreSQL database dumps (including schema, auth, and data) are generated automatically every day at 18:00 UTC and kept for 30 days.
+              Full PostgreSQL database dumps (including schema, auth, and data) are generated automatically every Sunday at 18:00 UTC (Monday 02:00 MYT) and kept for 30 days.
             </p>
             
             {isLoadingBackups ? (
@@ -872,7 +872,7 @@ export function BackupRestorePanel() {
                   </thead>
                   <tbody className="divide-y divide-gray-200">
                     {sqlBackups.map((bkp: any) => (
-                      <tr key={bkp.name} className="hover:bg-gray-50 transition-colors">
+                      <tr key={bkp.id || bkp.name} className="hover:bg-gray-50 transition-colors">
                         <td className="px-4 py-3 font-medium text-gray-800">{bkp.name}</td>
                         <td className="px-4 py-3 text-gray-500">{new Date(bkp.created_at).toLocaleString('en-GB')}</td>
                         <td className="px-4 py-3 text-right">
@@ -890,7 +890,7 @@ export function BackupRestorePanel() {
               </div>
             ) : (
               <div className="text-sm text-emerald-700 bg-emerald-100 p-3 rounded">
-                No automatic backups found yet. The first backup will run at 18:00 UTC today.
+                No automatic backups found yet. The next scheduled backup will run on Sunday at 18:00 UTC (Monday 02:00 MYT).
               </div>
             )}
           </div>

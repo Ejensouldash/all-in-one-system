@@ -72,6 +72,7 @@ export default async function BatchPrintDailyReportsPage({
   const week = Number(params.week) || 1
   const line = typeof params.line === "string" ? params.line : "ALL"
   const batchNo = typeof params.batchNo === "string" ? params.batchNo.trim() : ""
+  const category = typeof params.category === "string" ? params.category.trim().toUpperCase() : ""
 
   let startDate: string
   let endDate: string
@@ -196,12 +197,22 @@ export default async function BatchPrintDailyReportsPage({
     const batchTokens = batchNo.split(",").map(s => s.trim().toLowerCase()).filter(Boolean)
     reports = reports.filter(r => {
       return batchTokens.some(cleanB => {
-        const matchInv = (r.inventory || []).some((i: any) =>
-          (i.batchNo || "").toLowerCase().includes(cleanB)
-        )
         const matchProd = (r.productions || []).some((p: any) =>
           (p.batches || []).some((b: any) => (b.batchNo || "").toLowerCase().includes(cleanB))
         )
+        if (category === "OUTPUT") {
+          return matchProd
+        }
+        const matchInv = (r.inventory || []).some((i: any) => {
+          const sk = (i.sectionKey || "").toUpperCase()
+          const matchesBatch = (i.batchNo || "").toLowerCase().includes(cleanB)
+          if (!matchesBatch) return false
+          if (category === "BOTTLE") return sk.includes("BOTTLE")
+          if (category === "CAP") return sk.includes("CAP") && !sk.includes("CARTON")
+          if (category === "LABEL") return sk.includes("LABEL")
+          if (category === "CARTON") return sk.includes("CARTON") || sk.includes("BOX")
+          return true
+        })
         return matchInv || matchProd
       })
     })

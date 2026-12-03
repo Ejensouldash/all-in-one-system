@@ -6,7 +6,7 @@ import {
   Plus, Minus, FileText, Search, PackageOpen, AlertCircle, 
   Trash2, ArrowUpDown, RefreshCw, X, Calendar, Printer, User, MessageSquare,
   Image as ImageIcon, Upload, Tag, Pencil, Briefcase, HeartHandshake, Box, Layers, QrCode, CheckCircle2, XCircle, Clock, Send, Camera,
-  ChevronDown, ChevronRight, Sparkles, PlusCircle, Check, FileSpreadsheet, FileDown, RotateCcw, Filter
+  ChevronDown, ChevronRight, Sparkles, PlusCircle, Check, FileSpreadsheet, FileDown, RotateCcw, Filter, ZoomIn
 } from "lucide-react"
 import {
   getMarketingItems,
@@ -27,6 +27,18 @@ import {
   approveMarketingMerchandiseRequest, 
   rejectMarketingMerchandiseRequest 
 } from "@/app/actions/marketing-requests"
+import { compressImageFile } from "@/lib/marketing/compress-image"
+import {
+  findDesignForVariant,
+  getDesignImages,
+  getEffectiveItemCoverUrl,
+  getEffectiveVariantImageUrl,
+  getVariantsForDesign,
+  type MarketingItemDesignDTO,
+} from "@/lib/marketing/design-matching"
+import { MerchandiseDesignSection } from "@/components/marketing/MerchandiseDesignSection"
+import { MerchandiseDesignFormModal } from "@/components/marketing/MerchandiseDesignFormModal"
+import { MerchandiseDesignLightbox } from "@/components/marketing/MerchandiseDesignLightbox"
 
 export type ItemVariant = {
   id: string
@@ -59,6 +71,7 @@ type Item = {
   hasVariants?: boolean
   variantConfig?: Array<{ name: string; options: string[] }> | any
   variants?: ItemVariant[]
+  designs?: MarketingItemDesignDTO[]
   createdAt: Date
   updatedAt: Date
 }
@@ -122,68 +135,6 @@ const LOCATIONS = [
   "Event Venue / On-site",
   "Other / Partner Location"
 ]
-
-/**
- * Automatically compress photos on mobile before upload to prevent network timeouts
- * and payload rejection, converting 15MB camera files into crisp ~500KB JPEG images.
- */
-async function compressImageFile(file: File, maxDimension = 1600, quality = 0.82): Promise<File> {
-  if (!file.type.startsWith("image/") && !file.name.match(/\.(jpg|jpeg|png|webp|heic|heif)$/i)) {
-    return file
-  }
-  if (file.size < 400 * 1024 && (file.type === "image/jpeg" || file.type === "image/png" || file.type === "image/webp")) {
-    return file
-  }
-
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const img = new window.Image()
-      img.onload = () => {
-        let width = img.width
-        let height = img.height
-
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width)
-            width = maxDimension
-          } else {
-            width = Math.round((width * maxDimension) / height)
-            height = maxDimension
-          }
-        }
-
-        const canvas = document.createElement("canvas")
-        canvas.width = width
-        canvas.height = height
-        const ctx = canvas.getContext("2d")
-        if (!ctx) {
-          resolve(file)
-          return
-        }
-
-        ctx.drawImage(img, 0, 0, width, height)
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              resolve(file)
-              return
-            }
-            const cleanName = file.name.replace(/\.[^/.]+$/, "") + ".jpg"
-            const compressed = new File([blob], cleanName, { type: "image/jpeg" })
-            resolve(compressed)
-          },
-          "image/jpeg",
-          quality
-        )
-      }
-      img.onerror = () => resolve(file)
-      img.src = e.target?.result as string
-    }
-    reader.onerror = () => resolve(file)
-    reader.readAsDataURL(file)
-  })
-}
 
 export function MarketingInventoryClient({ 
   initialItems, 
@@ -416,8 +367,35 @@ export function MarketingInventoryClient({
   const totalVariantQty = variantMatrix.reduce((sum, v) => sum + (Number(v.quantity) || 0), 0)
 
   // Detail & Ledger Modal State
-  const [selectedDetailItem, setSelectedDetailItem] = useState<Item | null>(null)
+  const [selectedDetailItemId, setSelectedDetailItemId] = useState<string | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
+  const [activeDetailDesignId, setActiveDetailDesignId] = useState<string | null>(null)
+  const [isDesignFormOpen, setIsDesignFormOpen] = useState(false)
+  const [editingDesign, setEditingDesign] = useState<MarketingItemDesignDTO | null>(null)
+  const [designFormPreset, setDesignFormPreset] = useState<{ name: string; matchKey: string } | null>(null)
+  const [lightboxState, setLightboxState] = useState<{
+    title: string
+    subtitle?: string | null
+    images: string[]
+    initialIndex?: number
+  } | null>(null)
+
+  const selectedDetailItem = useMemo(
+    () => items.find((i) => i.id === selectedDetailItemId) || null,
+    [items, selectedDetailItemId]
+  )
+
+  const openItemDetailModal = (item: Item) => {
+    setSelectedDetailItemId(item.id)
+    setActiveDetailDesignId(null)
+    setIsDetailModalOpen(true)
+  }
+
+  const handleItemDesignsUpdated = (updatedItem: unknown) => {
+    if (!updatedItem || typeof updatedItem !== "object") return
+    const typed = updatedItem as Item
+    setItems((prev) => prev.map((i) => (i.id === typed.id ? typed : i)))
+  }
   
   // Report State
   const [isReportSectionOpen, setIsReportSectionOpen] = useState(false)
@@ -1797,16 +1775,34 @@ export function MarketingInventoryClient({
                         const itemSelling = item.sellingPricePerUnit !== undefined && item.sellingPricePerUnit !== null ? item.sellingPricePerUnit : 0
                         const itemTotalSelling = item.quantity * itemSelling
 
+                        const coverUrl = getEffectiveItemCoverUrl(item)
+                        const designCount = item.designs?.length || 0
+
                         return (
                         <React.Fragment key={item.id}>
                           <tr className={`hover:bg-slate-50/80 transition-colors ${expandedItemIds.has(item.id) ? "bg-slate-50/60" : ""}`}>
                             {/* Name & Photo */}
                             <td className="px-5 py-3.5">
                               <div className="flex items-center gap-3">
-                                {item.imageUrl ? (
-                                  <img src={item.imageUrl} alt={item.name} className="h-9 w-9 rounded-lg object-cover border border-slate-200 shrink-0" />
+                                {coverUrl ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const firstDesign = item.designs?.[0]
+                                      setLightboxState({
+                                        title: firstDesign ? `${item.name} — ${firstDesign.name}` : item.name,
+                                        subtitle: firstDesign?.description || null,
+                                        images: firstDesign ? getDesignImages(firstDesign) : [coverUrl],
+                                        initialIndex: 0,
+                                      })
+                                    }}
+                                    className="h-9 w-11 rounded-lg border border-slate-200 bg-white p-0.5 shrink-0 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                                    title="Zoom cover image"
+                                  >
+                                    <img src={coverUrl} alt={item.name} className="h-full w-full object-contain" />
+                                  </button>
                                 ) : (
-                                  <div className="h-9 w-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 border border-slate-200 shrink-0">
+                                  <div className="h-9 w-11 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 border border-slate-200 shrink-0">
                                     <Box className="h-4 w-4" />
                                   </div>
                                 )}
@@ -1818,8 +1814,7 @@ export function MarketingInventoryClient({
                                         if (item.hasVariants) {
                                           toggleExpandItem(item.id)
                                         } else {
-                                          setSelectedDetailItem(item)
-                                          setIsDetailModalOpen(true)
+                                          openItemDetailModal(item)
                                         }
                                       }}
                                       className="font-bold text-slate-900 hover:text-blue-600 text-left transition-colors cursor-pointer flex items-center gap-1.5"
@@ -1834,18 +1829,28 @@ export function MarketingInventoryClient({
                                       )}
                                     </button>
                                   </div>
-                                  <div className="flex items-center gap-2 mt-0.5">
+                                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
                                     <span className="text-[10px] text-slate-400 font-mono">ID: {item.id.slice(0, 8)}</span>
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        setSelectedDetailItem(item)
-                                        setIsDetailModalOpen(true)
-                                      }}
+                                      onClick={() => openItemDetailModal(item)}
                                       className="text-[10px] text-slate-400 hover:text-blue-600 font-medium underline cursor-pointer"
                                     >
                                       Details
                                     </button>
+                                    {designCount > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openItemDetailModal(item)}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition cursor-pointer"
+                                        title="View item designs"
+                                      >
+                                        <ImageIcon className="w-2.5 h-2.5" />
+                                        <span>
+                                          {designCount} {designCount === 1 ? "Design" : "Designs"}
+                                        </span>
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -1935,6 +1940,8 @@ export function MarketingInventoryClient({
                               const vTotalCost = v.quantity * vCost
                               const vSelling = v.sellingPricePerUnit !== undefined && v.sellingPricePerUnit !== null ? v.sellingPricePerUnit : itemSelling
                               const vTotalSelling = v.quantity * vSelling
+                              const matchedDesign = findDesignForVariant(v, item.designs)
+                              const vThumbUrl = getEffectiveVariantImageUrl(v, item)
 
                               return (
                                 <tr 
@@ -1947,6 +1954,31 @@ export function MarketingInventoryClient({
                                       <span className="text-slate-300 font-mono text-sm select-none">
                                         {vIdx === item.variants!.length - 1 ? "└─" : "├─"}
                                       </span>
+                                      {vThumbUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setLightboxState({
+                                              title: matchedDesign
+                                                ? `${item.name} — ${matchedDesign.name}`
+                                                : `${item.name} (${v.variantName})`,
+                                              subtitle: matchedDesign?.description || null,
+                                              images: matchedDesign
+                                                ? getDesignImages(matchedDesign)
+                                                : [vThumbUrl],
+                                              initialIndex: 0,
+                                            })
+                                          }
+                                          className="h-8 w-10 rounded-md border border-slate-200 bg-white p-0.5 shrink-0 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                                          title={`Preview ${v.variantName}`}
+                                        >
+                                          <img
+                                            src={vThumbUrl}
+                                            alt={matchedDesign?.name || v.variantName}
+                                            className="h-full w-full object-contain"
+                                          />
+                                        </button>
+                                      )}
                                       <div>
                                         <div className="flex items-center gap-2">
                                           <span className="font-bold text-slate-800 text-xs">
@@ -3327,6 +3359,28 @@ export function MarketingInventoryClient({
                     Auto-compressed for mobile upload &bull; Supports direct camera or gallery selection
                   </p>
                 </div>
+
+                <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-indigo-950">
+                      Design Visuals ({editingItem.designs?.length || 0} linked)
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      If no master image is set, the primary design cover is used automatically.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = editingItem
+                      setIsEditModalOpen(false)
+                      openItemDetailModal(target)
+                    }}
+                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    Manage Designs &rarr;
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -3449,17 +3503,51 @@ export function MarketingInventoryClient({
       )}
 
       {/* Item Detail Ledger Modal */}
-      {isDetailModalOpen && selectedDetailItem && (
+      {isDetailModalOpen && selectedDetailItem && (() => {
+        const detailCoverUrl = getEffectiveItemCoverUrl(selectedDetailItem)
+        const activeDesign =
+          selectedDetailItem.designs?.find((d) => d.id === activeDetailDesignId) || null
+        const displayedVariants =
+          selectedDetailItem.variants && selectedDetailItem.variants.length > 0
+            ? activeDesign
+              ? getVariantsForDesign(selectedDetailItem.variants, activeDesign)
+              : selectedDetailItem.variants
+            : []
+        const displayedStock = displayedVariants.reduce((sum, v) => sum + v.quantity, 0)
+
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in print:hidden">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-6">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-6">
             <div className="flex items-start justify-between border-b pb-4">
               <div className="flex min-w-0 items-center gap-4">
-                {selectedDetailItem.imageUrl ? (
-                  <img
-                    src={selectedDetailItem.imageUrl}
-                    alt={selectedDetailItem.name}
-                    className="h-20 w-20 shrink-0 rounded-xl border border-slate-200 object-cover sm:h-24 sm:w-24"
-                  />
+                {detailCoverUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const primaryDesign = selectedDetailItem.designs?.[0]
+                      setLightboxState({
+                        title: primaryDesign
+                          ? `${selectedDetailItem.name} — ${primaryDesign.name}`
+                          : selectedDetailItem.name,
+                        subtitle: primaryDesign?.description || null,
+                        images: primaryDesign
+                          ? getDesignImages(primaryDesign)
+                          : [detailCoverUrl],
+                        initialIndex: 0,
+                      })
+                    }}
+                    className="relative h-20 w-24 shrink-0 rounded-xl border border-slate-200 bg-white p-1 overflow-hidden sm:h-24 sm:w-28 group cursor-zoom-in"
+                    title="Click to zoom cover image"
+                  >
+                    <img
+                      src={detailCoverUrl}
+                      alt={selectedDetailItem.name}
+                      className="h-full w-full object-contain"
+                    />
+                    <span className="absolute bottom-1 right-1 p-1 rounded-md bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition">
+                      <ZoomIn className="w-3 h-3" />
+                    </span>
+                  </button>
                 ) : (
                   <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-400 sm:h-24 sm:w-24">
                     <ImageIcon className="h-8 w-8" aria-hidden="true" />
@@ -3470,10 +3558,17 @@ export function MarketingInventoryClient({
                     {selectedDetailItem.category || "MERCHANDISE"}
                   </span>
                   <h3 className="mt-1 break-words text-xl font-black text-slate-900">{selectedDetailItem.name}</h3>
-                  <p className="text-xs text-slate-500">Location: {selectedDetailItem.location} • Brand: {selectedDetailItem.brand || "N/A"}</p>
+                  <p className="text-xs text-slate-500">Location: {selectedDetailItem.location} &bull; Brand: {selectedDetailItem.brand || "N/A"}</p>
                 </div>
               </div>
-              <button onClick={() => setIsDetailModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDetailModalOpen(false)
+                  setActiveDetailDesignId(null)
+                }}
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -3516,28 +3611,103 @@ export function MarketingInventoryClient({
               )
             })()}
 
+            {/* Designs & Visuals Section */}
+            <MerchandiseDesignSection
+              item={selectedDetailItem}
+              activeDesignId={activeDetailDesignId}
+              onSelectDesign={setActiveDetailDesignId}
+              onOpenAddDesign={(preset) => {
+                setEditingDesign(null)
+                setDesignFormPreset(preset || null)
+                setIsDesignFormOpen(true)
+              }}
+              onOpenEditDesign={(design) => {
+                setDesignFormPreset(null)
+                setEditingDesign(design)
+                setIsDesignFormOpen(true)
+              }}
+              onOpenLightbox={(design, index = 0) => {
+                setLightboxState({
+                  title: `${selectedDetailItem.name} — ${design.name}`,
+                  subtitle: design.description || null,
+                  images: getDesignImages(design),
+                  initialIndex: index,
+                })
+              }}
+              onItemUpdated={handleItemDesignsUpdated}
+              onNotify={triggerMessage}
+            />
+
             {selectedDetailItem.hasVariants && selectedDetailItem.variants && selectedDetailItem.variants.length > 0 && (
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                    Variant Breakdown ({selectedDetailItem.variants.length} types)
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                      {activeDesign
+                        ? `Variant Breakdown — ${activeDesign.name} (${displayedVariants.length} types)`
+                        : `Variant Breakdown (${selectedDetailItem.variants.length} types)`}
+                    </span>
+                    {activeDesign && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDetailDesignId(null)}
+                        className="px-2 py-0.5 rounded-full bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold transition cursor-pointer"
+                      >
+                        Show All ({selectedDetailItem.variants.length})
+                      </button>
+                    )}
+                  </div>
                   <span className="text-[11px] text-slate-500 font-medium">
-                    Total: <strong className="text-slate-900">{selectedDetailItem.quantity} {selectedDetailItem.unit}</strong>
+                    {activeDesign ? "Subtotal: " : "Total: "}
+                    <strong className="text-slate-900">
+                      {displayedStock} {selectedDetailItem.unit}
+                    </strong>
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {selectedDetailItem.variants.map((v) => (
-                    <div key={v.id} className="p-2.5 bg-white rounded-xl border border-slate-200 text-xs shadow-xs">
-                      <div className="font-bold text-slate-900 truncate">{v.variantName}</div>
-                      {v.sku && <div className="text-[10px] font-mono text-slate-400">SKU: {v.sku}</div>}
-                      <div className={`mt-1 text-xs font-black ${v.quantity > 5 ? "text-slate-800" : v.quantity > 0 ? "text-amber-600" : "text-rose-600"}`}>
-                        {v.quantity} {selectedDetailItem.unit}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+
+                {displayedVariants.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-white border border-slate-200 text-center text-xs text-slate-400">
+                    No variants match design &ldquo;{activeDesign?.name}&rdquo;.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {displayedVariants.map((v) => {
+                      const vDesign = findDesignForVariant(v, selectedDetailItem.designs)
+                      const vThumb = getEffectiveVariantImageUrl(v, selectedDetailItem)
+                      return (
+                        <div key={v.id} className="p-2.5 bg-white rounded-xl border border-slate-200 text-xs shadow-xs flex items-center gap-2.5">
+                          {!activeDesign && vThumb && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxState({
+                                  title: vDesign
+                                    ? `${selectedDetailItem.name} — ${vDesign.name}`
+                                    : `${selectedDetailItem.name} (${v.variantName})`,
+                                  subtitle: vDesign?.description || null,
+                                  images: vDesign ? getDesignImages(vDesign) : [vThumb],
+                                  initialIndex: 0,
+                                })
+                              }
+                              className="h-8 w-10 rounded-lg border border-slate-200 bg-white p-0.5 shrink-0 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                              title={`Preview ${v.variantName}`}
+                            >
+                              <img src={vThumb} alt={v.variantName} className="h-full w-full object-contain" />
+                            </button>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-slate-900 truncate">{v.variantName}</div>
+                            {v.sku && <div className="text-[10px] font-mono text-slate-400 truncate">SKU: {v.sku}</div>}
+                            <div className={`mt-0.5 text-xs font-black ${v.quantity > 5 ? "text-slate-800" : v.quantity > 0 ? "text-amber-600" : "text-rose-600"}`}>
+                              {v.quantity} {selectedDetailItem.unit}
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -3588,7 +3758,37 @@ export function MarketingInventoryClient({
             </div>
           </div>
         </div>
+        )
+      })()}
+
+      {/* Add / Edit Design Modal */}
+      {selectedDetailItem && (
+        <MerchandiseDesignFormModal
+          isOpen={isDesignFormOpen}
+          onClose={() => {
+            setIsDesignFormOpen(false)
+            setEditingDesign(null)
+            setDesignFormPreset(null)
+          }}
+          item={selectedDetailItem}
+          editingDesign={editingDesign}
+          initialPreset={designFormPreset}
+          onSaved={(updatedItem, msg) => {
+            handleItemDesignsUpdated(updatedItem)
+            triggerMessage("success", msg)
+          }}
+        />
       )}
+
+      {/* Design Lightbox Modal */}
+      <MerchandiseDesignLightbox
+        isOpen={Boolean(lightboxState)}
+        onClose={() => setLightboxState(null)}
+        title={lightboxState?.title || ""}
+        subtitle={lightboxState?.subtitle}
+        images={lightboxState?.images || []}
+        initialIndex={lightboxState?.initialIndex || 0}
+      />
 
       {/* Reject Merchandise Requisition Modal */}
       {rejectingReq && (

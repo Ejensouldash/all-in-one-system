@@ -26,6 +26,9 @@ export default async function Page() {
       variants: {
         orderBy: { variantName: "asc" },
       },
+      designs: {
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      },
     },
   })
 

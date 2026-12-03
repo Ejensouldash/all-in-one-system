@@ -8,15 +8,20 @@ import { logUserAction } from "./audit"
 import { uploadMarketingItemPhoto } from "@/lib/marketing-r2"
 import { randomUUID } from "crypto"
 
+const MARKETING_ITEM_INCLUDE = {
+  variants: {
+    orderBy: { variantName: "asc" as const },
+  },
+  designs: {
+    orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }],
+  },
+}
+
 export async function getMarketingItems() {
   try {
     const items = await prisma.marketingItem.findMany({
       orderBy: { name: "asc" },
-      include: {
-        variants: {
-          orderBy: { variantName: "asc" },
-        },
-      },
+      include: MARKETING_ITEM_INCLUDE,
     })
     return { success: true, data: items }
   } catch (error: any) {
@@ -266,11 +271,7 @@ export async function addMarketingStock(data: {
         item = await tx.marketingItem.update({
           where: { id: data.itemId },
           data: updateData,
-          include: {
-            variants: {
-              orderBy: { variantName: "asc" },
-            },
-          },
+          include: MARKETING_ITEM_INCLUDE,
         })
       } else {
         // Create new item
@@ -379,7 +380,7 @@ export async function addMarketingStock(data: {
 
         item = await tx.marketingItem.findUnique({
           where: { id: item.id },
-          include: { variants: true },
+          include: MARKETING_ITEM_INCLUDE,
         })
       }
 
@@ -486,7 +487,7 @@ export async function withdrawMarketingStock(data: {
         data: {
           quantity: { decrement: data.quantity },
         },
-        include: { variants: true },
+        include: MARKETING_ITEM_INCLUDE,
       })
 
       const costPerUnit = Number((item as any).costPerUnit ?? (item as any).pricePerUnit ?? 0)
@@ -629,9 +630,7 @@ export async function getMarketingItemHistory(itemId: string) {
     const item = await prisma.marketingItem.findUnique({
       where: { id: itemId },
       include: {
-        variants: {
-          orderBy: { variantName: "asc" },
-        },
+        ...MARKETING_ITEM_INCLUDE,
         logs: {
           orderBy: { createdAt: "desc" },
         },
@@ -753,7 +752,7 @@ export async function editMarketingItemMaster(
         sellingPricePerUnit: sellingPriceVal,
         ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
       },
-      include: { variants: true },
+      include: MARKETING_ITEM_INCLUDE,
     })
 
     revalidatePath("/business-development/marketing/inventory")
@@ -791,5 +790,245 @@ export async function getMarketingRecentLogs() {
   } catch (error: any) {
     console.error("Failed to fetch marketing recent logs:", error)
     return { success: false, error: error.message }
+  }
+}
+
+export type MarketingItemDesignInput = {
+  name: string
+  description?: string | null
+  imageUrl: string
+  galleryUrls?: string[]
+  matchKey?: string | null
+  variantIds?: string[]
+}
+
+function sanitizeDesignInput(data: MarketingItemDesignInput) {
+  const name = (data.name || "").trim()
+  if (!name) {
+    throw new Error("Design name is required.")
+  }
+  if (name.length > 80) {
+    throw new Error("Design name must be 80 characters or fewer.")
+  }
+
+  const imageUrl = (data.imageUrl || "").trim()
+  if (!imageUrl) {
+    throw new Error("A primary design image is required.")
+  }
+
+  const description = data.description?.trim() ? data.description.trim().slice(0, 240) : null
+  const matchKey = data.matchKey?.trim() ? data.matchKey.trim().slice(0, 80) : null
+
+  const seenGallery = new Set<string>([imageUrl])
+  const galleryUrls: string[] = []
+  for (const rawUrl of data.galleryUrls || []) {
+    if (typeof rawUrl !== "string") continue
+    const clean = rawUrl.trim()
+    if (!clean || seenGallery.has(clean)) continue
+    seenGallery.add(clean)
+    galleryUrls.push(clean)
+    if (galleryUrls.length >= 7) break
+  }
+
+  const variantIds = Array.from(
+    new Set(
+      (data.variantIds || [])
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  )
+
+  return { name, description, imageUrl, galleryUrls, matchKey, variantIds }
+}
+
+function revalidateDesignPaths() {
+  revalidatePath("/business-development/marketing/inventory")
+  revalidatePath("/marketing/inventory")
+  revalidatePath("/public/marketing/request")
+}
+
+async function requireMarketingInventoryAccess() {
+  const session = await auth()
+  if (!session?.user?.id) {
+    return { ok: false as const, error: "Unauthorized" }
+  }
+  const access = await getAccessInfo()
+  if (!canAccessMarketingInventory(access)) {
+    return { ok: false as const, error: "Unauthorized: Missing MARKETING_INVENTORY access." }
+  }
+  return { ok: true as const, userName: session.user.name || "User" }
+}
+
+export async function createMarketingItemDesign(itemId: string, data: MarketingItemDesignInput) {
+  try {
+    const authCheck = await requireMarketingInventoryAccess()
+    if (!authCheck.ok) return { success: false, error: authCheck.error }
+
+    const parsed = sanitizeDesignInput(data)
+
+    const item = await prisma.marketingItem.findUnique({
+      where: { id: itemId },
+      select: { id: true, name: true },
+    })
+    if (!item) return { success: false, error: "Marketing item not found." }
+
+    const aggregate = await prisma.marketingItemDesign.aggregate({
+      where: { itemId },
+      _max: { sortOrder: true },
+    })
+    const nextSortOrder = (aggregate._max.sortOrder ?? -1) + 1
+
+    await prisma.marketingItemDesign.create({
+      data: {
+        itemId,
+        name: parsed.name,
+        description: parsed.description,
+        imageUrl: parsed.imageUrl,
+        galleryUrls: parsed.galleryUrls as any,
+        matchKey: parsed.matchKey,
+        variantIds: parsed.variantIds,
+        sortOrder: nextSortOrder,
+      },
+    })
+
+    const refreshedItem = await prisma.marketingItem.findUnique({
+      where: { id: itemId },
+      include: MARKETING_ITEM_INCLUDE,
+    })
+
+    revalidateDesignPaths()
+
+    await logUserAction(
+      "Added Marketing Merchandise Design",
+      `Added design "${parsed.name}" (${1 + parsed.galleryUrls.length} photo(s)) to ${item.name}. Handled by: ${authCheck.userName}.`
+    )
+
+    return { success: true, data: refreshedItem }
+  } catch (error: any) {
+    console.error("createMarketingItemDesign error:", error)
+    return { success: false, error: error.message || "Failed to add design." }
+  }
+}
+
+export async function updateMarketingItemDesign(designId: string, data: MarketingItemDesignInput) {
+  try {
+    const authCheck = await requireMarketingInventoryAccess()
+    if (!authCheck.ok) return { success: false, error: authCheck.error }
+
+    const parsed = sanitizeDesignInput(data)
+
+    const existing = await prisma.marketingItemDesign.findUnique({
+      where: { id: designId },
+      include: { item: { select: { id: true, name: true } } },
+    })
+    if (!existing) return { success: false, error: "Design not found." }
+
+    await prisma.marketingItemDesign.update({
+      where: { id: designId },
+      data: {
+        name: parsed.name,
+        description: parsed.description,
+        imageUrl: parsed.imageUrl,
+        galleryUrls: parsed.galleryUrls as any,
+        matchKey: parsed.matchKey,
+        variantIds: parsed.variantIds,
+      },
+    })
+
+    const refreshedItem = await prisma.marketingItem.findUnique({
+      where: { id: existing.itemId },
+      include: MARKETING_ITEM_INCLUDE,
+    })
+
+    revalidateDesignPaths()
+
+    await logUserAction(
+      "Updated Marketing Merchandise Design",
+      `Updated design "${parsed.name}" (${1 + parsed.galleryUrls.length} photo(s)) on ${existing.item.name}. Handled by: ${authCheck.userName}.`
+    )
+
+    return { success: true, data: refreshedItem }
+  } catch (error: any) {
+    console.error("updateMarketingItemDesign error:", error)
+    return { success: false, error: error.message || "Failed to update design." }
+  }
+}
+
+export async function deleteMarketingItemDesign(designId: string) {
+  try {
+    const authCheck = await requireMarketingInventoryAccess()
+    if (!authCheck.ok) return { success: false, error: authCheck.error }
+
+    const existing = await prisma.marketingItemDesign.findUnique({
+      where: { id: designId },
+      include: { item: { select: { id: true, name: true } } },
+    })
+    if (!existing) return { success: false, error: "Design not found." }
+
+    await prisma.marketingItemDesign.delete({
+      where: { id: designId },
+    })
+
+    const refreshedItem = await prisma.marketingItem.findUnique({
+      where: { id: existing.itemId },
+      include: MARKETING_ITEM_INCLUDE,
+    })
+
+    revalidateDesignPaths()
+
+    await logUserAction(
+      "Deleted Marketing Merchandise Design",
+      `Deleted design "${existing.name}" from ${existing.item.name}. Handled by: ${authCheck.userName}.`
+    )
+
+    return { success: true, data: refreshedItem }
+  } catch (error: any) {
+    console.error("deleteMarketingItemDesign error:", error)
+    return { success: false, error: error.message || "Failed to delete design." }
+  }
+}
+
+export async function setPrimaryMarketingItemDesign(itemId: string, designId: string) {
+  try {
+    const authCheck = await requireMarketingInventoryAccess()
+    if (!authCheck.ok) return { success: false, error: authCheck.error }
+
+    const designs = await prisma.marketingItemDesign.findMany({
+      where: { itemId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { item: { select: { name: true } } },
+    })
+
+    const target = designs.find((d) => d.id === designId)
+    if (!target) return { success: false, error: "Design not found for this item." }
+
+    const reordered = [target, ...designs.filter((d) => d.id !== designId)]
+
+    await prisma.$transaction(
+      reordered.map((d, idx) =>
+        prisma.marketingItemDesign.update({
+          where: { id: d.id },
+          data: { sortOrder: idx },
+        })
+      )
+    )
+
+    const refreshedItem = await prisma.marketingItem.findUnique({
+      where: { id: itemId },
+      include: MARKETING_ITEM_INCLUDE,
+    })
+
+    revalidateDesignPaths()
+
+    await logUserAction(
+      "Set Primary Marketing Design",
+      `Set "${target.name}" as primary design cover for ${target.item.name}. Handled by: ${authCheck.userName}.`
+    )
+
+    return { success: true, data: refreshedItem }
+  } catch (error: any) {
+    console.error("setPrimaryMarketingItemDesign error:", error)
+    return { success: false, error: error.message || "Failed to set primary design." }
   }
 }

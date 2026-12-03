@@ -1454,6 +1454,7 @@ model MarketingItem {
   logs         MarketingStockLog[]
   requests     MarketingMerchandiseRequest[]
   variants     MarketingItemVariant[]
+  designs      MarketingItemDesign[]
 
   @@unique([name, location])
 }
@@ -1478,6 +1479,24 @@ model MarketingItemVariant {
   requests     MarketingMerchandiseRequest[]
 
   @@index([itemId])
+}
+
+model MarketingItemDesign {
+  id          String        @id @default(uuid())
+  itemId      String
+  item        MarketingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name        String        // e.g. "Green", "Black", "White", "Limited Edition"
+  description String?       // Optional short note e.g. "King of the Mountain Edition"
+  imageUrl    String        // Primary/cover image URL
+  galleryUrls Json          @default("[]") // Additional photos: string[]
+  matchKey    String?       // Case-insensitive option/token matcher e.g. "Hijau"
+  variantIds  String[]      @default([])   // Optional explicit variant IDs
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([itemId])
+  @@index([itemId, sortOrder])
 }
 
 model MarketingStockLog {

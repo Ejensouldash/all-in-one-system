@@ -94,7 +94,14 @@ function CountUp({ value }) {
   return <>{n}</>
 }
 
-export function InteractiveCalendar({ events: rawEvents, itStaff, allUsers = [], currentUserId }: any) {
+export function InteractiveCalendar({
+  events: rawEvents,
+  eligibleAssignees,
+  itStaff,
+  allUsers = [],
+  currentUserId,
+}: any) {
+  const assigneeOptions = eligibleAssignees ?? itStaff ?? []
   const [view, setViewState] = useState("month")
   const [date, setDate] = useState(() => new Date())
   const [now, setNow] = useState(() => new Date())
@@ -132,7 +139,8 @@ export function InteractiveCalendar({ events: rawEvents, itStaff, allUsers = [],
       (e) =>
         e.title.toLowerCase().includes(q) ||
         (e.description || "").toLowerCase().includes(q) ||
-        (e.assigneeName || "").toLowerCase().includes(q)
+        (e.assigneeName || "").toLowerCase().includes(q) ||
+        (e.assignees || []).some((a) => (a.name || "").toLowerCase().includes(q))
     )
   }, [events, query])
 
@@ -587,7 +595,7 @@ export function InteractiveCalendar({ events: rawEvents, itStaff, allUsers = [],
         open={modal === "add"}
         mode="add"
         slot={slot}
-        itStaff={itStaff}
+        eligibleAssignees={assigneeOptions}
         allUsers={allUsers}
         currentUserId={currentUserId}
         onClose={closeModal}
@@ -597,7 +605,7 @@ export function InteractiveCalendar({ events: rawEvents, itStaff, allUsers = [],
         open={modal === "edit"}
         mode="edit"
         event={selectedEvent}
-        itStaff={itStaff}
+        eligibleAssignees={assigneeOptions}
         allUsers={allUsers}
         currentUserId={currentUserId}
         onClose={closeModal}

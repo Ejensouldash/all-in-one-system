@@ -24,6 +24,7 @@ model User {
   createdDOs                 DistributionOrder[]         @relation("DOCreator")
   distributionTrackingEvents DistributionTrackingEvent[] @relation("DistributionTrackingActor")
   assignedEvents             Event[]                     @relation("EventAssignee")
+  eventAssignments           EventAssignee[]
   events                     Event[]                     @relation("EventCreator")
   eventInvites               EventAttendee[]
   notices                    Notice[]
@@ -454,8 +455,22 @@ model Event {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   assignee      User?           @relation("EventAssignee", fields: [assigneeId], references: [id])
+  assignees     EventAssignee[]
   createdBy     User            @relation("EventCreator", fields: [createdById], references: [id])
   attendees     EventAttendee[]
+}
+
+model EventAssignee {
+  id        String   @id @default(uuid())
+  eventId   String
+  userId    String
+  createdAt DateTime @default(now())
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
 }
 
 model EventAttendee {

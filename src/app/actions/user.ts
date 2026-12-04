@@ -135,6 +135,7 @@ export async function updateUserModules(id: string, modules: string[]) {
     
     revalidatePath("/users")
     revalidatePath(`/users/${id}/access`)
+    revalidatePath("/calendar")
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message }

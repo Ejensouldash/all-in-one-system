@@ -4,9 +4,11 @@
 import { useEffect, useRef, useState } from "react"
 import {
   X,
-  User,
   Users,
   UserPlus,
+  UserCheck,
+  Check,
+  ChevronDown,
   CalendarClock,
   Trash2,
   Pencil,
@@ -211,19 +213,193 @@ function GuestInviter({ allUsers, guests, setGuests, excludeId }) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Owner / Assignee multi-select picker                               */
+/* ------------------------------------------------------------------ */
+
+function OwnerAssigneePicker({ eligibleAssignees, assignees, setAssignees }) {
+  const [query, setQuery] = useState("")
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+
+  const selectedIds = new Set(assignees.map((a) => a.id))
+  const q = query.trim().toLowerCase()
+  const results = (eligibleAssignees || []).filter(
+    (u) =>
+      !q ||
+      (u.name || "").toLowerCase().includes(q) ||
+      (u.email || "").toLowerCase().includes(q) ||
+      (u.unit?.name || "").toLowerCase().includes(q)
+  )
+
+  useEffect(() => {
+    const onDown = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener("mousedown", onDown)
+    return () => document.removeEventListener("mousedown", onDown)
+  }, [])
+
+  const toggle = (u) => {
+    setAssignees((prev) => {
+      const exists = prev.some((a) => a.id === u.id)
+      if (exists) return prev.filter((a) => a.id !== u.id)
+      return [...prev, { id: u.id, name: u.name, email: u.email ?? null }]
+    })
+  }
+  const remove = (id) => setAssignees((prev) => prev.filter((a) => a.id !== id))
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-500">
+          <UserCheck className="h-3.5 w-3.5" /> Owner / Assignee
+          {assignees.length > 0 && (
+            <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
+              {assignees.length}
+            </span>
+          )}
+        </label>
+        {assignees.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setAssignees([])}
+            className="text-[11px] font-semibold text-gray-400 transition-colors hover:text-rose-500"
+          >
+            Clear all
+          </button>
+        )}
+      </div>
+
+      {/* Selected assignee chips */}
+      {assignees.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {assignees.map((a) => (
+            <span
+              key={a.id}
+              className="calendar-chip-in flex items-center gap-1.5 rounded-full border border-gray-200 bg-white py-0.5 pl-0.5 pr-2 text-xs font-semibold text-gray-700 shadow-sm"
+            >
+              <Avatar name={a.name} className="h-5 w-5 text-[9px] ring-0" />
+              <span className="max-w-[140px] truncate">{a.name}</span>
+              <button
+                type="button"
+                onClick={() => remove(a.id)}
+                className="rounded-full p-0.5 text-gray-400 transition-colors hover:bg-rose-50 hover:text-rose-500"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Hidden inputs consumed by the server action */}
+      {assignees.map((a) => (
+        <input key={a.id} type="hidden" name="assigneeIds" value={a.id} />
+      ))}
+
+      {/* Search + multi-select dropdown */}
+      <div className="relative" ref={boxRef}>
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          placeholder={assignees.length > 0 ? "Add or remove staff..." : "Unassigned — select one or more staff..."}
+          className="w-full rounded-xl border border-gray-200 bg-gray-50 py-3 pl-9 pr-9 text-sm outline-none transition-shadow focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-500/20"
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-200/60 hover:text-gray-600"
+          aria-label="Toggle assignee list"
+        >
+          <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+        </button>
+
+        {open && (
+          <div className="calendar-pop absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-gray-100 bg-white p-1.5 shadow-xl calendar-scroll">
+            {results.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-gray-400">
+                No matching staff with Events &amp; Facilities access.
+              </div>
+            ) : (
+              results.map((u) => {
+                const selected = selectedIds.has(u.id)
+                const sub = u.unit?.name || u.email
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => toggle(u)}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors",
+                      selected ? "bg-blue-50/80 hover:bg-blue-100/70" : "hover:bg-gray-50"
+                    )}
+                  >
+                    <Avatar name={u.name} className="h-8 w-8 text-[11px]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-gray-800">{u.name}</span>
+                      {sub && <span className="block truncate text-[11px] text-gray-400">{sub}</span>}
+                    </span>
+                    <span
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                        selected
+                          ? "border-blue-600 bg-blue-600 text-white"
+                          : "border-gray-300 bg-white text-transparent"
+                      )}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+                )
+              })
+            )}
+          </div>
+        )}
+      </div>
+      <p className="mt-1 text-[11px] text-gray-400">Showing staff with Events &amp; Facilities module access.</p>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
 /*  Add / Edit form                                                    */
 /* ------------------------------------------------------------------ */
 
-export function EventFormModal({ open, mode, event, slot, itStaff, allUsers, currentUserId, onClose, onSubmit }) {
+export function EventFormModal({
+  open,
+  mode,
+  event,
+  slot,
+  eligibleAssignees,
+  itStaff,
+  allUsers,
+  currentUserId,
+  onClose,
+  onSubmit,
+}) {
   const isEdit = mode === "edit"
   const [title, setTitle] = useState("")
+  const [assignees, setAssignees] = useState([])
   const [guests, setGuests] = useState([])
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
 
+  const staffOptions = eligibleAssignees ?? itStaff ?? []
+
   useEffect(() => {
     if (open) {
       setTitle(isEdit ? event?.title ?? "" : "")
+      setAssignees(
+        isEdit && event?.assignees
+          ? event.assignees.map((a) => ({ id: a.id, name: a.name, email: a.email ?? null }))
+          : []
+      )
       setGuests(
         isEdit && event?.attendees
           ? event.attendees.map((a) => ({ id: a.userId, name: a.name, email: a.email }))
@@ -327,21 +503,11 @@ export function EventFormModal({ open, mode, event, slot, itStaff, allUsers, cur
           </div>
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">Owner / Assignee</label>
-          <select
-            name="assigneeId"
-            defaultValue={event?.raw?.assignee?.id ?? ""}
-            className="w-full rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm outline-none transition-shadow focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="">Unassigned</option>
-            {itStaff.map((staff) => (
-              <option key={staff.id} value={staff.id}>
-                {staff.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <OwnerAssigneePicker
+          eligibleAssignees={staffOptions}
+          assignees={assignees}
+          setAssignees={setAssignees}
+        />
 
         <GuestInviter allUsers={allUsers} guests={guests} setGuests={setGuests} excludeId={currentUserId} />
 
@@ -462,8 +628,8 @@ export function EventViewModal({ open, event, currentUserId, onClose, onEdit, on
           </div>
         </div>
 
-        {/* Organizer + assignee */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {/* Organizer + assignees */}
+        <div className="flex flex-wrap items-start gap-x-5 gap-y-2.5">
           {event.createdByName && (
             <div className="flex items-center gap-2">
               <Avatar name={event.createdByName} className="h-7 w-7 text-[10px]" />
@@ -473,14 +639,30 @@ export function EventViewModal({ open, event, currentUserId, onClose, onEdit, on
               </div>
             </div>
           )}
-          {event.assigneeName && (
+          {event.assignees?.length === 1 && (
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-100 text-gray-400">
-                <User className="h-3.5 w-3.5" />
-              </div>
+              <Avatar name={event.assignees[0].name} className="h-7 w-7 text-[10px]" />
               <div className="leading-tight">
-                <div className="text-sm font-medium text-gray-800">{event.assigneeName}</div>
-                <div className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Owner</div>
+                <div className="text-sm font-medium text-gray-800">{event.assignees[0].name}</div>
+                <div className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Owner / Assignee</div>
+              </div>
+            </div>
+          )}
+          {event.assignees?.length > 1 && (
+            <div className="w-full">
+              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-400">
+                Owners / Assignees ({event.assignees.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {event.assignees.map((a) => (
+                  <span
+                    key={a.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-gray-800"
+                  >
+                    <Avatar name={a.name} className="h-5 w-5 text-[9px] ring-0" />
+                    {a.name}
+                  </span>
+                ))}
               </div>
             </div>
           )}

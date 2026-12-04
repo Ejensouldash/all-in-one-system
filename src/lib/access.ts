@@ -244,3 +244,10 @@ export function canManageProcurementFinance(access: AccessInfo | null): boolean 
   if (!access) return false
   return access.isSuperAdmin || access.modules.includes("PROCUREMENT_FINANCE")
 }
+
+export const EVENTS_MODULE = "EVENTS"
+
+export function canAccessEvents(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(EVENTS_MODULE)
+}

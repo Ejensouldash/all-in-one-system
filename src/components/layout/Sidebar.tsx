@@ -45,6 +45,9 @@ function isSubLinkActive(subHref: string, currentPath: string): boolean {
   if (basePath === "/forms/production") {
     return currentPath.startsWith("/forms/production") && !currentPath.startsWith("/forms/production/product-hold-release")
   }
+  if (basePath === "/business-development") {
+    return currentPath === "/business-development"
+  }
   return currentPath.startsWith(basePath)
 }
 
@@ -76,6 +79,21 @@ const SOD_MODULES = [
   "SALES_ORDERING_ORDERS",
   "SALES_ORDERING_CUSTOMERS_MANAGE",
   "SALES_ORDERING_DOCUMENT_MANAGE",
+]
+
+const BD_ALL_NAV_MODULES = [
+  "BD_DASHBOARD",
+  "BD_CUSTOMERS_FILING",
+  "BD_ORDER_TRACKING",
+  "BD_ORDER_UPLOAD_MANAGE",
+  "BD_QUOTATIONS",
+  "BD_ADVANCE_CLAIM_SUBMIT",
+  "BD_ADMIN_CHECK",
+  "BD_APPROVER_HOD",
+  "BD_APPROVER_COO",
+  "BD_APPROVER_HR",
+  "BD_APPROVER_FINANCE",
+  "BD_APPROVER_MD",
 ]
 
 const staffLinks: NavLink[] = [
@@ -148,6 +166,12 @@ const staffLinks: NavLink[] = [
     name: "Business Development",
     icon: Briefcase,
     subLinks: [
+      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
+      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
+      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
+      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
@@ -239,6 +263,12 @@ const adminLinks: NavLink[] = [
     name: "Business Development",
     icon: Briefcase,
     subLinks: [
+      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
+      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
+      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
+      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
@@ -302,6 +332,8 @@ export function Sidebar({
       }
       if (pathname.startsWith("/business-development/marketing") || pathname.startsWith("/marketing")) {
         next["Marketing"] = true;
+      } else if (pathname.startsWith("/business-development")) {
+        next["Business Development"] = true;
       }
       if (pathname.startsWith("/organization")) next["Organization"] = true;
       if (pathname.startsWith("/nrho-project")) next["NRHO Project"] = true;

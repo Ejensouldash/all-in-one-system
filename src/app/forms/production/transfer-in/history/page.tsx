@@ -3,6 +3,7 @@ import { getTransferInHistory } from "@/app/actions/transferIn"
 import Link from "next/link"
 import { ClipboardList, Eye, PackagePlus, History } from "lucide-react"
 import { TransferInHistoryClient } from "@/components/forms/TransferInHistoryClient"
+import { TransferInHistoryExportButton } from "@/components/forms/TransferInHistoryExportButton"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 
 export default async function TransferInHistoryPage({
@@ -44,9 +45,12 @@ export default async function TransferInHistoryPage({
               View historical logs of Delivery Orders (Transfer In).
             </p>
           </div>
-          <Link href="/forms/production/transfer-in" className="flex items-center bg-white text-emerald-900 px-6 py-3 rounded-xl font-bold hover:bg-emerald-50 transition-colors shadow-lg">
-            <PackagePlus className="w-5 h-5 mr-2" /> Log New DO
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <TransferInHistoryExportButton />
+            <Link href="/forms/production/transfer-in" className="flex items-center bg-white text-emerald-900 px-6 py-3 rounded-xl font-bold hover:bg-emerald-50 transition-colors shadow-lg">
+              <PackagePlus className="w-5 h-5 mr-2" /> Log New DO
+            </Link>
+          </div>
         </div>
       </div>
 

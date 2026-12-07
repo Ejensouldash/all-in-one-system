@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 import { 
   LayoutDashboard, 
   Ticket, 
@@ -157,7 +158,7 @@ const staffLinks: NavLink[] = [
     name: "GMP & Quality",
     icon: ClipboardCheck,
     subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -254,7 +255,7 @@ const adminLinks: NavLink[] = [
     name: "GMP & Quality",
     icon: ClipboardCheck,
     subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -313,6 +314,8 @@ export function Sidebar({
   onToggleCollapse?: () => void
 }) {
   const pathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const activePathname = pendingPath ?? pathname
   
   // State for accordion menus
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({})
@@ -321,27 +324,27 @@ export function Sidebar({
     // Auto-open menus if we are in their sub-route
     setOpenMenus(prev => {
       let next = { ...prev };
-      if (pathname.startsWith("/forms/production") || pathname.startsWith("/kbp")) next["Production"] = true;
-      if (pathname.startsWith("/forms/warehouse")) next["Warehouse & Logistics"] = true;
+      if (activePathname.startsWith("/forms/production") || activePathname.startsWith("/kbp")) next["Production"] = true;
+      if (activePathname.startsWith("/forms/warehouse")) next["Warehouse & Logistics"] = true;
       if (
-        pathname.startsWith("/forms/maintenance/tickets") || 
-        pathname.startsWith("/forms/maintenance/dashboard") ||
-        pathname.startsWith("/forms/maintenance/assets")
+        activePathname.startsWith("/forms/maintenance/tickets") || 
+        activePathname.startsWith("/forms/maintenance/dashboard") ||
+        activePathname.startsWith("/forms/maintenance/assets")
       ) {
         next["Facilities Maintenance"] = true;
       }
-      if (pathname.startsWith("/business-development/marketing") || pathname.startsWith("/marketing")) {
+      if (activePathname.startsWith("/business-development/marketing") || activePathname.startsWith("/marketing")) {
         next["Marketing"] = true;
       } else if (pathname.startsWith("/business-development")) {
         next["Business Development"] = true;
       }
-      if (pathname.startsWith("/organization")) next["Organization"] = true;
-      if (pathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
-      if (pathname.startsWith("/procurement")) next["Procurement"] = true;
+      if (activePathname.startsWith("/organization")) next["Organization"] = true;
+      if (activePathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
+      if (activePathname.startsWith("/procurement")) next["Procurement"] = true;
       return next;
   
     });
-  }, [pathname])
+  }, [activePathname])
 
   const toggleMenu = (name: string) => {
     setOpenMenus(prev => ({
@@ -350,64 +353,57 @@ export function Sidebar({
     }))
   }
   
-  // Base links list (Superadmin gets all, others get staff)
-  let allLinks = role === "SUPERADMIN" ? adminLinks : staffLinks
+  const links = useMemo(() => {
+    // Base links list (Superadmin gets all, others get staff)
+    const allLinks = role === "SUPERADMIN" ? adminLinks : staffLinks
+    const userModules = user?.modules || []
 
-  // The user's explicitly granted modules
-  const userModules = user?.modules || []
-
-  // Filter links based on modules
-  let links = allLinks.map(link => {
-    let newLink = { ...link }
-    if (newLink.subLinks) {
-      newLink.subLinks = newLink.subLinks.filter(sub => {
-        if (user?.trueRole === "SUPERADMIN") return true;
-        
-        if (sub.restrictToWarehouseUnit) {
-          if (user?.unitName !== "Warehouse" || user?.branchName !== "BubblesO2 Rantau") {
+    let filtered = allLinks.map(link => {
+      const newLink = { ...link }
+      if (newLink.subLinks) {
+        newLink.subLinks = newLink.subLinks.filter(sub => {
+          if (user?.trueRole === "SUPERADMIN") return true;
+          
+          if (sub.restrictToWarehouseUnit) {
+            if (user?.unitName !== "Warehouse" || user?.branchName !== "BubblesO2 Rantau") {
+              return false;
+            }
+          }
+          
+          if (sub.modules) {
+            const hasAny = sub.modules.some(mod => userModules.includes(mod))
+            if (!hasAny) {
+              return false;
+            }
+          } else if (sub.module && !userModules.includes(sub.module)) {
             return false;
           }
-        }
-        
-        if (sub.modules) {
-          const hasAny = sub.modules.some(mod => userModules.includes(mod))
-          if (!hasAny) {
-            return false;
-          }
-        } else if (sub.module && !userModules.includes(sub.module)) {
-          return false;
-        }
-        
-        return true;
-      })
-    }
-    return newLink;
-  }).filter(link => {
-    // Superadmin bypasses module checks entirely
-    if (user?.trueRole === "SUPERADMIN") return true;
+          
+          return true;
+        })
+      }
+      return newLink;
+    }).filter(link => {
+      if (user?.trueRole === "SUPERADMIN") return true;
+      if (link.name === "Dashboard") return true
+      if (link.subLinks) {
+        return link.subLinks.length > 0;
+      }
+      if (link.modules) {
+        return link.modules.some(mod => userModules.includes(mod))
+      }
+      if (link.module) {
+        return userModules.includes(link.module)
+      }
+      return true
+    })
 
-    // Everyone with access to anything sees Dashboard, unless BubblesO2 Rantau
-    if (link.name === "Dashboard") return true
-    
-    // If it has sublinks, only show parent if there's at least one visible sublink
-    if (link.subLinks) {
-      return link.subLinks.length > 0;
+    // Hide Dashboard for BubblesO2 Rantau (they only get their specific modules like Forms/Tickets)
+    if (user?.branchName === "BubblesO2 Rantau") {
+      filtered = filtered.filter(link => link.name !== "Dashboard")
     }
-
-    // If the link has a module requirement, check if it's in the user's array
-    if (link.modules) {
-      return link.modules.some(mod => userModules.includes(mod))
-    }
-    if (link.module) {
-      return userModules.includes(link.module)
-    }
-    return true
-  })
-
-  // Hide Dashboard for BubblesO2 Rantau (they only get their specific modules like Forms/Tickets)
-  if (user?.branchName === "BubblesO2 Rantau") {
-    links = links.filter(link => link.name !== "Dashboard")
-  }
+    return filtered
+  }, [role, user])
 
   return (
     <div className={cn(
@@ -471,7 +467,7 @@ export function Sidebar({
           const Icon = link.icon
           
           if (link.subLinks) {
-            const isChildActive = link.subLinks.some(sub => isSubLinkActive(sub.href, pathname))
+            const isChildActive = link.subLinks.some(sub => isSubLinkActive(sub.href, activePathname))
             
             if (isCollapsed) {
               return (
@@ -480,7 +476,7 @@ export function Sidebar({
                     type="button"
                     onClick={() => onToggleCollapse?.()}
                     className={cn(
-                      "h-10 w-10 flex items-center justify-center rounded-xl transition-all cursor-pointer",
+                      "h-10 w-10 flex items-center justify-center rounded-xl transition-all cursor-pointer active:scale-95",
                       isChildActive
                         ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
                         : "text-gray-400 hover:bg-gray-800 hover:text-white"
@@ -498,20 +494,22 @@ export function Sidebar({
                     </div>
                     <div className="space-y-0.5">
                       {link.subLinks.map((subLink) => {
-                        const isSubActive = isSubLinkActive(subLink.href, pathname)
+                        const isSubActive = isSubLinkActive(subLink.href, activePathname)
                         return (
-                          <Link
+                          <NavLink
                             key={subLink.name}
                             href={subLink.href}
+                            onClick={() => onMobileClose?.()}
+                            spinnerClassName="h-3 w-3 ml-auto text-blue-300"
                             className={cn(
-                              "block px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors",
+                              "flex items-center justify-between px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors",
                               isSubActive
                                 ? "bg-blue-600 text-white font-semibold"
                                 : "text-gray-300 hover:bg-gray-800 hover:text-white"
                             )}
                           >
-                            {subLink.name}
-                          </Link>
+                            <span className="truncate">{subLink.name}</span>
+                          </NavLink>
                         )
                       })}
                     </div>
@@ -527,7 +525,7 @@ export function Sidebar({
                   type="button"
                   onClick={() => toggleMenu(link.name)}
                   className={cn(
-                    "w-full group flex items-center justify-between rounded-md px-2 py-2 text-sm font-medium transition-colors",
+                    "w-full group flex items-center justify-between rounded-md px-2 py-2 text-sm font-medium transition-colors active:scale-[0.99]",
                     isChildActive && !isOpen ? "text-white" : "text-gray-300 hover:bg-gray-700 hover:text-white"
                   )}
                 >
@@ -551,18 +549,20 @@ export function Sidebar({
                 {isOpen && (
                   <div className="pl-10 space-y-1">
                     {link.subLinks.map((subLink) => (
-                      <Link
+                      <NavLink
                         key={subLink.name}
                         href={subLink.href}
+                        onClick={() => onMobileClose?.()}
+                        spinnerClassName="h-3.5 w-3.5 ml-auto text-blue-400"
                         className={cn(
-                          "block rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
-                          isSubLinkActive(subLink.href, pathname)
+                          "flex items-center justify-between rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
+                          isSubLinkActive(subLink.href, activePathname)
                             ? "bg-gray-800 text-white"
                             : "text-gray-400 hover:text-white hover:bg-gray-800"
                         )}
                       >
-                        {subLink.name}
-                      </Link>
+                        <span className="truncate">{subLink.name}</span>
+                      </NavLink>
                     ))}
                   </div>
                 )}
@@ -570,13 +570,15 @@ export function Sidebar({
             )
           }
 
-          const isActive = pathname.startsWith(link.href!)
+          const isActive = activePathname.startsWith(link.href!)
           
           if (isCollapsed) {
             return (
               <div key={link.name} className="relative group/tooltip px-1 py-1 flex justify-center">
-                <Link
+                <NavLink
                   href={link.href!}
+                  onClick={() => onMobileClose?.()}
+                  showSpinner={false}
                   className={cn(
                     "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
                     isActive
@@ -585,7 +587,7 @@ export function Sidebar({
                   )}
                 >
                   <Icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                </Link>
+                </NavLink>
                 {/* Floating Tooltip */}
                 <div className="pointer-events-none opacity-0 group-hover/tooltip:opacity-100 transition-all duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1 bg-gray-800 text-white text-xs font-medium rounded-lg shadow-xl border border-gray-700 whitespace-nowrap z-50">
                   {link.name}
@@ -595,9 +597,11 @@ export function Sidebar({
           }
 
           return (
-            <Link
+            <NavLink
               key={link.name}
               href={link.href!}
+              onClick={() => onMobileClose?.()}
+              spinnerClassName="h-3.5 w-3.5 ml-auto text-blue-400"
               className={cn(
                 "group flex items-center rounded-md px-2 py-2 text-sm font-medium transition-colors",
                 isActive
@@ -612,8 +616,8 @@ export function Sidebar({
                 )}
                 aria-hidden="true"
               />
-              {link.name}
-            </Link>
+              <span className="truncate">{link.name}</span>
+            </NavLink>
           )
         })}
       </nav>

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import bcrypt from "bcryptjs"
 import { revalidatePath } from "next/cache"
+import { invalidateUserAccessCache } from "@/lib/access"
 import { testTelegramConnection, sendTelegramMessage, buildFUVTelegramAlertHtml } from "@/lib/telegram"
 import { sendEmail, sendEmailWithDetails } from "@/lib/mailer"
 import { buildFUVInspectionEmailHtml } from "@/lib/fuv-email"
@@ -39,6 +40,7 @@ export async function updateProfile(formData: FormData) {
       data: updateData
     })
 
+    invalidateUserAccessCache(session.user.id)
     revalidatePath("/settings")
     return { success: true }
   } catch (error: any) {

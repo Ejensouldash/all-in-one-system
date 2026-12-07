@@ -7,13 +7,26 @@ import { logUserAction } from "./audit"
 
 export async function getHoldItems() {
   try {
-    const items = await prisma.productionHoldItem.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        report: { select: { date: true, shift: true, line: true } }
-      }
-    })
-    return { success: true, data: items }
+    // Always fetch all active PENDING holds, plus the most recent 200 resolved history rows
+    // so the Quarantine tab stays fast as historical records accumulate.
+    const [pendingItems, recentResolved] = await Promise.all([
+      prisma.productionHoldItem.findMany({
+        where: { status: "PENDING" },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          report: { select: { date: true, shift: true, line: true } }
+        }
+      }),
+      prisma.productionHoldItem.findMany({
+        where: { status: { not: "PENDING" } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          report: { select: { date: true, shift: true, line: true } }
+        }
+      }),
+    ])
+    return { success: true, data: [...pendingItems, ...recentResolved] }
   } catch (error: any) {
     return { success: false, error: error.message }
   }

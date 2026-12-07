@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { LayoutDashboard, QrCode } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 const TABS = [
   { href: "/kbp", label: "Dashboard", icon: LayoutDashboard, activeClass: "border-indigo-500 text-indigo-700", exact: true },
@@ -10,7 +11,9 @@ const TABS = [
 ]
 
 export function KbpTabs() {
-  const pathname = usePathname() || ""
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   return (
     <div className="mb-8 border-b border-gray-200 overflow-x-auto print:hidden">
@@ -19,7 +22,7 @@ export function KbpTabs() {
           const Icon = tab.icon
           const isActive = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href)
           return (
-            <Link
+            <NavLink
               key={tab.href}
               href={tab.href}
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
@@ -30,7 +33,7 @@ export function KbpTabs() {
             >
               <Icon className="w-5 h-5 mr-2" />
               {tab.label}
-            </Link>
+            </NavLink>
           )
         })}
       </div>

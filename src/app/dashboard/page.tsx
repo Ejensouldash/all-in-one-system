@@ -81,7 +81,14 @@ async function AsyncRecentTickets({ isSuperAdmin, userUnitId }: { isSuperAdmin: 
     where: ticketScope,
     orderBy: { createdAt: 'desc' },
     take: 5,
-    include: { createdBy: true, unit: true }
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      createdAt: true,
+      createdBy: { select: { name: true } },
+      unit: { select: { name: true } },
+    }
   })
 
   if (recentTickets.length === 0) {

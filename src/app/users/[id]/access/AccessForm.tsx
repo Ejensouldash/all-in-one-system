@@ -154,6 +154,26 @@ const MODULE_CATEGORIES: CategoryDef[] = [
     ],
   },
   {
+    id: "CORPORATE",
+    name: "Corporate",
+    icon: Building2,
+    iconClass: "bg-indigo-50 text-indigo-600 border-indigo-100",
+    modules: [
+      {
+        id: "CORPORATE_VIEW",
+        name: "Corporate Executive Directory (View)",
+        description: "View customer executive directories, change history, and export executive contact lists.",
+        icon: Users,
+      },
+      {
+        id: "CORPORATE_MANAGE",
+        name: "Corporate Executive Directory (Admin)",
+        description: "Trigger one-click web/AI extraction, manage customer organizations & source URLs, edit executives, and upload manual documents.",
+        icon: Building2,
+      },
+    ],
+  },
+  {
     id: "ADMINISTRATION",
     name: "Administration",
     icon: ShieldCheck,

@@ -243,3 +243,18 @@ export function canManageProcurementFinance(access: AccessInfo | null): boolean 
   if (!access) return false
   return access.isSuperAdmin || access.modules.includes("PROCUREMENT_FINANCE")
 }
+
+export const CORPORATE_MODULES = [
+  "CORPORATE_VIEW",
+  "CORPORATE_MANAGE",
+]
+
+export function canAccessCorporate(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, CORPORATE_MODULES)
+}
+
+export function canManageCorporate(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes("CORPORATE_MANAGE")
+}

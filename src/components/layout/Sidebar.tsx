@@ -148,6 +148,14 @@ const staffLinks: NavLink[] = [
     ],
   },
   {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+    ],
+  },
+  {
     name: "Marketing",
     icon: Megaphone,
     subLinks: [
@@ -238,6 +246,14 @@ const adminLinks: NavLink[] = [
     ],
   },
   {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+    ],
+  },
+  {
     name: "Marketing",
     icon: Megaphone,
     subLinks: [
@@ -301,6 +317,7 @@ export function Sidebar({
       if (pathname.startsWith("/organization")) next["Organization"] = true;
       if (pathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
       if (pathname.startsWith("/procurement")) next["Procurement"] = true;
+      if (pathname.startsWith("/corporate")) next["Corporate"] = true;
       return next;
   
     });

@@ -46,7 +46,7 @@ export async function updateCustomerRegistrationTracking(input: {
 }) {
   const access = await getAccessInfo()
   if (!canAccessBdCustomers(access)) {
-    return { success: false, error: "Tiada kebenaran untuk mengemas kini pendaftaran pelanggan." }
+    return { success: false, error: "You do not have permission to update customer registrations." }
   }
 
   let resolvedPicName = input.assignedPicName?.trim() || null
@@ -85,7 +85,7 @@ export async function assignBdDocumentMetadata(input: {
 }) {
   const access = await getAccessInfo()
   if (!canAccessBdCustomers(access) && !canManageBdOrderTracking(access)) {
-    return { success: false, error: "Tiada kebenaran untuk mengemas kini fail pelanggan." }
+    return { success: false, error: "You do not have permission to update customer documents." }
   }
 
   await prisma.bdCustomerDocument.update({
@@ -108,7 +108,7 @@ export async function assignBdDocumentMetadata(input: {
 export async function deleteBdCustomerDocument(documentId: string) {
   const access = await getAccessInfo()
   if (!canManageBdOrderTracking(access) && !hasBdRole(access, "customersFiling")) {
-    return { success: false, error: "Tiada kebenaran untuk memadam fail." }
+    return { success: false, error: "You do not have permission to delete documents." }
   }
 
   await prisma.bdCustomerDocument.delete({ where: { id: documentId } })
@@ -135,11 +135,11 @@ export async function createManualBdOrderTracking(input: {
 }) {
   const access = await getAccessInfo()
   if (!access || !canManageBdOrderTracking(access)) {
-    return { success: false, error: "Tiada kebenaran untuk mencipta rekod PO Tracking." }
+    return { success: false, error: "You do not have permission to create PO Tracking records." }
   }
 
   const poNumber = input.poNumber.trim()
-  if (!poNumber) return { success: false, error: "No. PO diperlukan." }
+  if (!poNumber) return { success: false, error: "PO Number is required." }
 
   let customerName = input.customerName.trim()
   if (input.customerId) {
@@ -149,7 +149,7 @@ export async function createManualBdOrderTracking(input: {
     })
     if (cust) customerName = cust.legalName
   }
-  if (!customerName) return { success: false, error: "Nama pelanggan diperlukan." }
+  if (!customerName) return { success: false, error: "Customer name is required." }
 
   const validLines = (input.lines || [])
     .filter((l) => (l.description || l.sku) && Number(l.qtyOrdered) > 0)
@@ -249,11 +249,11 @@ export async function addManualDeliveryToOrder(input: {
 }) {
   const access = await getAccessInfo()
   if (!access || !canManageBdOrderTracking(access)) {
-    return { success: false, error: "Tiada kebenaran untuk merekod penghantaran DO." }
+    return { success: false, error: "You do not have permission to log Delivery Orders." }
   }
 
   const doNumber = input.doNumber.trim()
-  if (!doNumber) return { success: false, error: "No. DO diperlukan." }
+  if (!doNumber) return { success: false, error: "DO Number is required." }
 
   const normalizedItems = input.items
     .filter((i) => Number(i.qtyDelivered) > 0)
@@ -294,7 +294,7 @@ export async function syncSalesIntakeToBdTracking(salesIntakeId: string) {
     where: { id: salesIntakeId },
     include: { matchedCustomer: true, salesOrder: { include: { items: true } } },
   })
-  if (!intake) return { success: false, error: "Rekod SOD Intake tidak dijumpai." }
+  if (!intake) return { success: false, error: "Sales Ordering intake record not found." }
 
   const raw = (intake.extractedData && typeof intake.extractedData === "object"
     ? intake.extractedData
@@ -419,13 +419,13 @@ export async function createOrResubmitBdAdvance(input: {
 }) {
   const access = await getAccessInfo()
   if (!access || !canAccessBdAdvances(access)) {
-    return { success: false, error: "Tiada kebenaran untuk menghantar Advance Request." }
+    return { success: false, error: "You do not have permission to submit Advance Requests." }
   }
 
   const dateFrom = parseDateOrNull(input.activityDateFrom)
   const dateTo = parseDateOrNull(input.activityDateTo) || dateFrom
-  if (!dateFrom || !dateTo) return { success: false, error: "Tarikh aktiviti tidak sah." }
-  if (!input.destination?.trim()) return { success: false, error: "Destinasi / tempat diperlukan." }
+  if (!dateFrom || !dateTo) return { success: false, error: "Invalid activity dates." }
+  if (!input.destination?.trim()) return { success: false, error: "Destination / venue is required." }
 
   const participants =
     input.submissionMode === "TEAM_EVENT" && input.participants?.length
@@ -467,7 +467,7 @@ export async function createOrResubmitBdAdvance(input: {
   )
 
   if (totalAmount <= 0) {
-    return { success: false, error: "Jumlah permohonan pendahuluan mestilah melebihi RM 0.00." }
+    return { success: false, error: "Total advance request amount must be greater than RM 0.00." }
   }
 
   const requiresCooApproval = sampleAllocationAmount > 0
@@ -477,9 +477,9 @@ export async function createOrResubmitBdAdvance(input: {
 
   if (recordId) {
     const existing = await prisma.bdAdvanceRequest.findUnique({ where: { id: recordId } })
-    if (!existing) return { success: false, error: "Rekod tidak dijumpai." }
+    if (!existing) return { success: false, error: "Advance request not found." }
     if (existing.requesterId !== access.userId && !access.isSuperAdmin) {
-      return { success: false, error: "Hanya pemohon asal boleh mengemas kini permohonan ini." }
+      return { success: false, error: "Only the original requestor can amend this request." }
     }
     referenceNo = existing.referenceNo
     await prisma.$transaction([
@@ -608,7 +608,7 @@ export async function actOnBdAdvance(input: {
     where: { id: input.advanceId },
     include: { requester: { select: { email: true } } },
   })
-  if (!adv) return { success: false, error: "Advance Request tidak dijumpai." }
+  if (!adv) return { success: false, error: "Advance Request not found." }
 
   const note = input.remarks?.trim() || null
   const actorName = access.name || "Approver"
@@ -620,8 +620,8 @@ export async function actOnBdAdvance(input: {
       (adv.status === "PENDING_FINANCE" && hasBdRole(access, "approverFinance")) ||
       hasBdRole(access, "adminCheck")
 
-    if (!allowedReject) return { success: false, error: "Tiada kuasa kelulusan bagi peringkat ini." }
-    if (!note) return { success: false, error: "Sila nyatakan sebab/catatan." }
+    if (!allowedReject) return { success: false, error: "You do not have approval authority for this stage." }
+    if (!note) return { success: false, error: "Please provide remarks or a reason." }
 
     await prisma.bdAdvanceRequest.update({
       where: { id: adv.id },
@@ -662,7 +662,7 @@ export async function actOnBdAdvance(input: {
   // APPROVE / PROCESS transitions
   if (adv.status === "PENDING_HOD") {
     if (!hasBdRole(access, "approverHod")) {
-      return { success: false, error: "Memerlukan kebenaran BD Approver — HOD." }
+      return { success: false, error: "Requires BD Approver — HOD permission." }
     }
     const nextStatus = adv.requiresCooApproval ? "PENDING_COO" : "PENDING_FINANCE"
     await prisma.bdAdvanceRequest.update({
@@ -703,7 +703,7 @@ export async function actOnBdAdvance(input: {
     })
   } else if (adv.status === "PENDING_COO") {
     if (!hasBdRole(access, "approverCoo")) {
-      return { success: false, error: "Memerlukan kebenaran BD Approver — COO." }
+      return { success: false, error: "Requires BD Approver — COO permission." }
     }
     await prisma.bdAdvanceRequest.update({
       where: { id: adv.id },
@@ -737,7 +737,7 @@ export async function actOnBdAdvance(input: {
     })
   } else if (adv.status === "PENDING_FINANCE") {
     if (!hasBdRole(access, "approverFinance")) {
-      return { success: false, error: "Memerlukan kebenaran BD Approver — Finance." }
+      return { success: false, error: "Requires BD Approver — Finance permission." }
     }
 
     await prisma.bdAdvanceRequest.update({
@@ -799,7 +799,7 @@ export async function actOnBdAdvance(input: {
       })
     }
   } else {
-    return { success: false, error: `Status semasa (${adv.status}) tidak boleh diluluskan.` }
+    return { success: false, error: `Current status (${adv.status}) cannot be approved.` }
   }
 
   revalidatePath("/business-development/advances")
@@ -851,7 +851,7 @@ export async function createOrResubmitBdClaim(input: {
 }) {
   const access = await getAccessInfo()
   if (!access || !canAccessBdClaims(access)) {
-    return { success: false, error: "Tiada kebenaran untuk menghantar tuntutan Claim / TEV." }
+    return { success: false, error: "You do not have permission to submit Claim / TEV requests." }
   }
 
   const validItems = (input.items || [])
@@ -868,7 +868,7 @@ export async function createOrResubmitBdClaim(input: {
     }))
 
   if (validItems.length === 0) {
-    return { success: false, error: "Sila masukkan sekurang-kurangnya satu baris perbelanjaan." }
+    return { success: false, error: "Please enter at least one expense line item." }
   }
 
   let advanceTotal = Number(input.advanceClaimTotal) || 0
@@ -893,9 +893,9 @@ export async function createOrResubmitBdClaim(input: {
 
   if (claimId) {
     const existing = await prisma.bdClaimRequest.findUnique({ where: { id: claimId } })
-    if (!existing) return { success: false, error: "Rekod tuntutan tidak dijumpai." }
+    if (!existing) return { success: false, error: "Claim record not found." }
     if (existing.requesterId !== access.userId && !access.isSuperAdmin) {
-      return { success: false, error: "Hanya pemohon asal boleh mengemas kini tuntutan ini." }
+      return { success: false, error: "Only the original requestor can amend this claim." }
     }
     referenceNo = existing.referenceNo
     await prisma.$transaction([
@@ -998,7 +998,7 @@ export async function actOnBdClaim(input: {
     where: { id: input.claimId },
     include: { requester: { select: { email: true } } },
   })
-  if (!claim) return { success: false, error: "Rekod Claim / TEV tidak dijumpai." }
+  if (!claim) return { success: false, error: "Claim / TEV record not found." }
 
   const note = input.remarks?.trim() || null
   const actorName = access.name || "Reviewer"
@@ -1013,11 +1013,11 @@ export async function actOnBdClaim(input: {
 
   const requiredRole = stageRoleMap[claim.status]
   if (!requiredRole || !hasBdRole(access, requiredRole)) {
-    return { success: false, error: `Tiada kuasa untuk peringkat semasa (${claim.status}).` }
+    return { success: false, error: `You do not have authority for the current stage (${claim.status}).` }
   }
 
   if (input.action === "REJECT" || input.action === "RETURN_FOR_AMENDMENT") {
-    if (!note) return { success: false, error: "Sila masukkan catatan/sebab." }
+    if (!note) return { success: false, error: "Please provide remarks or a reason." }
 
     await prisma.bdClaimRequest.update({
       where: { id: claim.id },
@@ -1265,14 +1265,14 @@ export async function createBdQuotation(input: {
 }) {
   const access = await getAccessInfo()
   if (!access || !canAccessBdQuotations(access)) {
-    return { success: false, error: "Tiada kebenaran untuk menjana Quotation." }
+    return { success: false, error: "You do not have permission to generate Quotations." }
   }
 
   const customer = await prisma.customer.findUnique({
     where: { id: input.customerId },
     select: { id: true, legalName: true, creditTermsRaw: true },
   })
-  if (!customer) return { success: false, error: "Sila pilih pelanggan berdaftar." }
+  if (!customer) return { success: false, error: "Please select a registered customer." }
 
   const validItems = (input.items || [])
     .filter((i) => i.description?.trim() && Number(i.quantity) > 0)
@@ -1296,7 +1296,7 @@ export async function createBdQuotation(input: {
     })
 
   if (validItems.length === 0) {
-    return { success: false, error: "Sila masukkan sekurang-kurangnya satu item produk." }
+    return { success: false, error: "Please add at least one product line item." }
   }
 
   const subtotal = Number(validItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0).toFixed(2))

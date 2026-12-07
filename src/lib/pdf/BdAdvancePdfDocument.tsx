@@ -392,7 +392,7 @@ export function BdAdvancePdfDocument({ data }: { data: BdAdvancePdfData }) {
           <View style={styles.metaBox}>
             <Text style={styles.badge}>{data.eventName || data.referenceNo}</Text>
             <Text style={styles.metaText}>Ref No.: {data.referenceNo}</Text>
-            <Text style={styles.metaText}>Tarikh Permohonan: {data.submittedAt}</Text>
+            <Text style={styles.metaText}>Application Date: {data.submittedAt}</Text>
             {data.staffNo ? <Text style={styles.metaText}>Staff No.: {data.staffNo}</Text> : null}
           </View>
         </View>

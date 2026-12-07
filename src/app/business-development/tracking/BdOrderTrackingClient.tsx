@@ -166,10 +166,10 @@ export function BdOrderTrackingClient({
         logisticsRemarks: draft.logisticsRemarks,
       })
       if (res.success) {
-        setToast("Status & catatan pesanan berjaya dikemas kini.")
+        setToast("Order status and remarks updated successfully.")
         router.refresh()
       } else {
-        setToast(res.error || "Ralat.")
+        setToast(res.error || "Failed to update order.")
       }
     })
   }
@@ -178,10 +178,10 @@ export function BdOrderTrackingClient({
     startTransition(async () => {
       const res = await syncSalesIntakeToBdTracking(intakeId)
       if (res.success) {
-        setToast("PO daripada Sales Ordering berjaya diselaraskan ke BD Tracker.")
+        setToast("PO from Sales Ordering synced to BD Tracker successfully.")
         router.refresh()
       } else {
-        setToast(res.error || "Gagal menyelaraskan PO.")
+        setToast(res.error || "Failed to sync PO.")
       }
     })
   }
@@ -192,10 +192,10 @@ export function BdOrderTrackingClient({
       const res = await createManualBdOrderTracking(newPo)
       if (res.success) {
         setShowNewPoModal(false)
-        setToast("Rekod Historical PO berjaya dicipta.")
+        setToast("Historical PO record created successfully.")
         router.refresh()
       } else {
-        setToast(res.error || "Gagal mencipta rekod PO.")
+        setToast(res.error || "Failed to create PO record.")
       }
     })
   }
@@ -236,10 +236,10 @@ export function BdOrderTrackingClient({
       })
       if (res.success) {
         setDoModalOrder(null)
-        setToast("Penghantaran DO direkodkan & baki kuantiti dikira semula.")
+        setToast("Delivery Order logged and remaining balances recalculated.")
         router.refresh()
       } else {
-        setToast(res.error || "Gagal merekodkan DO.")
+        setToast(res.error || "Failed to record Delivery Order.")
       }
     })
   }
@@ -254,7 +254,7 @@ export function BdOrderTrackingClient({
         <div className="flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
           <span>{toast}</span>
           <button onClick={() => setToast(null)} className="underline">
-            Tutup
+            Dismiss
           </button>
         </div>
       )}
@@ -271,9 +271,9 @@ export function BdOrderTrackingClient({
       <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <div>
-          <p className="font-black">Nota Operasi BD ↔ SOD &amp; Logistik</p>
+          <p className="font-black">BD ↔ SOD &amp; Logistics Operations Note</p>
           <p className="mt-0.5 text-amber-900">
-            Status PO / UBS SO &amp; Penghantaran di sini adalah untuk pemantauan berpusat. Sebarang pertanyaan lanjut mengenai jadual lori atau kelewatan penghantaran, sila hubungi pasukan SOD atau Logistik melalui WhatsApp.
+            The delivery/PO status shown here is for centralised monitoring and viewing purposes. For any enquiries, clarifications, or urgent delivery updates, please contact the SOD or Logistics Team directly via WhatsApp.
           </p>
         </div>
       </div>
@@ -283,10 +283,10 @@ export function BdOrderTrackingClient({
         <section className="rounded-3xl border border-cyan-200 bg-cyan-50/50 p-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black uppercase tracking-wider text-cyan-900">
-              PO Baharu dari Modul Sales Ordering ({unsyncedIntakes.length} sedia untuk dipautkan)
+              New POs from Sales Ordering ({unsyncedIntakes.length} ready to sync)
             </h3>
             <Link href="/forms/sales-ordering/po-customer" className="text-xs font-black text-cyan-700 underline">
-              Buka SOD PO Customer →
+              Open SOD PO Customer →
             </Link>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -313,7 +313,7 @@ export function BdOrderTrackingClient({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari Customer, No. PO, No. UBS SO, No. DO, atau SKU (cth: 425ML / 800ML)..."
+            placeholder="Search Customer, PO Number, UBS SO Number, DO Number, or SKU (e.g. 425ML / 800ML)..."
             className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-semibold text-slate-900 outline-none focus:border-teal-500"
           />
         </div>
@@ -407,7 +407,7 @@ export function BdOrderTrackingClient({
         {filtered.length === 0 && (
           <div className="p-12 text-center">
             <p className="text-sm font-bold text-slate-600">
-              Tiada rekod PO / SO dijumpai. Muat naik PDF UBS atau klik Sync dari Sales Ordering di atas.
+              No PO / SO records found. Upload a UBS PDF or click Sync from Sales Ordering above.
             </p>
           </div>
         )}

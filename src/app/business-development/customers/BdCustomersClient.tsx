@@ -150,10 +150,10 @@ export function BdCustomersClient({
       })
       if (res.success) {
         setEditingRegId(null)
-        setToast("Status pendaftaran & PIC berjaya dikemas kini.")
+        setToast("Registration status and PIC updated successfully.")
         router.refresh()
       } else {
-        setToast(res.error || "Ralat mengemas kini.")
+        setToast(res.error || "Failed to update registration.")
       }
     })
   }
@@ -167,7 +167,7 @@ export function BdCustomersClient({
         customerId: targetCustomerId,
       })
       if (res.success) {
-        setToast("Dokumen berjaya dipindahkan ke Customer Master Folder.")
+        setToast("Document assigned to Customer Master Folder successfully.")
         router.refresh()
       }
     })
@@ -179,7 +179,7 @@ export function BdCustomersClient({
         <div className="flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
           <span>{toast}</span>
           <button onClick={() => setToast(null)} className="text-teal-700 underline">
-            Tutup
+            Dismiss
           </button>
         </div>
       )}
@@ -234,7 +234,7 @@ export function BdCustomersClient({
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:from-teal-500 hover:to-cyan-500"
         >
           <Sparkles className="h-4 w-4" />
-          {showUploader ? "Tutup AI Upload" : "AI Smart Upload (SSM / Bank / TTA / LED / PO / SO)"}
+          {showUploader ? "Hide AI Upload" : "AI Smart Upload (SSM / Bank / TTA / LED / PO / SO)"}
         </button>
       </div>
 
@@ -257,7 +257,7 @@ export function BdCustomersClient({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari Nama Pelanggan, Customer Code, Sage ID, atau PIC..."
+            placeholder="Search Customer Name, Customer Code, Sage ID, or PIC..."
             className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-semibold text-slate-900 outline-none focus:border-teal-500"
           />
         </div>
@@ -355,7 +355,7 @@ export function BdCustomersClient({
           </div>
           {filteredCustomers.length === 0 && (
             <p className="p-10 text-center text-sm font-semibold text-slate-500">
-              Tiada pelanggan ditemui.
+              No customers found.
             </p>
           )}
         </div>
@@ -366,7 +366,7 @@ export function BdCustomersClient({
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-xs text-cyan-900">
             <span>
-              Borang pendaftaran dari <strong>Google Form Webhook</strong> masuk secara automatik di sini dan dikongsi bersama Sales Ordering.
+              Customer registrations submitted via the <strong>Google Form Webhook</strong> appear here automatically and are shared with Sales Ordering.
             </span>
             <Link
               href="/forms/sales-ordering/customers"
@@ -523,7 +523,7 @@ export function BdCustomersClient({
             </div>
             {filteredRegistrations.length === 0 && (
               <p className="p-10 text-center text-sm text-slate-500">
-                Tiada rekod permohonan pendaftaran baharu.
+                No new customer registration records found.
               </p>
             )}
           </div>
@@ -534,10 +534,10 @@ export function BdCustomersClient({
       {tab === "UNMATCHED" && (
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 className="text-base font-black text-slate-950">
-            Fail AI Yang Belum Dipadankan Dengan Customer Master
+            Unmatched AI Uploaded Documents
           </h3>
           <p className="mt-1 text-xs text-slate-500">
-            Pilih pelanggan yang betul supaya fail terus disusun masuk ke dalam Customer Master Folder mereka.
+            Select the corresponding customer to move each file directly into their Customer Master Folder.
           </p>
 
           <div className="mt-4 divide-y divide-slate-100">
@@ -558,7 +558,7 @@ export function BdCustomersClient({
                     onChange={(e) => setAssignMap((m) => ({ ...m, [d.id]: e.target.value }))}
                     className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800"
                   >
-                    <option value="">-- Pilih Customer --</option>
+                    <option value="">-- Select Customer --</option>
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.legalName} ({c.customerCode})
@@ -593,7 +593,7 @@ export function BdCustomersClient({
               <div className="py-10 text-center">
                 <FileCheck2 className="mx-auto h-8 w-8 text-emerald-500" />
                 <p className="mt-2 text-sm font-bold text-slate-600">
-                  Semua dokumen telah dipadankan dengan kemas!
+                  All documents are neatly matched to Customer Master Folders!
                 </p>
               </div>
             )}

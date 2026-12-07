@@ -200,8 +200,8 @@ export function BdClaimPdfDocument({ data }: { data: BdClaimPdfData }) {
           </View>
           <View style={styles.badgeBox}>
             <Text style={styles.badgeTitle}>SYSTEM CLAIM RECORD • {data.referenceNo}</Text>
-            <Text style={styles.metaLine}>Tarikh Tuntutan: {data.submittedAt}</Text>
-            {data.eventName ? <Text style={styles.metaLine}>Acara: {data.eventName}</Text> : null}
+            <Text style={styles.metaLine}>Claim Date: {data.submittedAt}</Text>
+            {data.eventName ? <Text style={styles.metaLine}>Event: {data.eventName}</Text> : null}
             {data.advanceReferenceNo ? (
               <Text style={styles.metaLine}>Linked Advance: {data.advanceReferenceNo}</Text>
             ) : null}
@@ -231,15 +231,15 @@ export function BdClaimPdfDocument({ data }: { data: BdClaimPdfData }) {
         {/* Financial Reconciliation KPI Bar */}
         <View style={styles.kpiRow}>
           <View style={styles.kpiCell}>
-            <Text style={styles.kpiLabel}>JUMLAH TUNTUTAN KESELURUHAN (TOTAL EXPENSES)</Text>
+            <Text style={styles.kpiLabel}>TOTAL EXPENSES</Text>
             <Text style={styles.kpiValue}>RM {rm(data.totalExpenses)}</Text>
           </View>
           <View style={styles.kpiCell}>
-            <Text style={styles.kpiLabel}>JUMLAH PENDAHULUAN (ADVANCE CLAIM TOTAL)</Text>
+            <Text style={styles.kpiLabel}>ADVANCE CLAIM TOTAL</Text>
             <Text style={styles.kpiValue}>RM {rm(data.advanceClaimTotal)}</Text>
           </View>
           <View style={styles.kpiCellHighlight}>
-            <Text style={styles.kpiLabel}>BAKI PERLU DITUNTUT (BALANCED TO BE CLAIMED)</Text>
+            <Text style={styles.kpiLabel}>BALANCE TO BE CLAIMED</Text>
             <Text style={styles.kpiValueGreen}>RM {rm(data.balanceToClaim)}</Text>
           </View>
         </View>
@@ -247,7 +247,7 @@ export function BdClaimPdfDocument({ data }: { data: BdClaimPdfData }) {
         {/* Expense Breakdown Table */}
         <Text style={styles.sectionTitle}>
           {isTev
-            ? "PECAHAN TUNTUTAN ELAUN MAKAN (MEAL ALLOWANCE / TEV)"
+            ? "MEAL ALLOWANCE BREAKDOWN (TEV)"
             : "ITEMISED EXPENSE BREAKDOWN"}
         </Text>
         <View style={styles.table}>
@@ -287,14 +287,14 @@ export function BdClaimPdfDocument({ data }: { data: BdClaimPdfData }) {
         {/* Remarks & Reminders */}
         <View style={styles.notesGrid}>
           <View style={styles.notesCol}>
-            <Text style={styles.notesHead}>REMARKS / CATATAN KHAS</Text>
+            <Text style={styles.notesHead}>SPECIAL REMARKS</Text>
             <Text style={styles.notesText}>{data.remarks || "No special remarks."}</Text>
             <Text style={styles.notesText}>
               Digital Receipts Attached in AIO System: {data.receiptsCount} file(s) (No hard-copy required)
             </Text>
           </View>
           <View style={styles.notesColLast}>
-            <Text style={styles.notesHead}>REMINDER / PERINGATAN TUNTUTAN</Text>
+            <Text style={styles.notesHead}>CLAIM REMINDERS</Text>
             <Text style={styles.notesText}>• All TEV / Claims must be submitted before 1st of every month.</Text>
             <Text style={styles.notesText}>• Supporting digital receipts &amp; highlighted TNG statements archived in AIO.</Text>
             <Text style={styles.notesText}>• Admin completeness check is recorded separately from approval authorities.</Text>

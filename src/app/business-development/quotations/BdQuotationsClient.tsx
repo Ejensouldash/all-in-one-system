@@ -121,10 +121,10 @@ export function BdQuotationsClient({
       const res = await createBdQuotation(form)
       if (res.success) {
         setShowModal(false)
-        setToast(`Quotation ${res.quotationNo} berjaya dijana dan difailkan automatik ke Customer Master Folder.`)
+        setToast(`Quotation ${res.quotationNo} generated and automatically filed into Customer Master Folder.`)
         router.refresh()
       } else {
-        setToast(res.error || "Gagal menjana Quotation.")
+        setToast(res.error || "Failed to generate Quotation.")
       }
     })
   }
@@ -141,7 +141,7 @@ export function BdQuotationsClient({
       {toast && (
         <div className="flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="underline">Tutup</button>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
         </div>
       )}
 
@@ -151,7 +151,7 @@ export function BdQuotationsClient({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari No. Quotation atau Nama Pelanggan..."
+            placeholder="Search Quotation No. or Customer Name..."
             className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-semibold outline-none focus:border-teal-500"
           />
         </div>
@@ -245,7 +245,7 @@ export function BdQuotationsClient({
         </div>
         {filtered.length === 0 && (
           <p className="p-10 text-center text-sm font-bold text-slate-500">
-            Tiada Quotation lagi. Klik &quot;New Quotation&quot; untuk menjana sebut harga pertama.
+            No quotations yet. Click &quot;New Quotation&quot; to generate your first quotation.
           </p>
         )}
       </div>

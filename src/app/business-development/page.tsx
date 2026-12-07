@@ -20,7 +20,6 @@ import {
   canViewBdDashboard,
   hasBdRole,
 } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 
 export const metadata = {
   title: "BD Management Dashboard — Business Development | Bubbles O2 AIO",
@@ -200,8 +199,6 @@ export default async function BdDashboardPage() {
         </p>
       </header>
 
-      <BdSubNav />
-
       {/* 7 Live Operational KPI Cards (Dark Executive Panel matching Proposal Slide 19) */}
       <section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -231,7 +228,7 @@ export default async function BdDashboardPage() {
               <Info className="h-4 w-4" /> OUTSTANDING PO &amp; DELIVERY
             </div>
             <p className="mt-1.5 leading-relaxed text-amber-100/90">
-              Semak PO &amp; UBS SO/DO Tracking atau sistem SOD untuk status penghantaran terkini. Untuk pertanyaan segera, hubungi SOD atau Logistik melalui WhatsApp.
+              Please check PO &amp; UBS SO/DO Tracking or the SOD System for the latest delivery status. For enquiries, contact SOD or Logistics directly via WhatsApp.
             </p>
           </div>
         </div>
@@ -322,7 +319,7 @@ export default async function BdDashboardPage() {
 
             {myPendingAdvances.length + myPendingClaims.length === 0 && (
               <p className="py-8 text-center font-semibold text-slate-400">
-                Tiada permohonan menunggu kelulusan anda buat masa ini.
+                No requests currently pending your approval.
               </p>
             )}
           </div>
@@ -371,7 +368,7 @@ export default async function BdDashboardPage() {
             })}
             {recentOrders.length === 0 && (
               <p className="py-8 text-center font-semibold text-slate-400">
-                Belum ada rekod PO Tracking. Muat naik PDF UBS atau sync dari Sales Ordering.
+                No PO tracking records yet. Upload a UBS PDF or sync from Sales Ordering.
               </p>
             )}
           </div>

@@ -2,7 +2,6 @@ import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canAccessBdQuotations } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdQuotationsClient } from "./BdQuotationsClient"
 
 export const metadata = {
@@ -67,8 +66,6 @@ export default async function BdQuotationsPage({
           Anchored to registered Customer Master records. Every generated Quotation assigns an auto-reference, creates a branded PDF, and auto-files into the Customer Master Folder.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdQuotationsClient
         quotations={serialized}

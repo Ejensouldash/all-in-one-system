@@ -190,7 +190,7 @@ export function BdClaimsClient({
         venue: adv.destination,
         eventDateFrom: adv.dateFrom,
         eventDateTo: adv.dateTo,
-        personTeamLabel: `ALL BD TEAM (${adv.participants.length} Kakitangan)`,
+        personTeamLabel: `ALL BD TEAM (${adv.participants.length} Staff)`,
         advanceClaimTotal: adv.totalAmount,
         items: adv.participants.map((p) => ({
           expenseDate: adv.dateFrom,
@@ -253,7 +253,7 @@ export function BdClaimsClient({
         advanceClaimTotal: effectiveAdvance,
       })
       if (!res.success || !res.id) {
-        setToast(res.error || "Gagal menghantar tuntutan Claim.")
+        setToast(res.error || "Failed to submit claim.")
         return
       }
 
@@ -272,7 +272,7 @@ export function BdClaimsClient({
 
       setShowForm(false)
       setPendingReceiptFiles([])
-      setToast(`Claim ${res.referenceNo} berjaya dihantar untuk Admin Completeness Check.`)
+      setToast(`Claim ${res.referenceNo} submitted for BD Admin completeness check.`)
       router.refresh()
     })
   }
@@ -292,23 +292,23 @@ export function BdClaimsClient({
       })
     }
     setUploadingClaimId(null)
-    setToast("Resit digital berjaya dimuat naik.")
+    setToast("Digital receipt uploaded successfully.")
     router.refresh()
   }
 
   const handleAction = (claimId: string, action: "APPROVE" | "REJECT" | "RETURN_FOR_AMENDMENT") => {
     const remarks = actionNotes[claimId] || ""
     if ((action === "REJECT" || action === "RETURN_FOR_AMENDMENT") && !remarks.trim()) {
-      setToast("Sila nyatakan catatan/sebab sebelum Return atau Reject.")
+      setToast("Please enter remarks or a reason before returning or rejecting.")
       return
     }
     startTransition(async () => {
       const res = await actOnBdClaim({ claimId, action, remarks })
       if (res.success) {
-        setToast(`Tindakan ${action} berjaya direkodkan.`)
+        setToast(`Action (${action}) recorded successfully.`)
         router.refresh()
       } else {
-        setToast(res.error || "Ralat.")
+        setToast(res.error || "Failed to update claim.")
       }
     })
   }
@@ -318,7 +318,7 @@ export function BdClaimsClient({
       {toast && (
         <div className="flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="underline">Tutup</button>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
         </div>
       )}
 
@@ -328,7 +328,7 @@ export function BdClaimsClient({
         <div>
           <p className="font-black">NO HARD COPY REQUIRED — Digital Receipts Only</p>
           <p className="mt-0.5">
-            <strong>TNG STATEMENT REMINDER:</strong> Sila highlight transaksi berkaitan dengan jelas pada penyata Touch &apos;n Go sebelum memuat naik. Semakan kelengkapan oleh BD Admin adalah berasingan daripada kuasa kelulusan (HOD → HR → Accountant → DM/MD).
+            <strong>TNG STATEMENT REMINDER:</strong> Please highlight the relevant transactions clearly on your Touch &apos;n Go statement before uploading. BD Admin completeness checking is separate from approval authorities (HOD → HR → Accountant → DM/MD).
           </p>
         </div>
       </div>
@@ -509,7 +509,7 @@ export function BdClaimsClient({
                     type="text"
                     value={actionNotes[c.id] || ""}
                     onChange={(e) => setActionNotes((n) => ({ ...n, [c.id]: e.target.value }))}
-                    placeholder="Catatan semakan / kelulusan / sebab pindaan..."
+                    placeholder="Review / approval remarks or amendment reason..."
                     className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-500"
                   />
                   <div className="flex flex-wrap gap-2">
@@ -548,7 +548,7 @@ export function BdClaimsClient({
 
         {filtered.length === 0 && (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm font-bold text-slate-500">
-            Tiada rekod Claim / TEV dalam paparan ini.
+            No Claim / TEV records found in this view.
           </div>
         )}
       </div>
@@ -616,7 +616,7 @@ export function BdClaimsClient({
                 onChange={(e) => handleSelectAdvance(e.target.value)}
                 className="w-full rounded-xl border border-cyan-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
               >
-                <option value="">-- Tiada Pendahuluan / Masukkan Amaun Advance Secara Manual --</option>
+                <option value="">-- No Prior Advance / Enter Advance Amount Manually --</option>
                 {advanceOptions.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.referenceNo} — {a.eventName} (RM {a.totalAmount.toFixed(2)})
@@ -670,7 +670,7 @@ export function BdClaimsClient({
               <div className="mb-2 flex items-center justify-between">
                 <label className="text-xs font-black text-slate-800">
                   {form.submissionMode === "TEAM_EVENT_TEV"
-                    ? "Pecahan Elaun Makan Kakitangan (TEV)"
+                    ? "Team Meal Allowance Breakdown (TEV)"
                     : "Itemised Expenses (Date | Category | Description | Amount)"}
                 </label>
                 <button
@@ -704,7 +704,7 @@ export function BdClaimsClient({
                     {form.submissionMode === "TEAM_EVENT_TEV" ? (
                       <>
                         <input
-                          placeholder="Nama Kakitangan"
+                          placeholder="Staff Name"
                           value={row.staffName}
                           onChange={(e) =>
                             setForm((f) => ({
@@ -715,7 +715,7 @@ export function BdClaimsClient({
                           className="col-span-3 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold"
                         />
                         <input
-                          placeholder="Butiran / Time Window"
+                          placeholder="Details / Time Window"
                           value={row.description}
                           onChange={(e) =>
                             setForm((f) => ({
@@ -832,7 +832,7 @@ export function BdClaimsClient({
                 <div>
                   <p className="text-xs font-black text-slate-900">Upload Digital Receipts &amp; Highlighted TNG Statements</p>
                   <p className="text-[11px] text-amber-800">
-                    TNG Statement: Sila highlight transaksi berkaitan dengan jelas sebelum upload.
+                    TNG Statement: Please highlight the relevant transactions clearly before uploading.
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -919,7 +919,7 @@ export function BdClaimsClient({
                 rows={2}
                 value={form.remarks}
                 onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))}
-                placeholder="cth: 27/11 - EN HAFIZ (9:00 AM - 12:30 PM)..."
+                placeholder="e.g. 27/11 - EN HAFIZ (9:00 AM - 12:30 PM)..."
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
               />
             </div>

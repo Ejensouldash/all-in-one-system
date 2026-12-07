@@ -20,11 +20,11 @@ export async function POST(request: NextRequest) {
     const file = formData.get("file") as File | null
 
     if (!claimId || !file) {
-      return NextResponse.json({ error: "claimId dan fail resit diperlukan." }, { status: 400 })
+      return NextResponse.json({ error: "claimId and receipt file are required." }, { status: 400 })
     }
 
     const claim = await prisma.bdClaimRequest.findUnique({ where: { id: claimId } })
-    if (!claim) return NextResponse.json({ error: "Rekod Claim tidak dijumpai." }, { status: 404 })
+    if (!claim) return NextResponse.json({ error: "Claim record not found." }, { status: 404 })
 
     const buffer = Buffer.from(await file.arrayBuffer())
     const mimeType = file.type || "application/pdf"
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     console.error("[BD Claim Receipt Upload] Error:", error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Gagal memuat naik resit." },
+      { error: error instanceof Error ? error.message : "Failed to upload receipt." },
       { status: 500 },
     )
   }

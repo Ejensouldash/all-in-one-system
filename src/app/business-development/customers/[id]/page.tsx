@@ -4,7 +4,6 @@ import { ArrowLeft } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canAccessBdCustomers } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdCustomerFolderClient } from "./BdCustomerFolderClient"
 
 export const metadata = {
@@ -115,8 +114,6 @@ export default async function BdCustomerFolderPage({
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Customer Filing
         </Link>
       </div>
-
-      <BdSubNav />
 
       <BdCustomerFolderClient
         customer={{

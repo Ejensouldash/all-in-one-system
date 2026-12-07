@@ -99,7 +99,7 @@ export function BdCustomerFolderClient({
   })
 
   const handleDelete = (id: string) => {
-    if (!confirm("Padam dokumen ini dari Customer Master Folder?")) return
+    if (!confirm("Delete this document from the Customer Master Folder?")) return
     startTransition(async () => {
       await deleteBdCustomerDocument(id)
       router.refresh()
@@ -277,7 +277,7 @@ export function BdCustomerFolderClient({
           ))}
           {visibleItems.length === 0 && (
             <p className="py-10 text-center text-sm text-slate-500">
-              Tiada dokumen dalam kategori ini lagi. Gunakan butang AI Smart Upload di atas.
+              No documents in this category yet. Use the AI Smart Upload button above to add files.
             </p>
           )}
         </div>

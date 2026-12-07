@@ -86,7 +86,7 @@ export function BdSmartUploadPanel({
         })
         const json = await res.json()
         if (!res.ok || !json.success) {
-          throw new Error(json.error || "Muat naik gagal.")
+          throw new Error(json.error || "Upload failed.")
         }
 
         setResults((prev) =>
@@ -114,7 +114,7 @@ export function BdSmartUploadPanel({
               ? {
                   ...r,
                   status: "error",
-                  error: err instanceof Error ? err.message : "Ralat memuat naik.",
+                  error: err instanceof Error ? err.message : "Upload error.",
                 }
               : r,
           ),
@@ -136,10 +136,10 @@ export function BdSmartUploadPanel({
             AI Smart Filing &amp; UBS PO/SO/DO Linker
           </div>
           <h3 className="mt-2 text-lg font-black tracking-tight">
-            Upload PDF dari UBS / SharePoint / Customer
+            Upload PDFs from UBS / SharePoint / Customers
           </h3>
           <p className="mt-0.5 text-xs text-slate-300">
-            AI akan baca dokumen secara automatik, kenal pasti kategori (PO, UBS SO, DO, SSM, Bank, TTA, LED), susun ke dalam Customer Master Folder &amp; kira baki penghantaran.
+            AI automatically reads each document, classifies the category (PO, UBS SO, DO, SSM, Bank, TTA, LED), files it into the Customer Master Folder, and calculates delivery balances.
           </p>
         </div>
         <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200">
@@ -251,17 +251,17 @@ export function BdSmartUploadPanel({
           <>
             <Loader2 className="h-8 w-8 animate-spin text-teal-300" />
             <p className="mt-2 text-sm font-black text-teal-200">
-              AI sedang membaca, mengelaskan &amp; memautkan dokumen...
+              AI is reading, classifying &amp; linking your documents...
             </p>
           </>
         ) : (
           <>
             <Upload className="h-8 w-8 text-teal-300" />
             <p className="mt-2 text-sm font-black text-white">
-              Seret fail PDF/Imej ke sini atau klik untuk pilih (Sokong Multi-Upload)
+              Drag &amp; drop PDF or image files here, or click to browse (Multi-Upload Supported)
             </p>
             <p className="mt-1 text-xs text-slate-300">
-              Fail asal disimpan terus di storan awan supaya boleh View &amp; Download bila-bila masa.
+              Original files are securely archived in cloud storage for instant viewing and downloading anytime.
             </p>
           </>
         )}
@@ -273,7 +273,7 @@ export function BdSmartUploadPanel({
             type="text"
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
-            placeholder="Catatan tambahan (pilihan) — cth: 'Batch penghantaran pertama', 'Perjanjian TTA 2026'..."
+            placeholder="Optional remarks — e.g. 'First delivery batch', '2026 TTA agreement'..."
             className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs text-white placeholder:text-slate-400 outline-none focus:border-teal-400"
           />
         </div>
@@ -299,7 +299,7 @@ export function BdSmartUploadPanel({
                   <p className="font-black text-white">{r.fileName}</p>
                   {r.status === "done" && (
                     <p className="mt-0.5 text-[11px] text-teal-200">
-                      Kategori: <strong>{r.category}</strong> · Pelanggan: <strong>{r.matchedCustomerName}</strong>
+                      Category: <strong>{r.category}</strong> · Customer: <strong>{r.matchedCustomerName}</strong>
                       {r.poNumber ? ` · PO: ${r.poNumber}` : ""}
                       {r.soNumber ? ` · SO: ${r.soNumber}` : ""}
                       {r.doNumber ? ` · DO: ${r.doNumber}` : ""}

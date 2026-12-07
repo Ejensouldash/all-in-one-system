@@ -5,7 +5,6 @@ import {
   canAccessBdTracking,
   canManageBdOrderTracking,
 } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdOrderTrackingClient } from "./BdOrderTrackingClient"
 
 export const metadata = {
@@ -124,11 +123,9 @@ export default async function BdOrderTrackingPage() {
           Order Fulfillment &amp; Delivery Balance Monitor
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Upload PDF dari UBS / SharePoint (PO, UBS SO, DO) untuk AI baca &amp; pautkan secara automatik — pantau Kuantiti Order, Delivered, Balance, dan muat turun dokumen asal di satu tempat.
+          Upload PDFs from UBS / SharePoint (PO, UBS SO, DO) for automatic AI extraction and linking — monitor Ordered, Delivered, and Balance quantities and view or download source PDFs in one place.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdOrderTrackingClient
         orders={serializedOrders}

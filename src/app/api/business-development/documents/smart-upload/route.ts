@@ -17,13 +17,13 @@ export async function POST(request: NextRequest) {
   try {
     const access = await getAccessInfo()
     if (!access || (!canAccessBdCustomers(access) && !canManageBdOrderTracking(access))) {
-      return NextResponse.json({ error: "Tiada kebenaran untuk memuat naik dokumen BD." }, { status: 403 })
+      return NextResponse.json({ error: "You do not have permission to upload BD documents." }, { status: 403 })
     }
 
     const formData = await request.formData()
     const file = formData.get("file") as File | null
     if (!file) {
-      return NextResponse.json({ error: "Fail PDF atau imej diperlukan." }, { status: 400 })
+      return NextResponse.json({ error: "A PDF or image file is required." }, { status: 400 })
     }
 
     const overrideCustomerId = (formData.get("customerId") as string | null)?.trim() || null
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
             soNumber: overrideSoNumber || "",
             doNumber: overrideDoNumber || "",
             remarks: remarks || "",
-            warnings: [geminiUserMessage(aiErr, "AI tidak dapat membaca dokumen; fail disimpan untuk semakan manual.")],
+            warnings: [geminiUserMessage(aiErr, "AI could not read this document; the file was archived for manual review.")],
             confidence: 0,
           },
           fileName,
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     console.error("[BD Smart Upload] Error:", error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Gagal memuat naik dokumen." },
+      { error: error instanceof Error ? error.message : "Failed to upload document." },
       { status: 500 },
     )
   }

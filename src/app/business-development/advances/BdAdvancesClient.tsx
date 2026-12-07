@@ -239,10 +239,10 @@ export function BdAdvancesClient({
       })
       if (res.success) {
         setShowForm(false)
-        setToast(`Advance Request ${res.referenceNo} berjaya dihantar untuk kelulusan HOD.`)
+        setToast(`Advance Request ${res.referenceNo} submitted for HOD approval.`)
         router.refresh()
       } else {
-        setToast(res.error || "Gagal menghantar Advance Request.")
+        setToast(res.error || "Failed to submit Advance Request.")
       }
     })
   }
@@ -250,16 +250,16 @@ export function BdAdvancesClient({
   const handleAction = (advanceId: string, action: "APPROVE" | "REJECT" | "RETURN_FOR_AMENDMENT") => {
     const remarks = actionNotes[advanceId] || ""
     if ((action === "REJECT" || action === "RETURN_FOR_AMENDMENT") && !remarks.trim()) {
-      setToast("Sila isi ruangan catatan/sebab sebelum Reject atau Return for Amendment.")
+      setToast("Please enter remarks or a reason before rejecting or returning for amendment.")
       return
     }
     startTransition(async () => {
       const res = await actOnBdAdvance({ advanceId, action, remarks })
       if (res.success) {
-        setToast(`Tindakan ${action} berjaya direkodkan.`)
+        setToast(`Action (${action}) recorded successfully.`)
         router.refresh()
       } else {
-        setToast(res.error || "Gagal mengemas kini status.")
+        setToast(res.error || "Failed to update status.")
       }
     })
   }
@@ -269,13 +269,13 @@ export function BdAdvancesClient({
       {toast && (
         <div className="flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-bold text-teal-900">
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="underline">Tutup</button>
+          <button onClick={() => setToast(null)} className="underline">Dismiss</button>
         </div>
       )}
 
       {!currentUser.hasSignature && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
-          Tip: Anda belum menetapkan tandatangan digital (`User Signature`). Tetapkan dalam menu <strong>Users</strong> supaya tandatangan anda dicop automatik pada PDF Advance.
+          Tip: You have not set a digital signature yet. Configure your signature under <strong>Users</strong> so it stamps automatically onto Advance PDFs.
         </div>
       )}
 
@@ -445,7 +445,7 @@ export function BdAdvancesClient({
                     type="text"
                     value={actionNotes[a.id] || ""}
                     onChange={(e) => setActionNotes((n) => ({ ...n, [a.id]: e.target.value }))}
-                    placeholder="Catatan kelulusan / sebab pindaan atau penolakan..."
+                    placeholder="Approval remarks / amendment or rejection reason..."
                     className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-500"
                   />
                   <div className="flex flex-wrap gap-2">
@@ -480,7 +480,7 @@ export function BdAdvancesClient({
 
         {filtered.length === 0 && (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm font-bold text-slate-500">
-            Tiada rekod Advance Request dalam paparan ini.
+            No Advance Requests found in this view.
           </div>
         )}
       </div>
@@ -793,7 +793,7 @@ export function BdAdvancesClient({
             {form.sampleAllocationAmount > 0 && (
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2.5 text-xs font-bold text-purple-900">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-purple-600" />
-                Sample Purchase Allocation dikesan — laluan akan melibatkan kelulusan COO (Dr. Norhazana) selepas HOD.
+                Sample Purchase Allocation detected — this request will route to COO (Dr. Norhazana) for approval after HOD.
               </div>
             )}
 
@@ -803,7 +803,7 @@ export function BdAdvancesClient({
                 rows={2}
                 value={form.remarks}
                 onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))}
-                placeholder="Justifikasi permohonan pendahuluan..."
+                placeholder="Justification for this advance request..."
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
               />
             </div>

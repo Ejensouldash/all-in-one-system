@@ -7,12 +7,25 @@ import { createAsset, uploadAssetPhotoAction } from "@/app/actions/asset"
 import { Save, ArrowLeft, Loader2, Camera, Upload, X, Image as ImageIcon, Building2, MapPin } from "lucide-react"
 import Link from "next/link"
 import { CameraCaptureModal } from "@/components/forms/CameraCaptureModal"
+import {
+  getDefaultConditionName,
+  type AssetConditionItem,
+} from "@/lib/asset-conditions-shared"
 
-export function AssetForm({ departments, locations }: { departments: any[], locations: any[] }) {
+export function AssetForm({
+  departments,
+  locations,
+  conditions,
+}: {
+  departments: any[]
+  locations: any[]
+  conditions: AssetConditionItem[]
+}) {
   const router = useRouter()
+  const defaultCondition = getDefaultConditionName(conditions)
   const { register, handleSubmit, formState: { errors } } = useForm<any>({
     defaultValues: {
-      condition: "Good"
+      condition: defaultCondition
     }
   })
   
@@ -58,7 +71,7 @@ export function AssetForm({ departments, locations }: { departments: any[], loca
         name: data.name?.trim(),
         brand: data.brand?.trim() || null,
         serialNumber: data.serialNumber?.trim() || null,
-        condition: data.condition || "Good",
+        condition: data.condition || defaultCondition,
         departmentId: data.departmentId || null,
         locationId: data.locationId || null,
         imageUrl: uploadedUrl,
@@ -184,10 +197,11 @@ export function AssetForm({ departments, locations }: { departments: any[], loca
                 {...register("condition")} 
                 className="w-full p-3 border border-slate-300 rounded-xl focus:ring-teal-500 focus:border-teal-500 bg-white font-bold text-sm text-slate-800"
               >
-                <option value="Good">Good</option>
-                <option value="Usable">Usable</option>
-                <option value="Bad">Bad (Requires Maintenance)</option>
-                <option value="Unused">Unused / Disposed</option>
+                {conditions.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.description ? `${c.name} (${c.description})` : c.name}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

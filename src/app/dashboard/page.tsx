@@ -153,7 +153,7 @@ export default async function DashboardPage() {
     if (userModules.includes("DATABASE_MANAGER")) redirect("/forms/database")
     if (userModules.includes("HANDOVER")) redirect("/forms/production/handover/new")
     if (userModules.includes("TICKETS")) redirect("/tickets")
-    if (userModules.includes("ASSETS")) redirect("/dashboard/assets")
+    if (userModules.includes("ASSETS") || userModules.includes("ASSETS_SETTINGS")) redirect("/dashboard/assets")
 
     return (
       <div className="flex items-center justify-center h-[70vh]">

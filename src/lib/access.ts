@@ -274,6 +274,20 @@ export function canManageProcurementFinance(access: AccessInfo | null): boolean 
   return access.isSuperAdmin || access.modules.includes("PROCUREMENT_FINANCE")
 }
 
+export const ASSETS_MODULE = "ASSETS"
+export const ASSETS_SETTINGS_MODULE = "ASSETS_SETTINGS"
+export const ASSETS_MODULES = [ASSETS_MODULE, ASSETS_SETTINGS_MODULE]
+
+export function canAccessAssets(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, ASSETS_MODULES)
+}
+
+export function canManageAssetSettings(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(ASSETS_SETTINGS_MODULE)
+}
+
 export const EVENTS_MODULE = "EVENTS"
 
 export function canAccessEvents(access: AccessInfo | null): boolean {

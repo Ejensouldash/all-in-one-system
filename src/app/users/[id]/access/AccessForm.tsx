@@ -204,6 +204,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "REMINDERS_EDIT_FREQUENCY", name: "Manage PMC Frequency", description: "Authority to change recurrence intervals and frequencies for Preventive Maintenance schedules.", icon: CalendarClock },
       { id: "NOTICES", name: "Internal Notices", description: "Post and read company-wide announcements.", icon: Megaphone },
       { id: "ASSETS", name: "Company Assets", description: "Manage, track, and print QR for company assets and equipment.", icon: QrCode },
+      { id: "ASSETS_SETTINGS", name: "Asset Settings & Master Data", description: "Add, rename, merge, and delete asset locations, departments, and conditions.", icon: Settings },
     ],
   },
   {

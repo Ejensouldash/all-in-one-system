@@ -104,6 +104,20 @@ export function QRStickerPrintClient({
       .sort((a, b) => (a.code || a.name).localeCompare(b.code || b.name))
   }, [departmentOptions])
 
+  const blankSelectableDepartments = useMemo(() => {
+    const standard = departments
+      .filter(department => STANDARDIZED_DEPARTMENT_CODES.includes(department.code))
+      .sort(
+        (a, b) =>
+          STANDARDIZED_DEPARTMENT_CODES.indexOf(a.code) -
+          STANDARDIZED_DEPARTMENT_CODES.indexOf(b.code)
+      )
+    const custom = departments
+      .filter(department => !STANDARDIZED_DEPARTMENT_CODES.includes(department.code))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return [...standard, ...custom]
+  }, [departments])
+
   const quickSelectDepartments = useMemo(() => {
     return departments
       .filter(department => STANDARDIZED_DEPARTMENT_CODES.includes(department.code))
@@ -650,7 +664,7 @@ export function QRStickerPrintClient({
                 disabled={isCreatingBlanks || departments.length === 0}
               >
                 <option value="">Select a department</option>
-                {quickSelectDepartments.map(department => (
+                {blankSelectableDepartments.map(department => (
                   <option key={department.id} value={department.id}>
                     {department.code ? `[${department.code}] ` : ""}
                     {department.name}

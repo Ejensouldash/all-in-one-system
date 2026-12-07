@@ -38,6 +38,7 @@ export function Topbar({
   else if (pathname.includes("/forms/sales-ordering")) title = "Sales Ordering"
   else if (pathname.includes("/forms")) title = "Forms & Operations"
   else if (pathname.startsWith("/tickets")) title = "Tickets"
+  else if (pathname.startsWith("/dashboard/assets/settings")) title = "Asset Settings"
   else if (pathname.includes("/dashboard/assets")) title = "Assets"
   else if (pathname.includes("/users")) title = "Users"
   else if (pathname.includes("/calendar")) title = "Event Calendar"

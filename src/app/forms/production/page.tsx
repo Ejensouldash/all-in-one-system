@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ClipboardList, PackagePlus } from "lucide-react"
 import { FormsTabs } from "@/components/forms/FormsTabs"
+import { NavLink } from "@/components/navigation/NavLink"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { ProductionReportsTable } from "@/components/forms/ProductionReportsTable"
@@ -238,9 +239,9 @@ export default async function ProductionDashboard(props: PageProps) {
                 Log real-time Delivery Orders (DO) for raw materials as they arrive from suppliers.
               </p>
             </div>
-            <Link href="/forms/production/transfer-in" className="group flex items-center justify-center w-full bg-white text-amber-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-amber-50 transition-colors shadow-lg uppercase tracking-wider">
+            <NavLink href="/forms/production/transfer-in" className="group flex items-center justify-center w-full bg-white text-amber-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-amber-50 transition-all shadow-lg uppercase tracking-wider">
               <PackagePlus className="h-6 w-6 mr-3" /> Log Incoming Stock
-            </Link>
+            </NavLink>
           </div>
 
           <div className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-blue-900 rounded-2xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden flex flex-col justify-between border border-indigo-700/50 hover:-translate-y-1 transition-transform">
@@ -254,9 +255,9 @@ export default async function ProductionDashboard(props: PageProps) {
                 End-of-shift production logs, auto-syncing carry forward inventory to the warehouse.
               </p>
             </div>
-            <Link href="/forms/production/daily-report" className="group flex items-center justify-center w-full bg-white text-indigo-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-indigo-50 transition-colors shadow-lg uppercase tracking-wider">
+            <NavLink href="/forms/production/daily-report" className="group flex items-center justify-center w-full bg-white text-indigo-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-indigo-50 transition-all shadow-lg uppercase tracking-wider">
               <ClipboardList className="h-6 w-6 mr-3" /> Start Shift Report
-            </Link>
+            </NavLink>
           </div>
 
           {hasHandoverAccess && (
@@ -271,9 +272,9 @@ export default async function ProductionDashboard(props: PageProps) {
                   Nota Serahan Produksi to transfer finished goods to the warehouse and log direct deductions.
                 </p>
               </div>
-              <Link href="/forms/production/handover/new" className="group flex items-center justify-center w-full bg-white text-emerald-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-emerald-50 transition-colors shadow-lg uppercase tracking-wider">
+              <NavLink href="/forms/production/handover/new" className="group flex items-center justify-center w-full bg-white text-emerald-900 px-8 py-4 rounded-xl font-black text-lg hover:bg-emerald-50 transition-all shadow-lg uppercase tracking-wider">
                 <ClipboardList className="h-6 w-6 mr-3" /> Create Handover
-              </Link>
+              </NavLink>
             </div>
           )}
         </div>

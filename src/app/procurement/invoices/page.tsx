@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useDebounce } from "use-debounce"
 import {
   Receipt,
   Plus,
@@ -62,6 +63,8 @@ export default function ProcurementInvoicesPage() {
 
   // Filter States
   const [search, setSearch] = useState("")
+  const [debouncedSearch] = useDebounce(search, 300)
+  const requestIdRef = useRef(0)
   const [selectedCompany, setSelectedCompany] = useState("ALL")
   const [selectedDepartment, setSelectedDepartment] = useState("ALL")
   const [selectedSupplierId, setSelectedSupplierId] = useState("ALL")
@@ -81,11 +84,28 @@ export default function ProcurementInvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
 
-  // Load suppliers for dropdown filter
+  // Load static/global reference data once on mount (instead of re-fetching on every filter/keystroke)
+  const refreshSummary = useCallback(async () => {
+    try {
+      const sumData = await getProcurementSummary()
+      setSummary(sumData)
+    } catch (err) {
+      console.error("Failed to load procurement summary:", err)
+    }
+  }, [])
+
   useEffect(() => {
-    getSuppliers({ activeOnly: true })
-      .then((data) => setSuppliers(data))
-      .catch((err) => console.error("Error loading suppliers for filter:", err))
+    Promise.all([
+      getSuppliers({ activeOnly: true }),
+      getProcurementUserRole(),
+      getProcurementSummary(),
+    ])
+      .then(([supData, roleData, sumData]) => {
+        setSuppliers(supData)
+        setUserRole(roleData)
+        setSummary(sumData)
+      })
+      .catch((err) => console.error("Error loading initial procurement metadata:", err))
   }, [])
 
   // Handle Date Presets
@@ -164,36 +184,35 @@ export default function ProcurementInvoicesPage() {
     quotationFilter,
   ])
 
-  const loadData = useCallback(async () => {
+  const loadInvoices = useCallback(async () => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
     try {
-      const [invData, sumData, roleData] = await Promise.all([
-        getInvoices({
-          category: activeTab !== "ALL" ? (activeTab as ProcurementInvoiceCategory) : undefined,
-          status: selectedStatus !== "ALL" ? (selectedStatus as ProcurementInvoiceStatus) : undefined,
-          company: selectedCompany !== "ALL" ? selectedCompany : undefined,
-          department: selectedDepartment !== "ALL" ? selectedDepartment : undefined,
-          supplierId: selectedSupplierId !== "ALL" ? selectedSupplierId : undefined,
-          dateType,
-          startDate: startDate || undefined,
-          endDate: endDate || undefined,
-          doReceived: doFilter !== "ALL" ? doFilter === "YES" : undefined,
-          originalInvoiceReceived: originalInvFilter !== "ALL" ? originalInvFilter === "YES" : undefined,
-          proformaInvoiceReceived: proformaFilter !== "ALL" ? proformaFilter === "YES" : undefined,
-          quotationReceived: quotationFilter !== "ALL" ? quotationFilter === "YES" : undefined,
-          search: search.trim() || undefined,
-        }),
-        getProcurementSummary(),
-        getProcurementUserRole(),
-      ])
+      const invData = await getInvoices({
+        category: activeTab !== "ALL" ? (activeTab as ProcurementInvoiceCategory) : undefined,
+        status: selectedStatus !== "ALL" ? (selectedStatus as ProcurementInvoiceStatus) : undefined,
+        company: selectedCompany !== "ALL" ? selectedCompany : undefined,
+        department: selectedDepartment !== "ALL" ? selectedDepartment : undefined,
+        supplierId: selectedSupplierId !== "ALL" ? selectedSupplierId : undefined,
+        dateType,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        doReceived: doFilter !== "ALL" ? doFilter === "YES" : undefined,
+        originalInvoiceReceived: originalInvFilter !== "ALL" ? originalInvFilter === "YES" : undefined,
+        proformaInvoiceReceived: proformaFilter !== "ALL" ? proformaFilter === "YES" : undefined,
+        quotationReceived: quotationFilter !== "ALL" ? quotationFilter === "YES" : undefined,
+        search: debouncedSearch.trim() || undefined,
+      })
 
-      setInvoices(invData)
-      setSummary(sumData)
-      setUserRole(roleData)
+      if (reqId === requestIdRef.current) {
+        setInvoices(invData)
+      }
     } catch (err) {
       console.error("Failed to load procurement invoices:", err)
     } finally {
-      setLoading(false)
+      if (reqId === requestIdRef.current) {
+        setLoading(false)
+      }
     }
   }, [
     activeTab,
@@ -208,12 +227,16 @@ export default function ProcurementInvoicesPage() {
     originalInvFilter,
     proformaFilter,
     quotationFilter,
-    search,
+    debouncedSearch,
   ])
 
+  const loadData = useCallback(async () => {
+    await Promise.all([loadInvoices(), refreshSummary()])
+  }, [loadInvoices, refreshSummary])
+
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    loadInvoices()
+  }, [loadInvoices])
 
   const handleOpenDetail = (inv: any) => {
     setSelectedInvoice(inv)

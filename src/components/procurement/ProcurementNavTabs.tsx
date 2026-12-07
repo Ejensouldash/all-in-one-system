@@ -1,11 +1,14 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Receipt, Scale, Building2, ShoppingBag } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 export function ProcurementNavTabs() {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   const tabs = [
     {
@@ -39,7 +42,7 @@ export function ProcurementNavTabs() {
       {tabs.map((t) => {
         const Icon = t.icon
         return (
-          <Link
+          <NavLink
             key={t.name}
             href={t.href}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
@@ -50,7 +53,7 @@ export function ProcurementNavTabs() {
           >
             <Icon className={`w-4 h-4 ${t.isActive ? "text-blue-600" : "text-slate-400"}`} />
             <span>{t.name}</span>
-          </Link>
+          </NavLink>
         )
       })}
     </div>

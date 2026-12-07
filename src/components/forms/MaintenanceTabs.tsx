@@ -1,11 +1,14 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ClipboardList, FileSpreadsheet, Activity, Boxes, ShieldCheck } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   const isReports = pathname.startsWith("/forms/maintenance/reports")
   const isSummary = pathname.startsWith("/forms/maintenance/summary")
@@ -30,7 +33,7 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
     <div className="mb-8 border-b border-gray-200 overflow-x-auto">
       <div className="flex space-x-8 min-w-max px-2">
         {hasForms && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isForms
@@ -40,11 +43,11 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <ClipboardList className="w-5 h-5 mr-2" />
             Checklists
-          </Link>
+          </NavLink>
         )}
 
         {hasReports && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/reports"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isReports
@@ -54,11 +57,11 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <FileSpreadsheet className="w-5 h-5 mr-2" />
             Reports
-          </Link>
+          </NavLink>
         )}
 
         {hasSummary && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/summary"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isSummary
@@ -68,11 +71,11 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <Activity className="w-5 h-5 mr-2" />
             Summary
-          </Link>
+          </NavLink>
         )}
 
         {hasCompliance && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/compliance"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isCompliance
@@ -82,11 +85,11 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <ShieldCheck className="w-5 h-5 mr-2" />
             Compliance
-          </Link>
+          </NavLink>
         )}
 
         {hasPallet && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/pallet-transfer"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isPallet
@@ -96,7 +99,7 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <Boxes className="w-5 h-5 mr-2" />
             Pallet Ledger
-          </Link>
+          </NavLink>
         )}
       </div>
     </div>

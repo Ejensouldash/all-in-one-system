@@ -6,7 +6,7 @@ import Link from "next/link"
 import { DashboardTicketButton } from "./DashboardTicketButton"
 import dynamic from "next/dynamic"
 import { getDashboardStats } from "@/lib/cache/dashboard"
-import { getAccessInfo, getSession } from "@/lib/access"
+import { getAccessInfo, getSession, canAccessEvents } from "@/lib/access"
 
 const AnalyticsCharts = dynamic(() =>
   import("@/components/dashboard/AnalyticsCharts").then(mod => mod.AnalyticsCharts)
@@ -81,7 +81,14 @@ async function AsyncRecentTickets({ isSuperAdmin, userUnitId }: { isSuperAdmin: 
     where: ticketScope,
     orderBy: { createdAt: 'desc' },
     take: 5,
-    include: { createdBy: true, unit: true }
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      createdAt: true,
+      createdBy: { select: { name: true } },
+      unit: { select: { name: true } },
+    }
   })
 
   if (recentTickets.length === 0) {
@@ -153,6 +160,7 @@ export default async function DashboardPage() {
     if (userModules.includes("DATABASE_MANAGER")) redirect("/forms/database")
     if (userModules.includes("HANDOVER")) redirect("/forms/production/handover/new")
     if (userModules.includes("TICKETS")) redirect("/tickets")
+    if (userModules.includes("EVENTS")) redirect("/calendar")
     if (userModules.includes("ASSETS") || userModules.includes("ASSETS_SETTINGS")) redirect("/dashboard/assets")
 
     return (
@@ -198,13 +206,15 @@ export default async function DashboardPage() {
           <h2 className="text-lg font-semibold mb-4 text-gray-800">Quick Actions</h2>
           <div className="space-y-3 flex-1">
             <DashboardTicketButton />
+            {canAccessEvents(access) && (
+              <Link href="/calendar" className="block w-full text-left px-4 py-3 bg-white hover:bg-gray-50 transition-colors rounded-lg text-sm font-medium border border-gray-200 shadow-sm hover:shadow group flex items-center justify-between">
+                IT Event Calendar <ExternalLink className="h-4 w-4 text-gray-400 group-hover:text-indigo-500" />
+              </Link>
+            )}
             {isSuperAdmin && (
               <>
                 <Link href="/dashboard/report" className="block w-full text-left px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white transition-all rounded-lg text-sm font-bold shadow-md hover:shadow-lg group flex items-center justify-between">
                   IT Performance Report <FileText className="h-4 w-4 text-indigo-200 group-hover:text-white" />
-                </Link>
-                <Link href="/calendar" className="block w-full text-left px-4 py-3 bg-white hover:bg-gray-50 transition-colors rounded-lg text-sm font-medium border border-gray-200 shadow-sm hover:shadow group flex items-center justify-between">
-                  IT Event Calendar <ExternalLink className="h-4 w-4 text-gray-400 group-hover:text-indigo-500" />
                 </Link>
                 <Link href="/dashboard/assets" className="block w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 transition-colors rounded-lg text-sm font-medium border border-blue-100 text-blue-700 shadow-sm hover:shadow group flex items-center justify-between">
                   Manage Assets <ExternalLink className="h-4 w-4 text-blue-400 group-hover:text-blue-600" />

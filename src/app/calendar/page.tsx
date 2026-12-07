@@ -1,28 +1,59 @@
-import { auth } from "@/auth"
+import { getAccessInfo, canAccessEvents } from "@/lib/access"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import { CalendarDays, Sparkles } from "lucide-react"
 import { InteractiveCalendar } from "@/components/calendar/InteractiveCalendar"
 
 export default async function EventCalendarPage() {
-  const session = await auth()
-  if (!session || session.user.role !== "SUPERADMIN") redirect("/dashboard")
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) redirect("/dashboard")
 
-  const events = await prisma.event.findMany({
-    include: {
-      assignee: true,
-      createdBy: true,
-      attendees: {
-        include: { user: { select: { id: true, name: true, email: true } } },
+  let events
+  try {
+    events = await prisma.event.findMany({
+      include: {
+        assignee: { select: { id: true, name: true, email: true } },
+        assignees: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+          orderBy: { createdAt: "asc" },
+        },
+        createdBy: true,
+        attendees: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+        },
       },
-    },
-    orderBy: { startDateTime: "asc" },
-  })
+      orderBy: { startDateTime: "asc" },
+    })
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code !== "P2021") throw err
+    events = await prisma.event.findMany({
+      include: {
+        assignee: { select: { id: true, name: true, email: true } },
+        createdBy: true,
+        attendees: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+        },
+      },
+      orderBy: { startDateTime: "asc" },
+    })
+  }
 
-  // We only fetch SUPERADMINs for the assignee dropdown
-  const itStaff = await prisma.user.findMany({
-    where: { role: "SUPERADMIN" },
-    select: { id: true, name: true },
+  // Fetch all staff who have Events & Facilities access (plus SUPERADMIN / IT unit)
+  const eligibleAssignees = await prisma.user.findMany({
+    where: {
+      OR: [
+        { modules: { has: "EVENTS" } },
+        { role: "SUPERADMIN" },
+        { unit: { name: "Information Technology" } },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      unit: { select: { name: true } },
+    },
+    orderBy: { name: "asc" },
   })
 
   const allUsers = await prisma.user.findMany({
@@ -73,9 +104,9 @@ export default async function EventCalendarPage() {
 
       <InteractiveCalendar
         events={events}
-        itStaff={itStaff}
+        eligibleAssignees={eligibleAssignees}
         allUsers={allUsers}
-        currentUserId={session.user.id}
+        currentUserId={access.userId}
       />
     </div>
   )

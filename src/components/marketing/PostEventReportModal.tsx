@@ -384,12 +384,6 @@ export function PostEventReportModal({
       ok: (feedbackStats?.totalFeedbacks || 0) > 0,
     },
     {
-      label: "All feedback responses analysed by Gemini",
-      ok:
-        (feedbackStats?.totalFeedbacks || 0) > 0 &&
-        (feedbackStats?.aiAnalyzed || 0) >= (feedbackStats?.totalFeedbacks || 0),
-    },
-    {
       label: "Stock / impact items recorded with quantity given",
       ok: formData.impactDistribution.some((item) => item.qtyGiven > 0),
     },
@@ -944,15 +938,6 @@ export function PostEventReportModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href={`/api/marketing/events/${requisitionId}/report/iso-pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-sm transition"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Generate Official PDF</span>
-            </a>
             <button
               onClick={onClose}
               className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-lg transition"

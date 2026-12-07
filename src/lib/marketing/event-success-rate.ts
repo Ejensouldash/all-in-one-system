@@ -178,8 +178,6 @@ const BLOCKING_FLAGS: ScoreFlag[] = [
   "NO_FEEDBACK",
   "NO_IMPACT_DATA",
   "NO_BUDGET_CAP",
-  "AI_PENDING",
-  "AI_PARTIAL",
 ]
 
 function toFiniteNumber(value: unknown): number {

@@ -8,8 +8,10 @@ import {
   CheckCircle2,
   AlertCircle,
   Boxes,
+  Truck,
 } from "lucide-react"
 import { BatchTraceModal } from "./BatchTraceModal"
+import { TransferInExportModal } from "./TransferInExportModal"
 
 interface ExcelExportDropdownProps {
   from: string
@@ -19,6 +21,7 @@ interface ExcelExportDropdownProps {
 export function ExcelExportDropdown({ from, to }: ExcelExportDropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isTransferInModalOpen, setIsTransferInModalOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -179,12 +182,32 @@ export function ExcelExportDropdown({ from, to }: ExcelExportDropdownProps) {
                 <div>
                   <div className="font-bold text-gray-900 group-hover:text-emerald-900 flex items-center gap-1.5">
                     <span>Batch Traceability &amp; DPR</span>
+                  </div>
+                  <div className="text-[10px] text-gray-500 font-normal">
+                    Bottle-to-box Excel &amp; batch print DPRs by ISO week
+                  </div>
+                </div>
+              </button>
+
+              {/* Option 2: Transfer In Log */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  setIsTransferInModalOpen(true)
+                }}
+                className="w-full text-left flex items-start gap-2.5 px-3 py-2.5 text-xs rounded-lg text-gray-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors group cursor-pointer"
+              >
+                <Truck className="w-4 h-4 text-emerald-600 mt-0.5 group-hover:scale-110 transition-transform shrink-0" />
+                <div>
+                  <div className="font-bold text-gray-900 group-hover:text-emerald-900 flex items-center gap-1.5">
+                    <span>Transfer In Log</span>
                     <span className="text-[9px] bg-emerald-100 text-emerald-800 font-extrabold px-1.5 py-0.2 rounded uppercase">
                       New
                     </span>
                   </div>
                   <div className="text-[10px] text-gray-500 font-normal">
-                    Bottle-to-box Excel &amp; batch print DPRs by ISO week
+                    Multi-sheet DO log Excel by ISO week or date range
                   </div>
                 </div>
               </button>
@@ -229,6 +252,14 @@ export function ExcelExportDropdown({ from, to }: ExcelExportDropdownProps) {
 
       {/* ISO Week Batch Traceability & DPR Modal */}
       <BatchTraceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+
+      {/* Transfer In Log Export Modal */}
+      <TransferInExportModal
+        isOpen={isTransferInModalOpen}
+        onClose={() => setIsTransferInModalOpen(false)}
+        defaultFrom={from}
+        defaultTo={to}
+      />
     </>
   )
 }

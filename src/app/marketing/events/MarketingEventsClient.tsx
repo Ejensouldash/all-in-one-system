@@ -876,19 +876,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                               <BarChart3 className="w-3.5 h-3.5 text-teal-700" />
                               <span className="hidden sm:inline">Feedback</span>
                             </button>
-
-                            {/* 3. Generate 10-Page Illustrated PDF Report */}
-                            <a
-                              href={`/api/marketing/events/${item.id}/report/pdf`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                              title="Download 10-Page Executive PDF Report"
-                            >
-                              <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                              <span>Report</span>
-                            </a>
                           </div>
                         )}
 
@@ -1389,15 +1376,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                   <span>Show QR Code</span>
                 </button>
 
-                <a
-                  href={`/api/marketing/events/${feedbackModalItem.id}/report/pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                  <span>Download 10-Page PDF</span>
-                </a>
               </div>
             </div>
           </div>
@@ -1491,7 +1469,7 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                     </span>
                   </div>
                   <p className="text-xs text-teal-800 leading-relaxed">
-                    This event is approved. You can display or download the public feedback QR code, view respondent analytics, or generate the 10-page executive PDF report.
+                    This event is approved. You can display or download the public feedback QR code, view respondent analytics, or open the Post-Event Report Hub.
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
@@ -1521,16 +1499,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                       <BarChart3 className="w-3.5 h-3.5 text-teal-700" />
                       <span>Feedback &amp; Gallery</span>
                     </button>
-
-                    <a
-                      href={`/api/marketing/events/${selectedItem.id}/report/pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                      <span>Download PDF Report</span>
-                    </a>
                   </div>
                 </div>
               )}
@@ -1795,15 +1763,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                       <FileText className="w-3.5 h-3.5" />
                       <span>Post-Event Report</span>
                     </button>
-                    <a
-                      href={`/api/marketing/events/${selectedItem.id}/report/pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                      <span>Download Report</span>
-                    </a>
                   </>
                 )}
               </div>

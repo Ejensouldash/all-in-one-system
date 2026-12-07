@@ -384,12 +384,6 @@ export function PostEventReportModal({
       ok: (feedbackStats?.totalFeedbacks || 0) > 0,
     },
     {
-      label: "All feedback responses analysed by Gemini",
-      ok:
-        (feedbackStats?.totalFeedbacks || 0) > 0 &&
-        (feedbackStats?.aiAnalyzed || 0) >= (feedbackStats?.totalFeedbacks || 0),
-    },
-    {
       label: "Stock / impact items recorded with quantity given",
       ok: formData.impactDistribution.some((item) => item.qtyGiven > 0),
     },
@@ -500,7 +494,7 @@ export function PostEventReportModal({
           })
 
           const sentimentCounts = { GOOD: 0, NEUTRAL: 0, BAD: 0 }
-          updated.forEach((row) => {
+          res.feedbacks.forEach((row) => {
             if (
               row.aiSentiment === "GOOD" ||
               row.aiSentiment === "NEUTRAL" ||
@@ -557,16 +551,12 @@ export function PostEventReportModal({
           : row
       )
 
-      const sentimentCounts = { GOOD: 0, NEUTRAL: 0, BAD: 0 }
-      updatedFeedbacks.forEach((row) => {
-        if (
-          row.aiSentiment === "GOOD" ||
-          row.aiSentiment === "NEUTRAL" ||
-          row.aiSentiment === "BAD"
-        ) {
-          sentimentCounts[row.aiSentiment]++
-        }
-      })
+      const oldSentiment = prev.feedbacks.find((row) => row.id === feedbackId)?.aiSentiment
+      const sentimentCounts = { ...prev.sentimentCounts }
+      if (oldSentiment === "GOOD" || oldSentiment === "NEUTRAL" || oldSentiment === "BAD") {
+        sentimentCounts[oldSentiment] = Math.max(0, sentimentCounts[oldSentiment] - 1)
+      }
+      sentimentCounts[newSentiment]++
 
       const aiAnalyzed =
         sentimentCounts.GOOD + sentimentCounts.NEUTRAL + sentimentCounts.BAD

@@ -384,12 +384,6 @@ export function PostEventReportModal({
       ok: (feedbackStats?.totalFeedbacks || 0) > 0,
     },
     {
-      label: "All feedback responses analysed by Gemini",
-      ok:
-        (feedbackStats?.totalFeedbacks || 0) > 0 &&
-        (feedbackStats?.aiAnalyzed || 0) >= (feedbackStats?.totalFeedbacks || 0),
-    },
-    {
       label: "Stock / impact items recorded with quantity given",
       ok: formData.impactDistribution.some((item) => item.qtyGiven > 0),
     },

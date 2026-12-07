@@ -33,7 +33,11 @@ import {
   getDesignImages,
   getEffectiveItemCoverUrl,
   getEffectiveVariantImageUrl,
+  getPreferredDesignAttribute,
+  getVariantOwnImageUrl,
   getVariantsForDesign,
+  inferDesignPresetForVariant,
+  type DesignPreset,
   type MarketingItemDesignDTO,
 } from "@/lib/marketing/design-matching"
 import { MerchandiseDesignSection } from "@/components/marketing/MerchandiseDesignSection"
@@ -366,13 +370,97 @@ export function MarketingInventoryClient({
 
   const totalVariantQty = variantMatrix.reduce((sum, v) => sum + (Number(v.quantity) || 0), 0)
 
+  // New Item Initial Variant Design Photos State
+  const [selectedNewItemDesignAttr, setSelectedNewItemDesignAttr] = useState<string>("")
+  const [newItemDesignPhotos, setNewItemDesignPhotos] = useState<
+    Record<string, { file: File; previewUrl: string }>
+  >({})
+
+  const validAddAttributes = useMemo(
+    () => addAttributes.filter((a) => a.name.trim() && a.options.length > 0),
+    [addAttributes]
+  )
+
+  const activeNewItemDesignAttr = useMemo(() => {
+    if (validAddAttributes.length === 0) return null
+    if (selectedNewItemDesignAttr) {
+      const explicit = validAddAttributes.find((a) => a.name === selectedNewItemDesignAttr)
+      if (explicit) return explicit
+    }
+    return getPreferredDesignAttribute(validAddAttributes)
+  }, [validAddAttributes, selectedNewItemDesignAttr])
+
+  const newItemDesignGroups = useMemo(() => {
+    if (!addHasVariants || !activeNewItemDesignAttr || variantMatrix.length === 0) return []
+    const attrName = activeNewItemDesignAttr.name
+    return activeNewItemDesignAttr.options.map((opt) => {
+      const matchedCount = variantMatrix.filter(
+        (v) => v.attributes?.[attrName]?.toLowerCase() === opt.toLowerCase()
+      ).length
+      return {
+        label: opt,
+        matchKey: opt,
+        variantCount: matchedCount,
+      }
+    })
+  }, [addHasVariants, activeNewItemDesignAttr, variantMatrix])
+
+  const handleNewItemDesignPhotoChange = async (
+    groupKey: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const rawFile = e.target.files?.[0]
+    e.target.value = ""
+    if (!rawFile) return
+    if (
+      !rawFile.type.startsWith("image/") &&
+      !rawFile.name.match(/\.(jpg|jpeg|png|webp|heic|heif)$/i)
+    ) {
+      setErrorMsg("Unsupported image format. Please choose a JPG, PNG, or WebP photo.")
+      return
+    }
+    const compressed = await compressImageFile(rawFile)
+    const previewUrl = URL.createObjectURL(compressed)
+    setNewItemDesignPhotos((prev) => {
+      const old = prev[groupKey]
+      if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl)
+      return {
+        ...prev,
+        [groupKey]: { file: compressed, previewUrl },
+      }
+    })
+  }
+
+  const handleRemoveNewItemDesignPhoto = (groupKey: string) => {
+    setNewItemDesignPhotos((prev) => {
+      const next = { ...prev }
+      if (next[groupKey]?.previewUrl) {
+        URL.revokeObjectURL(next[groupKey].previewUrl)
+      }
+      delete next[groupKey]
+      return next
+    })
+  }
+
+  const clearNewItemDesignPhotos = () => {
+    setNewItemDesignPhotos((prev) => {
+      Object.values(prev).forEach((entry) => {
+        if (entry?.previewUrl) URL.revokeObjectURL(entry.previewUrl)
+      })
+      return {}
+    })
+    setSelectedNewItemDesignAttr("")
+  }
+
   // Detail & Ledger Modal State
   const [selectedDetailItemId, setSelectedDetailItemId] = useState<string | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [activeDetailDesignId, setActiveDetailDesignId] = useState<string | null>(null)
   const [isDesignFormOpen, setIsDesignFormOpen] = useState(false)
+  const [designModalItemId, setDesignModalItemId] = useState<string | null>(null)
+  const [designContextVariant, setDesignContextVariant] = useState<ItemVariant | null>(null)
   const [editingDesign, setEditingDesign] = useState<MarketingItemDesignDTO | null>(null)
-  const [designFormPreset, setDesignFormPreset] = useState<{ name: string; matchKey: string } | null>(null)
+  const [designFormPreset, setDesignFormPreset] = useState<DesignPreset | null>(null)
   const [lightboxState, setLightboxState] = useState<{
     title: string
     subtitle?: string | null
@@ -380,15 +468,54 @@ export function MarketingInventoryClient({
     initialIndex?: number
   } | null>(null)
 
+  const itemsById = useMemo(() => {
+    const map = new Map<string, Item>()
+    for (const i of items) {
+      map.set(i.id, i)
+    }
+    return map
+  }, [items])
+
   const selectedDetailItem = useMemo(
     () => items.find((i) => i.id === selectedDetailItemId) || null,
     [items, selectedDetailItemId]
   )
 
+  const designModalItem = useMemo(() => {
+    const targetId = designModalItemId || selectedDetailItemId
+    return targetId ? items.find((i) => i.id === targetId) || null : null
+  }, [items, designModalItemId, selectedDetailItemId])
+
   const openItemDetailModal = (item: Item) => {
     setSelectedDetailItemId(item.id)
     setActiveDetailDesignId(null)
     setIsDetailModalOpen(true)
+  }
+
+  const openVariantPhotoModal = (item: Item, variant: ItemVariant) => {
+    const existingDesign = findDesignForVariant(variant, item.designs)
+    setDesignModalItemId(item.id)
+    setDesignContextVariant(variant)
+    if (existingDesign) {
+      setEditingDesign(existingDesign)
+      setDesignFormPreset(null)
+    } else {
+      setEditingDesign(null)
+      setDesignFormPreset(inferDesignPresetForVariant(variant, item.variantConfig))
+    }
+    setIsDesignFormOpen(true)
+  }
+
+  const handleSwitchToSingleVariantOverride = (variant: { id: string; variantName: string }) => {
+    const matched = designModalItem?.variants?.find((v) => v.id === variant.id) || designContextVariant
+    setEditingDesign(null)
+    if (matched) setDesignContextVariant(matched)
+    setDesignFormPreset({
+      name: variant.variantName,
+      matchKey: "",
+      linkMode: "manual",
+      variantIds: [variant.id],
+    })
   }
 
   const handleItemDesignsUpdated = (updatedItem: unknown) => {
@@ -660,6 +787,33 @@ export function MarketingInventoryClient({
       }
     }
 
+    const uploadedInitialDesigns: Array<{
+      name: string
+      matchKey: string
+      imageUrl: string
+    }> = []
+
+    if (isNewItem && addHasVariants && newItemDesignGroups.length > 0) {
+      for (const grp of newItemDesignGroups) {
+        const entry = newItemDesignPhotos[grp.matchKey]
+        if (!entry?.file) continue
+        const designFormData = new FormData()
+        designFormData.append("photo", entry.file)
+        const uploadRes = await uploadMarketingItemPhotoAction(designFormData)
+        if (uploadRes.success && uploadRes.url) {
+          uploadedInitialDesigns.push({
+            name: grp.label,
+            matchKey: grp.matchKey,
+            imageUrl: uploadRes.url,
+          })
+        } else {
+          setErrorMsg(uploadRes.error || `Failed to upload design photo for "${grp.label}".`)
+          setSubmitting(false)
+          return
+        }
+      }
+    }
+
     const activeRestockVariantsList = isRestockingVariants ? [
       ...Object.entries(restockVariantQuantities)
         .filter(([_, qty]) => (Number(qty) || 0) > 0)
@@ -694,6 +848,7 @@ export function MarketingInventoryClient({
         costPerUnit: Number((priceNum / (qtyNum || 1)).toFixed(4)),
         sellingPricePerUnit: sellingPriceNum,
       })) : undefined,
+      designs: isNewItem && uploadedInitialDesigns.length > 0 ? uploadedInitialDesigns : undefined,
       name: isNewItem ? newItemName.trim().toUpperCase() : "",
       brand: isNewItem ? (addBrand.trim().toUpperCase() || null) : undefined,
       category: isNewItem ? addCategory : undefined,
@@ -759,6 +914,7 @@ export function MarketingInventoryClient({
       setAddRemarks("")
       setAddPhotoFile(null)
       setAddPhotoPreview(null)
+      clearNewItemDesignPhotos()
     } else {
       setErrorMsg(res.error || "Failed to add stock.")
     }
@@ -1941,7 +2097,7 @@ export function MarketingInventoryClient({
                               const vSelling = v.sellingPricePerUnit !== undefined && v.sellingPricePerUnit !== null ? v.sellingPricePerUnit : itemSelling
                               const vTotalSelling = v.quantity * vSelling
                               const matchedDesign = findDesignForVariant(v, item.designs)
-                              const vThumbUrl = getEffectiveVariantImageUrl(v, item)
+                              const vOwnThumbUrl = getVariantOwnImageUrl(v, item)
 
                               return (
                                 <tr 
@@ -1954,7 +2110,7 @@ export function MarketingInventoryClient({
                                       <span className="text-slate-300 font-mono text-sm select-none">
                                         {vIdx === item.variants!.length - 1 ? "└─" : "├─"}
                                       </span>
-                                      {vThumbUrl && (
+                                      {vOwnThumbUrl ? (
                                         <button
                                           type="button"
                                           onClick={() =>
@@ -1965,7 +2121,7 @@ export function MarketingInventoryClient({
                                               subtitle: matchedDesign?.description || null,
                                               images: matchedDesign
                                                 ? getDesignImages(matchedDesign)
-                                                : [vThumbUrl],
+                                                : [vOwnThumbUrl],
                                               initialIndex: 0,
                                             })
                                           }
@@ -1973,10 +2129,20 @@ export function MarketingInventoryClient({
                                           title={`Preview ${v.variantName}`}
                                         >
                                           <img
-                                            src={vThumbUrl}
+                                            src={vOwnThumbUrl}
                                             alt={matchedDesign?.name || v.variantName}
                                             className="h-full w-full object-contain"
                                           />
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => openVariantPhotoModal(item, v)}
+                                          className="h-8 w-10 rounded-md border border-dashed border-slate-300 bg-white hover:border-indigo-400 hover:bg-indigo-50/60 text-slate-400 hover:text-indigo-600 shrink-0 flex flex-col items-center justify-center transition cursor-pointer"
+                                          title={`Add design photo for ${v.variantName}`}
+                                        >
+                                          <Camera className="h-3 w-3" />
+                                          <span className="text-[8px] font-bold leading-none mt-0.5">+ Foto</span>
                                         </button>
                                       )}
                                       <div>
@@ -2042,6 +2208,22 @@ export function MarketingInventoryClient({
                                   {/* Actions */}
                                   <td className="px-5 py-2.5 text-right">
                                     <div className="flex items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => openVariantPhotoModal(item, v)}
+                                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                          vOwnThumbUrl
+                                            ? "text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100"
+                                            : "text-slate-500 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 border border-dashed border-slate-300 hover:border-indigo-300"
+                                        }`}
+                                        title={
+                                          vOwnThumbUrl
+                                            ? `Edit design photo for ${v.variantName}`
+                                            : `Upload design photo for ${v.variantName}`
+                                        }
+                                      >
+                                        <Camera className="h-4 w-4" />
+                                      </button>
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -2143,7 +2325,25 @@ export function MarketingInventoryClient({
                         </td>
                       </tr>
                     ) : (
-                      paginatedRequests.map((req: any) => (
+                      paginatedRequests.map((req: any) => {
+                        const fullItem = req.itemId ? itemsById.get(req.itemId) : undefined
+                        const matchedVariant =
+                          (req.variantId && fullItem?.variants?.find((v) => v.id === req.variantId)) ||
+                          (req.variantName && fullItem?.variants?.find((v) => v.variantName === req.variantName)) ||
+                          req.variant ||
+                          null
+                        const reqDesign =
+                          matchedVariant && fullItem
+                            ? findDesignForVariant(matchedVariant, fullItem.designs)
+                            : fullItem?.designs?.[0] || null
+                        const reqThumbUrl =
+                          matchedVariant && fullItem
+                            ? getEffectiveVariantImageUrl(matchedVariant, fullItem)
+                            : fullItem
+                            ? getEffectiveItemCoverUrl(fullItem)
+                            : req.variant?.imageUrl || req.item?.imageUrl || null
+
+                        return (
                         <tr key={req.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-4 px-4 font-mono font-bold text-slate-900">
                             <div>{req.requestNumber}</div>
@@ -2154,14 +2354,30 @@ export function MarketingInventoryClient({
 
                           <td className="py-4 px-4">
                             <div className="flex items-center gap-2.5">
-                              {req.item?.imageUrl ? (
-                                <img
-                                  src={req.item.imageUrl}
-                                  alt={req.item.name}
-                                  className="h-10 w-10 shrink-0 rounded-lg object-cover border border-slate-200"
-                                />
+                              {reqThumbUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxState({
+                                      title: reqDesign
+                                        ? `${req.item?.name || "Merchandise"} — ${reqDesign.name}`
+                                        : `${req.item?.name || "Merchandise"}${req.variantName ? ` (${req.variantName})` : ""}`,
+                                      subtitle: reqDesign?.description || null,
+                                      images: reqDesign ? getDesignImages(reqDesign) : [reqThumbUrl],
+                                      initialIndex: 0,
+                                    })
+                                  }
+                                  className="h-10 w-12 shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                                  title="Zoom requested design image"
+                                >
+                                  <img
+                                    src={reqThumbUrl}
+                                    alt={reqDesign?.name || req.item?.name || "Merchandise"}
+                                    className="h-full w-full object-contain"
+                                  />
+                                </button>
                               ) : (
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
+                                <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
                                   <Box className="h-4 w-4" />
                                 </div>
                               )}
@@ -2252,7 +2468,8 @@ export function MarketingInventoryClient({
                             )}
                           </td>
                         </tr>
-                      ))
+                        )
+                      })
                     )}
                   </tbody>
                 </table>
@@ -2300,7 +2517,25 @@ export function MarketingInventoryClient({
               </div>
             ) : (
               <div className="space-y-4">
-                {merchandiseRequests.map((req: any) => (
+                {merchandiseRequests.map((req: any) => {
+                  const fullItem = req.itemId ? itemsById.get(req.itemId) : undefined
+                  const matchedVariant =
+                    (req.variantId && fullItem?.variants?.find((v) => v.id === req.variantId)) ||
+                    (req.variantName && fullItem?.variants?.find((v) => v.variantName === req.variantName)) ||
+                    req.variant ||
+                    null
+                  const reqDesign =
+                    matchedVariant && fullItem
+                      ? findDesignForVariant(matchedVariant, fullItem.designs)
+                      : fullItem?.designs?.[0] || null
+                  const reqThumbUrl =
+                    matchedVariant && fullItem
+                      ? getEffectiveVariantImageUrl(matchedVariant, fullItem)
+                      : fullItem
+                      ? getEffectiveItemCoverUrl(fullItem)
+                      : req.variant?.imageUrl || req.item?.imageUrl || null
+
+                  return (
                   <div key={req.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
                       <div className="flex items-center gap-2">
@@ -2330,11 +2565,47 @@ export function MarketingInventoryClient({
                       </div>
 
                       <div>
-                        <span className="text-slate-400 font-bold uppercase text-[10px] block">Item Requested:</span>
-                        <span className="font-black text-slate-900">{req.item?.name || "Item"}</span>
-                        <span className="text-[11px] text-indigo-600 font-bold block">
-                          Qty: {req.quantity} {req.item?.unit || "pcs"} (Available: {req.item?.quantity ?? "?"})
-                        </span>
+                        <span className="text-slate-400 font-bold uppercase text-[10px] block mb-1">Item Requested:</span>
+                        <div className="flex items-center gap-2.5">
+                          {reqThumbUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxState({
+                                  title: reqDesign
+                                    ? `${req.item?.name || "Item"} — ${reqDesign.name}`
+                                    : `${req.item?.name || "Item"}${req.variantName ? ` (${req.variantName})` : ""}`,
+                                  subtitle: reqDesign?.description || null,
+                                  images: reqDesign ? getDesignImages(reqDesign) : [reqThumbUrl],
+                                  initialIndex: 0,
+                                })
+                              }
+                              className="h-10 w-12 shrink-0 rounded-lg border border-slate-200 bg-white p-0.5 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                              title="Zoom requested design image"
+                            >
+                              <img
+                                src={reqThumbUrl}
+                                alt={reqDesign?.name || req.item?.name || "Item"}
+                                className="h-full w-full object-contain"
+                              />
+                            </button>
+                          ) : (
+                            <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400">
+                              <Box className="h-4 w-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <span className="font-black text-slate-900 block truncate">{req.item?.name || "Item"}</span>
+                            {req.variantName && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                {req.variantName}
+                              </span>
+                            )}
+                            <span className="text-[11px] text-indigo-600 font-bold block">
+                              Qty: {req.quantity} {req.item?.unit || "pcs"} (Available: {req.variant ? req.variant.quantity : (req.item?.quantity ?? "?")})
+                            </span>
+                          </div>
+                        </div>
                       </div>
 
                       <div>
@@ -2368,7 +2639,8 @@ export function MarketingInventoryClient({
                       </div>
                     )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -2496,6 +2768,8 @@ export function MarketingInventoryClient({
                           selectedAddItem.variants.map((v) => {
                             const currentVal = restockVariantQuantities[v.id] ?? ""
                             const isFilled = Number(currentVal) > 0
+                            const vDesign = findDesignForVariant(v, selectedAddItem.designs)
+                            const vThumbUrl = getEffectiveVariantImageUrl(v, selectedAddItem)
 
                             return (
                               <div
@@ -2504,28 +2778,57 @@ export function MarketingInventoryClient({
                                   isFilled ? "bg-indigo-50/50" : "hover:bg-slate-50/70"
                                 }`}
                               >
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-slate-900 text-xs truncate">
-                                      {v.variantName}
-                                    </span>
-                                    {v.sku && (
-                                      <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">
-                                        {v.sku}
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  {vThumbUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setLightboxState({
+                                          title: vDesign
+                                            ? `${selectedAddItem.name} — ${vDesign.name}`
+                                            : `${selectedAddItem.name} (${v.variantName})`,
+                                          subtitle: vDesign?.description || null,
+                                          images: vDesign ? getDesignImages(vDesign) : [vThumbUrl],
+                                          initialIndex: 0,
+                                        })
+                                      }
+                                      className="h-8 w-10 rounded-md border border-slate-200 bg-white p-0.5 shrink-0 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                                      title={`Preview ${v.variantName}`}
+                                    >
+                                      <img
+                                        src={vThumbUrl}
+                                        alt={vDesign?.name || v.variantName}
+                                        className="h-full w-full object-contain"
+                                      />
+                                    </button>
+                                  ) : (
+                                    <div className="h-8 w-10 rounded-md border border-slate-200 bg-slate-50 text-slate-300 shrink-0 flex items-center justify-center">
+                                      <Box className="h-3.5 w-3.5" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-bold text-slate-900 text-xs truncate">
+                                        {v.variantName}
                                       </span>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-2 mt-0.5">
-                                    <span className={`text-[10px] font-semibold ${
-                                      v.quantity > 5 ? "text-emerald-600" : v.quantity > 0 ? "text-amber-600" : "text-rose-500"
-                                    }`}>
-                                      Current: {v.quantity} {selectedAddItem.unit}
-                                    </span>
-                                    {isFilled && (
-                                      <span className="text-[10px] font-bold text-indigo-700 flex items-center gap-0.5">
-                                        &rarr; New: {v.quantity + Number(currentVal)} {selectedAddItem.unit}
+                                      {v.sku && (
+                                        <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">
+                                          {v.sku}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-0.5">
+                                      <span className={`text-[10px] font-semibold ${
+                                        v.quantity > 5 ? "text-emerald-600" : v.quantity > 0 ? "text-amber-600" : "text-rose-500"
+                                      }`}>
+                                        Current: {v.quantity} {selectedAddItem.unit}
                                       </span>
-                                    )}
+                                      {isFilled && (
+                                        <span className="text-[10px] font-bold text-indigo-700 flex items-center gap-0.5">
+                                          &rarr; New: {v.quantity + Number(currentVal)} {selectedAddItem.unit}
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
 
@@ -2937,6 +3240,103 @@ export function MarketingInventoryClient({
                             </div>
                           </div>
                         )}
+
+                        {/* Variant Design Photos (Optional, Auto-Grouped by Design/Color Attribute) */}
+                        {variantMatrix.length > 0 && newItemDesignGroups.length > 0 && activeNewItemDesignAttr && (
+                          <div className="space-y-2.5 pt-2.5 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
+                                Variant Design Photos (Optional)
+                              </span>
+                              {validAddAttributes.length > 1 ? (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] text-slate-500 font-semibold">Group by:</span>
+                                  <select
+                                    value={activeNewItemDesignAttr.name}
+                                    onChange={(e) => setSelectedNewItemDesignAttr(e.target.value)}
+                                    className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg px-2 py-0.5 focus:outline-none cursor-pointer"
+                                  >
+                                    {validAddAttributes.map((a) => (
+                                      <option key={a.name} value={a.name}>
+                                        {a.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-500 font-medium">
+                                  Grouped by {activeNewItemDesignAttr.name}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {newItemDesignGroups.map((grp) => {
+                                const attached = newItemDesignPhotos[grp.matchKey]
+                                return (
+                                  <div
+                                    key={grp.matchKey}
+                                    className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2.5"
+                                  >
+                                    {attached ? (
+                                      <img
+                                        src={attached.previewUrl}
+                                        alt={grp.label}
+                                        className="h-11 w-13 rounded-lg border border-slate-200 object-contain bg-slate-50 p-0.5 shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="h-11 w-13 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-400 flex items-center justify-center shrink-0">
+                                        <ImageIcon className="w-4 h-4" />
+                                      </div>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <span className="block text-xs font-black text-slate-900 truncate">
+                                        {grp.label}
+                                      </span>
+                                      <span className="block text-[10px] text-slate-500">
+                                        Links {grp.variantCount} {grp.variantCount === 1 ? "variant" : "variants"}
+                                      </span>
+                                      <div className="flex items-center gap-1.5 mt-1">
+                                        <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold cursor-pointer transition">
+                                          <Camera className="w-3 h-3" />
+                                          <span>{attached ? "Replace" : "Camera"}</span>
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            className="hidden"
+                                            onChange={(e) => handleNewItemDesignPhotoChange(grp.matchKey, e)}
+                                          />
+                                        </label>
+                                        <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer transition">
+                                          <Upload className="w-3 h-3" />
+                                          <span>Gallery</span>
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            onChange={(e) => handleNewItemDesignPhotoChange(grp.matchKey, e)}
+                                          />
+                                        </label>
+                                        {attached && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveNewItemDesignPhoto(grp.matchKey)}
+                                            className="p-0.5 text-rose-500 hover:text-rose-700 cursor-pointer"
+                                            title={`Remove ${grp.label} photo`}
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3186,11 +3586,21 @@ export function MarketingInventoryClient({
                 const selectedWithdrawItem = items.find(i => i.id === selectedWithdrawItemId)
                 const selectedWithdrawVariant = selectedWithdrawItem?.variants?.find(v => v.id === selectedWithdrawVariantId)
                 const maxStock = selectedWithdrawVariant ? selectedWithdrawVariant.quantity : (selectedWithdrawItem?.quantity || 1)
+                const withdrawDesign =
+                  selectedWithdrawVariant && selectedWithdrawItem
+                    ? findDesignForVariant(selectedWithdrawVariant, selectedWithdrawItem.designs)
+                    : selectedWithdrawItem?.designs?.[0] || null
+                const withdrawThumbUrl =
+                  selectedWithdrawVariant && selectedWithdrawItem
+                    ? getEffectiveVariantImageUrl(selectedWithdrawVariant, selectedWithdrawItem)
+                    : selectedWithdrawItem
+                    ? getEffectiveItemCoverUrl(selectedWithdrawItem)
+                    : null
 
                 return (
                   <>
                     {selectedWithdrawItem?.hasVariants && selectedWithdrawItem.variants && selectedWithdrawItem.variants.length > 0 && (
-                      <div className="bg-rose-50/60 p-3 rounded-xl border border-rose-100">
+                      <div className="bg-rose-50/60 p-3 rounded-xl border border-rose-100 space-y-2.5">
                         <label className="block text-xs font-bold uppercase text-rose-900 mb-1 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-rose-600" />
                           Select Variant to Withdraw *
@@ -3208,6 +3618,46 @@ export function MarketingInventoryClient({
                             </option>
                           ))}
                         </select>
+
+                        {selectedWithdrawVariant && withdrawThumbUrl && (
+                          <div className="flex items-center gap-3 p-2 rounded-xl bg-white border border-rose-200/80">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxState({
+                                  title: withdrawDesign
+                                    ? `${selectedWithdrawItem.name} — ${withdrawDesign.name}`
+                                    : `${selectedWithdrawItem.name} (${selectedWithdrawVariant.variantName})`,
+                                  subtitle: withdrawDesign?.description || null,
+                                  images: withdrawDesign ? getDesignImages(withdrawDesign) : [withdrawThumbUrl],
+                                  initialIndex: 0,
+                                })
+                              }
+                              className="h-12 w-14 rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0 overflow-hidden hover:border-indigo-400 transition cursor-zoom-in"
+                              title="Click to zoom variant design"
+                            >
+                              <img
+                                src={withdrawThumbUrl}
+                                alt={withdrawDesign?.name || selectedWithdrawVariant.variantName}
+                                className="h-full w-full object-contain"
+                              />
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <span className="block text-xs font-black text-slate-900 truncate">
+                                {selectedWithdrawVariant.variantName}
+                              </span>
+                              {withdrawDesign && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded mt-0.5">
+                                  <ImageIcon className="w-2.5 h-2.5" />
+                                  Design: {withdrawDesign.name}
+                                </span>
+                              )}
+                              <span className="block text-[10px] text-slate-500 mt-0.5">
+                                Click image to verify design before withdrawal
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -3617,11 +4067,15 @@ export function MarketingInventoryClient({
               activeDesignId={activeDetailDesignId}
               onSelectDesign={setActiveDetailDesignId}
               onOpenAddDesign={(preset) => {
+                setDesignModalItemId(selectedDetailItem.id)
+                setDesignContextVariant(null)
                 setEditingDesign(null)
                 setDesignFormPreset(preset || null)
                 setIsDesignFormOpen(true)
               }}
               onOpenEditDesign={(design) => {
+                setDesignModalItemId(selectedDetailItem.id)
+                setDesignContextVariant(null)
                 setDesignFormPreset(null)
                 setEditingDesign(design)
                 setIsDesignFormOpen(true)
@@ -3762,17 +4216,21 @@ export function MarketingInventoryClient({
       })()}
 
       {/* Add / Edit Design Modal */}
-      {selectedDetailItem && (
+      {designModalItem && (
         <MerchandiseDesignFormModal
           isOpen={isDesignFormOpen}
           onClose={() => {
             setIsDesignFormOpen(false)
+            setDesignModalItemId(null)
+            setDesignContextVariant(null)
             setEditingDesign(null)
             setDesignFormPreset(null)
           }}
-          item={selectedDetailItem}
+          item={designModalItem}
           editingDesign={editingDesign}
           initialPreset={designFormPreset}
+          contextVariant={designContextVariant}
+          onSwitchToSingleVariantOverride={handleSwitchToSingleVariantOverride}
           onSaved={(updatedItem, msg) => {
             handleItemDesignsUpdated(updatedItem)
             triggerMessage("success", msg)

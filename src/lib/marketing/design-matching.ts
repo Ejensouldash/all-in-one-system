@@ -33,9 +33,41 @@ export interface SuggestedDesignGroup {
   alreadyCreated: boolean
 }
 
-const SIZE_ATTRIBUTE_NAME_REGEX = /^(size|saiz|dimension|dimensions|weight|berat)$/i
-const SIZE_TOKEN_REGEX =
+export interface VariantAttributeConfig {
+  name: string
+  options: string[]
+}
+
+export interface DesignPreset {
+  name: string
+  matchKey: string
+  linkMode?: "matchKey" | "manual" | "unlinked"
+  variantIds?: string[]
+}
+
+export const SIZE_ATTRIBUTE_NAME_REGEX = /^(size|saiz|dimension|dimensions|weight|berat)$/i
+export const SIZE_TOKEN_REGEX =
   /^(xxxs|xxs|xs|s|m|l|xl|xxl|xxxl|[2-9]xl|free\s*size|one\s*size|os|kids?|\d{2,3})$/i
+
+/**
+ * Picks the best attribute for visual design grouping (preferring non-size attributes
+ * such as Color, Design, or Edition over Size).
+ */
+export function getPreferredDesignAttribute(
+  attributes: VariantAttributeConfig[] | undefined | null
+): VariantAttributeConfig | null {
+  if (!Array.isArray(attributes) || attributes.length === 0) return null
+  const valid = attributes.filter(
+    (a) =>
+      a &&
+      typeof a.name === "string" &&
+      a.name.trim().length > 0 &&
+      Array.isArray(a.options) &&
+      a.options.length > 0
+  )
+  if (valid.length === 0) return null
+  return valid.find((a) => !SIZE_ATTRIBUTE_NAME_REGEX.test(a.name.trim())) || valid[0]
+}
 
 /**
  * Safely parses `galleryUrls` JSON (or string array) into a clean, deduplicated string array.
@@ -138,14 +170,72 @@ export function doesVariantMatchDesign(
 }
 
 /**
- * Returns the first design that matches a given variant, or null if none match.
+ * Returns the best design that matches a given variant, or null if none match.
+ * Explicit per-variant links (`variantIds`) always take priority over broad `matchKey` rules.
  */
 export function findDesignForVariant(
   variant: VariantLike,
   designs?: MarketingItemDesignDTO[] | null
 ): MarketingItemDesignDTO | null {
   if (!Array.isArray(designs) || designs.length === 0) return null
+  const explicit = designs.find(
+    (d) => Array.isArray(d.variantIds) && d.variantIds.includes(variant.id)
+  )
+  if (explicit) return explicit
   return designs.find((d) => doesVariantMatchDesign(variant, d)) || null
+}
+
+/**
+ * Infers a smart design creation preset from a clicked variant row
+ * (e.g. "2XL / Putih" -> group preset "Putih"), falling back to single-variant manual mode
+ * when no non-size group token exists.
+ */
+export function inferDesignPresetForVariant(
+  variant: VariantLike,
+  variantConfig?: unknown
+): DesignPreset {
+  const attrs =
+    variant.attributes && typeof variant.attributes === "object" && !Array.isArray(variant.attributes)
+      ? (variant.attributes as Record<string, unknown>)
+      : null
+
+  if (attrs) {
+    // 1. Prefer the non-size attribute defined in variantConfig if present
+    if (Array.isArray(variantConfig)) {
+      const preferred = getPreferredDesignAttribute(variantConfig as VariantAttributeConfig[])
+      if (preferred && !SIZE_ATTRIBUTE_NAME_REGEX.test(preferred.name.trim())) {
+        const val = attrs[preferred.name]
+        if (typeof val === "string" && val.trim()) {
+          const clean = val.trim()
+          return { name: clean, matchKey: clean, linkMode: "matchKey", variantIds: [] }
+        }
+      }
+    }
+
+    // 2. Otherwise inspect any non-size key in variant.attributes
+    for (const [k, rawVal] of Object.entries(attrs)) {
+      if (SIZE_ATTRIBUTE_NAME_REGEX.test(k.trim())) continue
+      if (typeof rawVal === "string" && rawVal.trim() && !SIZE_TOKEN_REGEX.test(rawVal.trim())) {
+        const clean = rawVal.trim()
+        return { name: clean, matchKey: clean, linkMode: "matchKey", variantIds: [] }
+      }
+    }
+  }
+
+  // 3. Fall back to non-size tokens extracted from variantName (e.g. "2XL / Putih" -> "Putih")
+  for (const token of extractVariantTokens(variant.variantName)) {
+    if (!SIZE_TOKEN_REGEX.test(token)) {
+      return { name: token, matchKey: token, linkMode: "matchKey", variantIds: [] }
+    }
+  }
+
+  // 4. Size-only or single custom variant -> default to targeting this variant directly
+  return {
+    name: variant.variantName.trim() || "Custom Design",
+    matchKey: "",
+    linkMode: "manual",
+    variantIds: [variant.id],
+  }
 }
 
 /**
@@ -250,6 +340,22 @@ export function getEffectiveItemCoverUrl(item: {
 }
 
 /**
+ * Resolves only the variant's own image (explicit `variant.imageUrl` or matched `MarketingItemDesign`),
+ * without falling back to the parent item cover image. Useful in admin tables to surface missing designs.
+ */
+export function getVariantOwnImageUrl(
+  variant: VariantLike,
+  item: {
+    designs?: MarketingItemDesignDTO[] | null
+  }
+): string | null {
+  if (variant.imageUrl && variant.imageUrl.trim()) return variant.imageUrl
+  const matched = findDesignForVariant(variant, item.designs)
+  if (matched?.imageUrl && matched.imageUrl.trim()) return matched.imageUrl
+  return null
+}
+
+/**
  * Resolves the effective image URL for a specific variant, checking variant override,
  * matched design image, and item cover fallback in priority order.
  */
@@ -260,8 +366,7 @@ export function getEffectiveVariantImageUrl(
     designs?: MarketingItemDesignDTO[] | null
   }
 ): string | null {
-  if (variant.imageUrl && variant.imageUrl.trim()) return variant.imageUrl
-  const matched = findDesignForVariant(variant, item.designs)
-  if (matched?.imageUrl && matched.imageUrl.trim()) return matched.imageUrl
+  const ownUrl = getVariantOwnImageUrl(variant, item)
+  if (ownUrl) return ownUrl
   return getEffectiveItemCoverUrl(item)
 }

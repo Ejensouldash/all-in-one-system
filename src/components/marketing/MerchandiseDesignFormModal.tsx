@@ -22,7 +22,9 @@ import { compressImageFile } from "@/lib/marketing/compress-image"
 import {
   getDesignImages,
   getVariantsForDesign,
+  inferDesignPresetForVariant,
   suggestDesignGroupsFromVariants,
+  type DesignPreset,
   type MarketingItemDesignDTO,
   type VariantLike,
 } from "@/lib/marketing/design-matching"
@@ -42,7 +44,9 @@ interface MerchandiseDesignFormModalProps {
     designs?: MarketingItemDesignDTO[]
   }
   editingDesign?: MarketingItemDesignDTO | null
-  initialPreset?: { name: string; matchKey: string } | null
+  initialPreset?: DesignPreset | null
+  contextVariant?: VariantLike | null
+  onSwitchToSingleVariantOverride?: (variant: VariantLike) => void
   onSaved: (updatedItem: unknown, message: string) => void
 }
 
@@ -51,7 +55,7 @@ const MAX_DESIGN_PHOTOS = 8
 function getInitialFormState(
   hasVariants: boolean,
   editingDesign: MarketingItemDesignDTO | null,
-  initialPreset: { name: string; matchKey: string } | null
+  initialPreset: DesignPreset | null
 ) {
   if (editingDesign) {
     let linkMode: LinkMode = "unlinked"
@@ -75,13 +79,17 @@ function getInitialFormState(
     }
   }
   if (initialPreset) {
+    const resolvedMode: LinkMode = !hasVariants
+      ? "unlinked"
+      : initialPreset.linkMode || (initialPreset.matchKey?.trim() ? "matchKey" : "manual")
     return {
       name: initialPreset.name,
       description: "",
       photos: [] as string[],
-      linkMode: (hasVariants ? "matchKey" : "unlinked") as LinkMode,
-      matchKey: initialPreset.matchKey,
-      selectedVariantIds: [] as string[],
+      linkMode: resolvedMode,
+      matchKey: resolvedMode === "matchKey" ? initialPreset.matchKey : "",
+      selectedVariantIds:
+        resolvedMode === "manual" ? initialPreset.variantIds || [] : ([] as string[]),
     }
   }
   return {
@@ -100,10 +108,12 @@ export function MerchandiseDesignFormModal({
   item,
   editingDesign = null,
   initialPreset = null,
+  contextVariant = null,
+  onSwitchToSingleVariantOverride,
   onSaved,
 }: MerchandiseDesignFormModalProps) {
   if (!isOpen) return null
-  const formKey = `${item.id}-${editingDesign?.id || initialPreset?.matchKey || "new"}`
+  const formKey = `${item.id}-${editingDesign?.id || "new"}-${initialPreset?.linkMode || ""}-${initialPreset?.matchKey || ""}-${contextVariant?.id || ""}`
   return (
     <MerchandiseDesignFormBody
       key={formKey}
@@ -111,6 +121,8 @@ export function MerchandiseDesignFormModal({
       item={item}
       editingDesign={editingDesign}
       initialPreset={initialPreset}
+      contextVariant={contextVariant}
+      onSwitchToSingleVariantOverride={onSwitchToSingleVariantOverride}
       onSaved={onSaved}
     />
   )
@@ -121,6 +133,8 @@ function MerchandiseDesignFormBody({
   item,
   editingDesign = null,
   initialPreset = null,
+  contextVariant = null,
+  onSwitchToSingleVariantOverride,
   onSaved,
 }: Omit<MerchandiseDesignFormModalProps, "isOpen">) {
   const hasVariants = Boolean(item.hasVariants && item.variants && item.variants.length > 0)
@@ -281,6 +295,67 @@ function MerchandiseDesignFormBody({
 
   const uncreatedSuggestions = suggestions.filter((s) => !s.alreadyCreated)
 
+  const inferredVariantGroup = useMemo(() => {
+    if (!contextVariant || !hasVariants) return null
+    const inferred = inferDesignPresetForVariant(contextVariant, item.variantConfig)
+    if (inferred.linkMode === "matchKey" && inferred.matchKey.trim()) {
+      const groupVariants = getVariantsForDesign(item.variants, {
+        matchKey: inferred.matchKey,
+        variantIds: [],
+      })
+      return {
+        key: inferred.matchKey,
+        variantCount: groupVariants.length,
+      }
+    }
+    return null
+  }, [contextVariant, hasVariants, item.variantConfig, item.variants])
+
+  const isSingleVariantScope = Boolean(
+    contextVariant &&
+      linkMode === "manual" &&
+      selectedVariantIds.length === 1 &&
+      selectedVariantIds[0] === contextVariant.id
+  )
+
+  const isSharedGroupScope = Boolean(
+    inferredVariantGroup &&
+      linkMode === "matchKey" &&
+      matchKey.trim().toLowerCase() === inferredVariantGroup.key.toLowerCase()
+  )
+
+  const isEditingSharedDesign = Boolean(
+    editingDesign &&
+      contextVariant &&
+      hasVariants &&
+      (Boolean(editingDesign.matchKey?.trim()) ||
+        (editingDesign.variantIds && editingDesign.variantIds.length > 1) ||
+        liveMatchedVariants.length > 1)
+  )
+
+  const handleSelectGroupScope = () => {
+    if (!inferredVariantGroup) return
+    setLinkMode("matchKey")
+    setMatchKey(inferredVariantGroup.key)
+    setSelectedVariantIds([])
+    if (!name.trim() || (contextVariant && name.trim() === contextVariant.variantName.trim())) {
+      setName(inferredVariantGroup.key)
+    }
+  }
+
+  const handleSelectSingleVariantScope = () => {
+    if (!contextVariant) return
+    setLinkMode("manual")
+    setMatchKey("")
+    setSelectedVariantIds([contextVariant.id])
+    if (
+      !name.trim() ||
+      (inferredVariantGroup && name.trim().toLowerCase() === inferredVariantGroup.key.toLowerCase())
+    ) {
+      setName(contextVariant.variantName)
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm animate-in fade-in print:hidden"
@@ -318,8 +393,90 @@ function MerchandiseDesignFormBody({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Context Banner when opened directly from a Variant Row */}
+          {contextVariant && hasVariants && !editingDesign && (
+            <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  Target Scope for &ldquo;{contextVariant.variantName}&rdquo;
+                </span>
+              </div>
+              {inferredVariantGroup && inferredVariantGroup.variantCount > 1 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectGroupScope}
+                    className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                      isSharedGroupScope
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                        : "bg-white text-slate-800 border-indigo-200 hover:border-indigo-400"
+                    }`}
+                  >
+                    <span className="block text-xs font-black">
+                      All &ldquo;{inferredVariantGroup.key}&rdquo; sizes ({inferredVariantGroup.variantCount} variants)
+                    </span>
+                    <span
+                      className={`block text-[10px] mt-0.5 ${
+                        isSharedGroupScope ? "text-indigo-100" : "text-slate-500"
+                      }`}
+                    >
+                      Recommended &bull; Upload once for all matching sizes
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectSingleVariantScope}
+                    className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                      isSingleVariantScope
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                        : "bg-white text-slate-800 border-indigo-200 hover:border-indigo-400"
+                    }`}
+                  >
+                    <span className="block text-xs font-black">
+                      This variant only ({contextVariant.variantName})
+                    </span>
+                    <span
+                      className={`block text-[10px] mt-0.5 ${
+                        isSingleVariantScope ? "text-indigo-100" : "text-slate-500"
+                      }`}
+                    >
+                      Dedicated photo for this single variant
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-indigo-900/80 font-medium">
+                  Linking directly to <strong className="text-indigo-950">{contextVariant.variantName}</strong>. You can adjust linking options below if needed.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Shared-design Override Shortcut when editing from a specific Variant Row */}
+          {isEditingSharedDesign && contextVariant && onSwitchToSingleVariantOverride && (
+            <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-amber-950">
+                  Shared design ({liveMatchedVariants.length} variants linked)
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Saving here updates all matching variants. Need a unique photo just for{" "}
+                  <strong>{contextVariant.variantName}</strong>?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSwitchToSingleVariantOverride(contextVariant)}
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition cursor-pointer"
+              >
+                Override {contextVariant.variantName} Only &rarr;
+              </button>
+            </div>
+          )}
+
           {/* Quick Suggestions from Variants */}
-          {!editingDesign && uncreatedSuggestions.length > 0 && (
+          {!editingDesign && !contextVariant && uncreatedSuggestions.length > 0 && (
             <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-800">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600" />

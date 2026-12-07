@@ -72,6 +72,7 @@ export async function addMarketingStock(data: {
     sku?: string
     quantity: number
   }>
+  designs?: MarketingItemDesignInput[]
 }) {
   try {
     const access = await getAccessInfo()
@@ -378,6 +379,30 @@ export async function addMarketingStock(data: {
           })
         }
 
+        if (Array.isArray(data.designs) && data.designs.length > 0) {
+          const validDesigns = data.designs
+            .filter((d) => d && typeof d.name === "string" && d.name.trim() && typeof d.imageUrl === "string" && d.imageUrl.trim())
+            .map((d, idx) => {
+              const clean = sanitizeDesignInput(d)
+              return {
+                itemId: item.id,
+                name: clean.name,
+                description: clean.description,
+                imageUrl: clean.imageUrl,
+                galleryUrls: clean.galleryUrls,
+                matchKey: clean.matchKey,
+                variantIds: clean.variantIds,
+                sortOrder: idx,
+              }
+            })
+
+          if (validDesigns.length > 0) {
+            await tx.marketingItemDesign.createMany({
+              data: validDesigns,
+            })
+          }
+        }
+
         item = await tx.marketingItem.findUnique({
           where: { id: item.id },
           include: MARKETING_ITEM_INCLUDE,
@@ -392,6 +417,7 @@ export async function addMarketingStock(data: {
 
     revalidatePath("/business-development/marketing/inventory")
     revalidatePath("/marketing/inventory")
+    revalidatePath("/public/marketing/request")
 
     if (!result.item) {
       throw new Error("Failed to retrieve updated marketing item.")
@@ -517,6 +543,7 @@ export async function withdrawMarketingStock(data: {
 
     revalidatePath("/business-development/marketing/inventory")
     revalidatePath("/marketing/inventory")
+    revalidatePath("/public/marketing/request")
 
     await logUserAction(
       "Withdrew Marketing Stock",
@@ -615,6 +642,7 @@ export async function deleteMarketingItem(itemId: string) {
 
     revalidatePath("/business-development/marketing/inventory")
     revalidatePath("/marketing/inventory")
+    revalidatePath("/public/marketing/request")
 
     await logUserAction("Deleted Marketing Item", `Deleted marketing item: ${item.name} (${item.location}).`)
 
@@ -757,6 +785,7 @@ export async function editMarketingItemMaster(
 
     revalidatePath("/business-development/marketing/inventory")
     revalidatePath("/marketing/inventory")
+    revalidatePath("/public/marketing/request")
 
     await logUserAction(
       "Edited Marketing Item Master",

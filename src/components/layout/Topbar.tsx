@@ -1,9 +1,10 @@
 "use client"
 
 import { LogOut, User, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 export function Topbar({ 
   user, 
@@ -16,7 +17,9 @@ export function Topbar({
   isCollapsed?: boolean,
   onToggleCollapse?: () => void
 }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   let title = "Dashboard"
   if (
@@ -66,7 +69,7 @@ export function Topbar({
       
       <div className="flex items-center space-x-4">
         
-        <Link 
+        <NavLink 
           href="/settings"
           className="flex items-center space-x-2 p-1.5 rounded-lg hover:bg-gray-100 transition-colors group cursor-pointer"
           title="Account Settings"
@@ -75,7 +78,7 @@ export function Topbar({
             <User className="h-4 w-4 text-blue-600" />
           </div>
           <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900 hidden sm:block">{user.name}</span>
-        </Link>
+        </NavLink>
         
         <div className="h-6 w-px bg-gray-300 mx-2"></div>
         

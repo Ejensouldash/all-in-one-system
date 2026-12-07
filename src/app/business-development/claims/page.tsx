@@ -2,7 +2,6 @@ import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canAccessBdClaims, hasBdRole } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdClaimsClient } from "./BdClaimsClient"
 
 export const metadata = {
@@ -114,8 +113,6 @@ export default async function BdClaimsPage() {
           Digital receipt submission (no hard copy required), automatic Advance reconciliation, and governed 6-stage route: Admin Check → HOD → HR → Accountant → DM / MD → Landscape PDF.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdClaimsClient
         claims={serializedClaims}

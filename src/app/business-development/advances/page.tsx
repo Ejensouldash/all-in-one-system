@@ -5,7 +5,6 @@ import {
   canAccessBdAdvances,
   hasBdRole,
 } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdAdvancesClient } from "./BdAdvancesClient"
 
 export const metadata = {
@@ -103,8 +102,6 @@ export default async function BdAdvancesPage() {
           Self-submission &amp; Team Event advances (e.g. MATEC). Conditional routing: HOD → COO (only when Sample Purchase Allocation &gt; RM 0) → Finance → Auto A4 PDF.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdAdvancesClient
         advances={serialized}

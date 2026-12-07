@@ -5,7 +5,6 @@ import {
   canAccessBdTracking,
   canManageBdOrderTracking,
 } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdOrderTrackingClient } from "./BdOrderTrackingClient"
 
 export const metadata = {
@@ -127,8 +126,6 @@ export default async function BdOrderTrackingPage() {
           Upload PDFs from UBS / SharePoint (PO, UBS SO, DO) for automatic AI extraction and linking — monitor Ordered, Delivered, and Balance quantities and view or download source PDFs in one place.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdOrderTrackingClient
         orders={serializedOrders}

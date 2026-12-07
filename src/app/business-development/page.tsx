@@ -20,7 +20,6 @@ import {
   canViewBdDashboard,
   hasBdRole,
 } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 
 export const metadata = {
   title: "BD Management Dashboard — Business Development | Bubbles O2 AIO",
@@ -199,8 +198,6 @@ export default async function BdDashboardPage() {
           Live operational overview across Customer Filing, AI PO/UBS SO Tracking, Quotations, Advance Requests, and Claims/TEV.
         </p>
       </header>
-
-      <BdSubNav />
 
       {/* 7 Live Operational KPI Cards (Dark Executive Panel matching Proposal Slide 19) */}
       <section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl">

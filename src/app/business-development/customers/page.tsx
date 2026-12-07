@@ -2,7 +2,6 @@ import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canAccessBdCustomers } from "@/lib/business-development/access"
-import { BdSubNav } from "@/components/business-development/BdSubNav"
 import { BdCustomersClient } from "./BdCustomersClient"
 
 export const metadata = {
@@ -124,8 +123,6 @@ export default async function BdCustomersPage() {
           Shared Customer Master with Sales Ordering (zero duplicate database). Centralise SSM, Bank Header, Payment Terms, TTA, LED, Quotations, and PO/SO/DO files.
         </p>
       </header>
-
-      <BdSubNav />
 
       <BdCustomersClient
         customers={serializedCustomers}

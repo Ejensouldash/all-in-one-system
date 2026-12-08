@@ -60,6 +60,7 @@ export function MarketingNavTabs({ userModules, isSuperAdmin = false }: Marketin
   const tabs = allTabs.filter(tab => {
     if (isSuperAdmin) return true
     if (!userModules) return true
+    if (tab.name === "Events" && userModules.includes("MARKETING_EVENTS")) return true
     return userModules.includes(tab.module) || userModules.includes("MARKETING_ASSETS") || userModules.includes("MARKETING_INVENTORY") || userModules.includes("MARKETING_VIDEO_DESIGN")
   })
 

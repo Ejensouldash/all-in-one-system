@@ -1744,6 +1744,9 @@ model MarketingPostEventReport {
   approvedBy            String?
   approvedAt            DateTime?
   approvalSignatureUrl  String?
+  revisionRemarks       String?                   @db.Text
+  revisionRequestedBy   String?
+  revisionRequestedAt   DateTime?
 
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt

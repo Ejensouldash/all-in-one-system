@@ -1,7 +1,13 @@
 import { auth } from "@/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
-import { getAccessInfo, canAccessMarketingEvents, canEditMarketingEvents, canSetMarketingEventBudget } from "@/lib/access"
+import {
+  getAccessInfo,
+  canAccessMarketingEvents,
+  canEditMarketingEvents,
+  canSetMarketingEventBudget,
+  canApproveMarketingEventReport,
+} from "@/lib/access"
 import { MarketingEventsClient, EventRequisitionItem } from "./MarketingEventsClient"
 import { MarketingNavTabs } from "@/components/marketing/MarketingNavTabs"
 
@@ -79,6 +85,7 @@ export default async function MarketingEventsPage() {
 
   const canEdit = canEditMarketingEvents(access)
   const canSetBudget = canSetMarketingEventBudget(access)
+  const canApproveReport = canApproveMarketingEventReport(access)
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
@@ -88,6 +95,7 @@ export default async function MarketingEventsPage() {
         user={session.user}
         canEdit={canEdit}
         canSetBudget={canSetBudget}
+        canApproveReport={canApproveReport}
       />
     </div>
   )

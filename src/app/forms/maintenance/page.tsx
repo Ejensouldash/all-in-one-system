@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation"
-import { ClipboardList, Sparkles, Wrench, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConical, Brush, ClipboardCheck, Bug, Droplets, Boxes, BookmarkCheck, RotateCcw, Zap } from "lucide-react"
+import { ClipboardList, Sparkles, Wrench, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConical, Brush, ClipboardCheck, Bug, Droplets, Boxes, BookmarkCheck, RotateCcw, Zap, Activity } from "lucide-react"
 import { MaintenanceTabs } from "@/components/forms/MaintenanceTabs"
 import { MaintenanceFormsGrid } from "./MaintenanceFormsGrid"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
@@ -274,6 +274,14 @@ const maintenanceForms = [
     href: "/forms/maintenance/fbsr",
     gradient: "from-cyan-900 via-cyan-800 to-teal-900",
     accent: "bg-cyan-400"
+  },
+  {
+    title: "SGMP/11/MER",
+    description: "SGMP/11/MER - Monitoring of Equipment Records",
+    icon: <Activity className="h-6 w-6 mr-3" />,
+    href: "/forms/maintenance/mer",
+    gradient: "from-emerald-950 via-emerald-900 to-slate-900",
+    accent: "bg-emerald-400"
   }
 ]
 

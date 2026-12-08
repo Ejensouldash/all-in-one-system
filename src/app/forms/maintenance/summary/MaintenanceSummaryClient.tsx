@@ -42,6 +42,7 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "chemical-control", label: "SGMP/17/CCR - Chemical Control" },
   { value: "pmir", label: "SGMP/03/PMIR - Preventive Maintenance Inspection" },
   { value: "pmr", label: "SGMP/03/PMR - Preventive Maintenance Record" },
+  { value: "mer", label: "SGMP/11/MER - Monitoring of Equipment Records" },
   { value: "fbsr", label: "SGMP/19/FBSR - Filtration Backwash" },
   { value: "dqip", label: "SGMP-18 DQIP - Daily Quality In-Process" },
   { value: "qcdr", label: "SGMP-18 QCDR - QC Daily Report" },
@@ -129,6 +130,14 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
   ],
   "pmr": [
     { key: "line", label: "Line", type: "text" },
+    { key: "checkedBy", label: "Checked By", type: "text" },
+  ],
+  mer: [
+    { key: "line", label: "Line", type: "text" },
+    { key: "shift", label: "Shift", type: "text" },
+    { key: "inspectionTime", label: "Time", type: "text" },
+    { key: "conditionSummary", label: "Equipment Status", type: "text" },
+    { key: "remarks", label: "Remarks", type: "text" },
     { key: "checkedBy", label: "Checked By", type: "text" },
   ],
   "fbsr": [

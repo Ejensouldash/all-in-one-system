@@ -4,7 +4,11 @@ import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/auth"
 import { uploadMarketingPhotoToR2 } from "@/lib/marketing-r2"
-import { getAccessInfo, canSetMarketingEventBudget } from "@/lib/access"
+import {
+  getAccessInfo,
+  canSetMarketingEventBudget,
+  canApproveMarketingEventReport,
+} from "@/lib/access"
 import { logUserAction } from "./audit"
 import fs from "fs"
 import path from "path"
@@ -127,6 +131,9 @@ export interface PostEventReportFormData {
   approvedBy?: string | null
   approvedAt?: string | null
   approvalSignatureUrl?: string | null
+  revisionRemarks?: string | null
+  revisionRequestedBy?: string | null
+  revisionRequestedAt?: string | null
 }
 
 interface FeedbackRecord {
@@ -308,6 +315,9 @@ export async function getPostEventReport(requisitionId: string) {
           approvedBy: rep.approvedBy,
           approvedAt: rep.approvedAt?.toISOString() || null,
           approvalSignatureUrl: rep.approvalSignatureUrl,
+          revisionRemarks: rep.revisionRemarks || null,
+          revisionRequestedBy: rep.revisionRequestedBy || null,
+          revisionRequestedAt: rep.revisionRequestedAt?.toISOString() || null,
         },
         feedbackStats,
         scoreBreakdown: breakdown,
@@ -449,9 +459,15 @@ export async function savePostEventReport(formData: PostEventReportFormData) {
     })
 
     const existingReport = requisition?.postEventReport ?? null
-    const lockedReport =
-      existingReport && isScoreLocked(existingReport.status) ? existingReport : null
-    const lockedBreakdown = lockedReport ? parseScoreBreakdown(lockedReport.scoreBreakdown) : null
+    if (existingReport && isScoreLocked(existingReport.status)) {
+      return {
+        success: false,
+        error:
+          existingReport.status === "APPROVED"
+            ? "This report has already been approved and is locked from further editing."
+            : "This report has been submitted for HOD approval and is locked from editing. Ask an HOD approver to return it for revision if changes are needed.",
+      }
+    }
 
     const feedbacks = await prisma.marketingEventFeedback.findMany({
       where: { requisitionId: formData.requisitionId },
@@ -468,21 +484,12 @@ export async function savePostEventReport(formData: PostEventReportFormData) {
       totalClaimAmount: round2(grandTotal),
     })
 
-    const effectiveBreakdown = lockedBreakdown ?? breakdown
-
-    const scoreFields = lockedReport
-      ? {
-          eventSuccessRate: lockedReport.eventSuccessRate,
-          scoreBreakdown: lockedReport.scoreBreakdown,
-          scoreComputedAt: lockedReport.scoreComputedAt ?? new Date(),
-          scoreFlags: lockedReport.scoreFlags,
-        }
-      : {
-          eventSuccessRate: breakdown.total,
-          scoreBreakdown: JSON.stringify(breakdown),
-          scoreComputedAt: new Date(),
-          scoreFlags: JSON.stringify(breakdown.flags),
-        }
+    const scoreFields = {
+      eventSuccessRate: breakdown.total,
+      scoreBreakdown: JSON.stringify(breakdown),
+      scoreComputedAt: new Date(),
+      scoreFlags: JSON.stringify(breakdown.flags),
+    }
 
     const payload = {
       documentNo: formData.documentNo.trim(),
@@ -509,7 +516,7 @@ export async function savePostEventReport(formData: PostEventReportFormData) {
       futureImprovementPart: formData.futureImprovementPart?.trim() || "",
       futureConsideration: formData.futureConsideration ?? true,
       mediaLinks: JSON.stringify(formData.mediaLinks || []),
-      status: lockedReport ? lockedReport.status : formData.status || "DRAFT",
+      status: "DRAFT",
       ...scoreFields,
     }
 
@@ -530,8 +537,8 @@ export async function savePostEventReport(formData: PostEventReportFormData) {
     return {
       success: true,
       report: saved,
-      breakdown: effectiveBreakdown,
-      missingRequirements: getScoreMissingRequirements(effectiveBreakdown.flags),
+      breakdown,
+      missingRequirements: getScoreMissingRequirements(breakdown.flags),
     }
   } catch (error: any) {
     console.error("Error in savePostEventReport:", error)
@@ -566,9 +573,19 @@ export async function submitPostEventReport(requisitionId: string) {
       }
     }
 
+    let claimsList: unknown = []
+    try {
+      claimsList = JSON.parse(report.claimBreakdown || "[]")
+    } catch {
+      claimsList = []
+    }
+
     const breakdown = buildEventScoreBreakdown({
       feedbacks: requisition.feedbacks,
       budgetCap: requisition.budgetCap,
+      categoryBudgets: requisition.categoryBudgets,
+      claimBreakdown: claimsList,
+      hasBudgetBeenSet: Boolean(requisition.budgetSetBy || requisition.budgetCap !== null),
       impactItems: parseImpactItems(report.impactDistribution),
       totalClaimAmount: report.totalClaimAmount,
     })
@@ -777,41 +794,191 @@ export async function setEventCategoryBudgets(
 }
 
 /**
- * Approves the report (HOD action).
+ * Approves a submitted Post-Event Report (HOD action).
+ * Requires the dedicated MARKETING_EVENTS_REPORT_APPROVE permission (or superadmin).
+ * Approver name and registered digital signature are always read from the signed-in user's
+ * live database record to prevent spoofing and stamp the official ISO PDF automatically.
  */
-export async function approvePostEventReport(
-  requisitionId: string,
-  approverName: string,
-  approvalSignatureUrl?: string
-) {
+export async function approvePostEventReport(requisitionId: string) {
   try {
+    const access = await getAccessInfo()
+    if (!canApproveMarketingEventReport(access)) {
+      return {
+        success: false,
+        error:
+          "You do not have permission to approve Post-Event Reports. Ask a superadmin to grant the Approve Post-Event Report (HOD) module.",
+      }
+    }
+
     const report = await prisma.marketingPostEventReport.findUnique({
       where: { requisitionId },
+      include: {
+        requisition: {
+          select: { requestNumber: true, eventName: true },
+        },
+      },
     })
 
     if (!report) {
       return { success: false, error: "Report not found" }
     }
 
+    if (report.status === "APPROVED") {
+      return { success: false, error: "This report has already been approved." }
+    }
+
+    if (report.status !== "SUBMITTED") {
+      return {
+        success: false,
+        error: "Only submitted reports can be approved. Please submit the report for approval first.",
+      }
+    }
+
+    const resolvedApproverName = access?.name?.trim() || ""
+    if (!resolvedApproverName) {
+      return {
+        success: false,
+        error: "Unable to resolve your account name for approval. Please contact an administrator.",
+      }
+    }
+
+    const resolvedSignatureUrl = access?.signatureUrl || null
+    const approvedAt = new Date()
+
     const updated = await prisma.marketingPostEventReport.update({
       where: { requisitionId },
       data: {
         status: "APPROVED",
-        approvedBy: approverName.trim(),
-        approvedAt: new Date(),
-        approvalSignatureUrl: approvalSignatureUrl || null,
+        approvedBy: resolvedApproverName,
+        approvedAt,
+        approvalSignatureUrl: resolvedSignatureUrl,
+        revisionRemarks: null,
+        revisionRequestedBy: null,
+        revisionRequestedAt: null,
       },
     })
+
+    try {
+      await logUserAction(
+        "Approved Post-Event Report",
+        `${report.requisition.requestNumber} (${report.requisition.eventName}) report ${report.documentNo} approved by ${resolvedApproverName}${
+          resolvedSignatureUrl ? " (with registered digital signature)" : " (no digital signature on file)"
+        }.`
+      )
+    } catch {
+      // audit log failure should not block approval
+    }
 
     try {
       revalidatePath("/marketing/events")
     } catch {
       // safe fallback outside request scope
     }
-    return { success: true, report: updated }
+    return {
+      success: true,
+      report: {
+        ...updated,
+        approvedAt: approvedAt.toISOString(),
+      },
+    }
   } catch (error: any) {
     console.error("Error in approvePostEventReport:", error)
     return { success: false, error: error.message || "Failed to approve report" }
+  }
+}
+
+/**
+ * Returns a submitted Post-Event Report back to DRAFT for staff revision (HOD action).
+ * Requires the dedicated MARKETING_EVENTS_REPORT_APPROVE permission (or superadmin)
+ * and a mandatory revision remark.
+ */
+export async function requestPostEventReportRevision(
+  requisitionId: string,
+  remarks: string
+) {
+  try {
+    const access = await getAccessInfo()
+    if (!canApproveMarketingEventReport(access)) {
+      return {
+        success: false,
+        error:
+          "You do not have permission to return Post-Event Reports for revision. Ask a superadmin to grant the Approve Post-Event Report (HOD) module.",
+      }
+    }
+
+    const trimmedRemarks = remarks?.trim() || ""
+    if (!trimmedRemarks) {
+      return {
+        success: false,
+        error: "Please enter a revision remark explaining what needs to be updated.",
+      }
+    }
+
+    const report = await prisma.marketingPostEventReport.findUnique({
+      where: { requisitionId },
+      include: {
+        requisition: {
+          select: { requestNumber: true, eventName: true },
+        },
+      },
+    })
+
+    if (!report) {
+      return { success: false, error: "Report not found" }
+    }
+
+    if (report.status === "APPROVED") {
+      return { success: false, error: "Approved reports cannot be returned for revision." }
+    }
+
+    if (report.status !== "SUBMITTED") {
+      return {
+        success: false,
+        error: "Only submitted reports can be returned for revision.",
+      }
+    }
+
+    const actor = access?.name?.trim() || "HOD"
+    const requestedAt = new Date()
+
+    const updated = await prisma.marketingPostEventReport.update({
+      where: { requisitionId },
+      data: {
+        status: "DRAFT",
+        revisionRemarks: trimmedRemarks,
+        revisionRequestedBy: actor,
+        revisionRequestedAt: requestedAt,
+      },
+    })
+
+    const breakdown = await recomputeEventScore(requisitionId, { force: true })
+
+    try {
+      await logUserAction(
+        "Returned Post-Event Report for Revision",
+        `${report.requisition.requestNumber} (${report.requisition.eventName}) report ${report.documentNo} returned to DRAFT by ${actor}. Remarks: ${trimmedRemarks}`
+      )
+    } catch {
+      // audit log failure should not block revision request
+    }
+
+    try {
+      revalidatePath("/marketing/events")
+    } catch {
+      // safe fallback outside request scope
+    }
+
+    return {
+      success: true,
+      report: {
+        ...updated,
+        revisionRequestedAt: requestedAt.toISOString(),
+      },
+      breakdown,
+    }
+  } catch (error: any) {
+    console.error("Error in requestPostEventReportRevision:", error)
+    return { success: false, error: error.message || "Failed to return report for revision" }
   }
 }
 

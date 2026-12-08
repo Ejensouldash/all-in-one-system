@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Database, FileCheck, FileSearch, LayoutDashboard, ShieldCheck, ShoppingCart, Users } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 type TabPermissions = {
   dashboard: boolean
@@ -15,7 +16,9 @@ type TabPermissions = {
 }
 
 export function SalesOrderingTabs({ permissions }: { permissions: TabPermissions }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
   const visibleTabs = [
     ...(permissions.dashboard ? [{ label: "Dashboard", href: "/forms/sales-ordering", icon: LayoutDashboard }] : []),
     ...(permissions.customers ? [{ label: "Customers", href: "/forms/sales-ordering/customers", icon: Users }] : []),
@@ -34,13 +37,13 @@ export function SalesOrderingTabs({ permissions }: { permissions: TabPermissions
             ? pathname.startsWith("/forms/sales-ordering/documents") || pathname.startsWith("/forms/sales-ordering/po-customer")
             : pathname.startsWith(tab.href)
         return (
-          <Link
+          <NavLink
             key={tab.href}
             href={tab.href}
             className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-black transition ${active ? "border-cyan-600 text-cyan-700" : "border-transparent text-slate-500 hover:text-slate-900"}`}
           >
             <tab.icon className="h-4 w-4" /> {tab.label}
-          </Link>
+          </NavLink>
         )
       })}
     </nav>

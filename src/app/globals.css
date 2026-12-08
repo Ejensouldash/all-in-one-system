@@ -18,6 +18,47 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Eliminate 300ms mobile tap delay on interactive navigation controls */
+a, button {
+  touch-action: manipulation;
+}
+
+/* Slim top navigation progress bar animation (GPU-composited) */
+@keyframes nav-progress-crawl {
+  0% {
+    transform: scaleX(0.08);
+  }
+  25% {
+    transform: scaleX(0.45);
+  }
+  65% {
+    transform: scaleX(0.76);
+  }
+  100% {
+    transform: scaleX(0.92);
+  }
+}
+
+.nav-progress-bar {
+  transform-origin: left center;
+  animation: nav-progress-crawl 3.5s cubic-bezier(0.15, 0.85, 0.35, 1) forwards;
+}
+
+/* Delayed reveal for inline link spinners so instant/cached clicks (<120ms) never flicker */
+@keyframes pending-spinner-reveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.pending-spinner-delayed {
+  opacity: 0;
+  animation: pending-spinner-reveal 120ms ease-out 120ms forwards;
+}
+
 /* ===== PRINT STYLES ===== */
 @page {
   size: A4 portrait;

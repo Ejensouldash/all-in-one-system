@@ -1,12 +1,14 @@
 import { prisma } from "@/lib/prisma"
 import { NextResponse } from "next/server"
-
-import { auth } from "@/auth"
+import { canAccessAssets, getAccessInfo } from "@/lib/access"
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await getAccessInfo()
+  if (!access) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+  if (!canAccessAssets(access)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
   try {
     const { ids } = await req.json()

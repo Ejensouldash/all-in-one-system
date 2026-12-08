@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Wrench, ClipboardList, PackageOpen, Bell, Boxes } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 export function MaintenanceNavTabs({ 
   userModules = [],
@@ -11,7 +12,9 @@ export function MaintenanceNavTabs({
   userModules?: string[]
   isSuperAdmin?: boolean
 }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   const isNotifications = pathname.startsWith("/forms/maintenance/tickets/notifications")
   const isRequests = pathname.startsWith("/forms/maintenance/tickets/service-requests")
@@ -52,7 +55,7 @@ export function MaintenanceNavTabs({
       <div className="flex space-x-8 min-w-max px-2">
         {/* Tab 1: FMS Work Request */}
         {canManage && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/tickets"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isTickets
@@ -62,12 +65,12 @@ export function MaintenanceNavTabs({
           >
             <Wrench className="w-5 h-5 mr-2" />
             FMS Work Request
-          </Link>
+          </NavLink>
         )}
 
         {/* Tab 2: Service Request */}
         {hasRequests && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/tickets/service-requests"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isRequests
@@ -77,12 +80,12 @@ export function MaintenanceNavTabs({
           >
             <ClipboardList className="w-5 h-5 mr-2" />
             Service Request
-          </Link>
+          </NavLink>
         )}
 
         {/* Tab 3: FMS Inventory */}
         {hasDashboard && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/dashboard"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isDashboard
@@ -92,12 +95,12 @@ export function MaintenanceNavTabs({
           >
             <PackageOpen className="w-5 h-5 mr-2" />
             FMS Inventory
-          </Link>
+          </NavLink>
         )}
 
         {/* Tab 4: FMS Asset (NRHO) */}
         {hasAssets && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/assets"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isAssets
@@ -107,12 +110,12 @@ export function MaintenanceNavTabs({
           >
             <Boxes className="w-5 h-5 mr-2" />
             FMS Asset
-          </Link>
+          </NavLink>
         )}
 
         {/* Tab 5: Email Alerts (Management) */}
         {hasNotifications && (
-          <Link 
+          <NavLink 
             href="/forms/maintenance/tickets/notifications"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               isNotifications
@@ -122,7 +125,7 @@ export function MaintenanceNavTabs({
           >
             <Bell className="w-5 h-5 mr-2" />
             Email Alerts
-          </Link>
+          </NavLink>
         )}
       </div>
     </div>

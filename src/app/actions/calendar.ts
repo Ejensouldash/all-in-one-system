@@ -1,7 +1,7 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
+import { getAccessInfo, canAccessEvents, getSession } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import {
   isGoogleConfigured,
@@ -38,6 +38,24 @@ function parseLocalToUtc(raw: string): Date {
   return new Date(Date.UTC(y, mo - 1, d, h, mi) - MYT_OFFSET_MIN * 60000)
 }
 
+/** Unique, non-empty list of owner/assignee user ids from the form. */
+function parseAssigneeIds(data: FormData): string[] {
+  const multi = (data.getAll("assigneeIds") as string[])
+    .map((id) => id?.trim())
+    .filter(Boolean)
+  if (multi.length > 0) return Array.from(new Set(multi))
+
+  const single = (data.get("assigneeId") as string)?.trim()
+  return single ? [single] : []
+}
+
+function isMissingEventAssigneeTableError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null
+  if (e?.code === "P2021") return true
+  const msg = String(e?.message || "")
+  return msg.includes("EventAssignee") && (msg.includes("does not exist") || msg.includes("relation"))
+}
+
 /**
  * Parse and validate the shared event fields coming from a calendar form.
  */
@@ -46,7 +64,8 @@ function parseEventForm(data: FormData) {
   const description = (data.get("description") as string)?.trim() || null
   const startRaw = data.get("startDateTime") as string
   const endRaw = data.get("endDateTime") as string
-  const assigneeId = (data.get("assigneeId") as string) || null
+  const assigneeIds = parseAssigneeIds(data)
+  const assigneeId = assigneeIds[0] ?? null
 
   if (!title) return { ok: false as const, error: "Event title is required." }
   if (!startRaw || !endRaw) return { ok: false as const, error: "Start and end time are required." }
@@ -64,6 +83,7 @@ function parseEventForm(data: FormData) {
   return {
     ok: true as const,
     values: { title, description, startDateTime, endDateTime, assigneeId },
+    assigneeIds,
   }
 }
 
@@ -84,25 +104,49 @@ async function getAttendeeEmails(attendeeIds: string[]): Promise<string[]> {
 }
 
 export async function addEvent(data: FormData): Promise<ActionResult> {
-  const session = await auth()
-  if (!session || session.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized" }
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) return { success: false, error: "Unauthorized" }
 
   const parsed = parseEventForm(data)
   if (!parsed.ok) return { success: false, error: parsed.error }
 
+  const { assigneeIds } = parsed
   const attendeeIds = parseAttendeeIds(data)
 
   let warning: string | undefined
   try {
-    const created = await prisma.event.create({
-      data: {
-        ...parsed.values,
-        createdById: session.user.id,
-        attendees: attendeeIds.length
-          ? { create: attendeeIds.map((userId) => ({ userId, status: "PENDING" })) }
-          : undefined,
-      },
-    })
+    let created: { id: string }
+    try {
+      created = await prisma.event.create({
+        data: {
+          ...parsed.values,
+          createdById: access.userId,
+          assignees: assigneeIds.length
+            ? { create: assigneeIds.map((userId) => ({ userId })) }
+            : undefined,
+          attendees: attendeeIds.length
+            ? { create: attendeeIds.map((userId) => ({ userId, status: "PENDING" })) }
+            : undefined,
+        },
+        select: { id: true },
+      })
+    } catch (createErr: unknown) {
+      if (!isMissingEventAssigneeTableError(createErr)) throw createErr
+      created = await prisma.event.create({
+        data: {
+          ...parsed.values,
+          createdById: access.userId,
+          attendees: attendeeIds.length
+            ? { create: attendeeIds.map((userId) => ({ userId, status: "PENDING" })) }
+            : undefined,
+        },
+        select: { id: true },
+      })
+      if (assigneeIds.length > 1) {
+        warning =
+          "Event saved with primary assignee only. Run prisma/event_assignees_migration.sql to enable storing multiple assignees."
+      }
+    }
 
     // Best-effort Google Calendar sync (never blocks saving locally)
     if (isGoogleConfigured()) {
@@ -116,7 +160,8 @@ export async function addEvent(data: FormData): Promise<ActionResult> {
         })
         if (gid) await prisma.event.update({ where: { id: created.id }, data: { googleEventId: gid } })
       } catch (e: any) {
-        warning = `Event saved, but Google Calendar sync failed: ${e?.message || "unknown error"}`
+        const gMsg = `Event saved, but Google Calendar sync failed: ${e?.message || "unknown error"}`
+        warning = warning ? `${warning} ${gMsg}` : gMsg
       }
     }
 
@@ -129,7 +174,7 @@ export async function addEvent(data: FormData): Promise<ActionResult> {
           description: parsed.values.description,
           startDateTime: parsed.values.startDateTime,
           endDateTime: parsed.values.endDateTime,
-          creatorName: session.user.name || "Admin",
+          creatorName: access.name || "Admin",
         })
         const icsContent = generateIcs({
           title: parsed.values.title,
@@ -156,39 +201,81 @@ export async function addEvent(data: FormData): Promise<ActionResult> {
 }
 
 export async function updateEvent(id: string, data: FormData): Promise<ActionResult> {
-  const session = await auth()
-  if (!session || session.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized" }
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) return { success: false, error: "Unauthorized" }
   if (!id) return { success: false, error: "Missing event id." }
 
   const parsed = parseEventForm(data)
   if (!parsed.ok) return { success: false, error: parsed.error }
 
+  const { assigneeIds } = parsed
   const attendeeIds = parseAttendeeIds(data)
 
   let warning: string | undefined
   try {
-    const existing = await prisma.eventAttendee.findMany({
+    const existingAttendees = await prisma.eventAttendee.findMany({
       where: { eventId: id },
       select: { userId: true },
     })
-    const existingIds = existing.map((a) => a.userId)
-    const toAdd = attendeeIds.filter((uid) => !existingIds.includes(uid))
-    const toRemove = existingIds.filter((uid) => !attendeeIds.includes(uid))
+    const existingAttendeeIds = existingAttendees.map((a) => a.userId)
+    const attendeesToAdd = attendeeIds.filter((uid) => !existingAttendeeIds.includes(uid))
+    const attendeesToRemove = existingAttendeeIds.filter((uid) => !attendeeIds.includes(uid))
 
-    await prisma.$transaction([
-      prisma.event.update({ where: { id }, data: parsed.values }),
-      ...(toRemove.length
-        ? [prisma.eventAttendee.deleteMany({ where: { eventId: id, userId: { in: toRemove } } })]
-        : []),
-      ...(toAdd.length
-        ? [
-            prisma.eventAttendee.createMany({
-              data: toAdd.map((userId) => ({ eventId: id, userId, status: "PENDING" })),
-              skipDuplicates: true,
-            }),
-          ]
-        : []),
-    ])
+    try {
+      const existingAssignees = await prisma.eventAssignee.findMany({
+        where: { eventId: id },
+        select: { userId: true },
+      })
+      const existingAssigneeIds = existingAssignees.map((a) => a.userId)
+      const assigneesToAdd = assigneeIds.filter((uid) => !existingAssigneeIds.includes(uid))
+      const assigneesToRemove = existingAssigneeIds.filter((uid) => !assigneeIds.includes(uid))
+
+      await prisma.$transaction([
+        prisma.event.update({ where: { id }, data: parsed.values }),
+        ...(assigneesToRemove.length
+          ? [prisma.eventAssignee.deleteMany({ where: { eventId: id, userId: { in: assigneesToRemove } } })]
+          : []),
+        ...(assigneesToAdd.length
+          ? [
+              prisma.eventAssignee.createMany({
+                data: assigneesToAdd.map((userId) => ({ eventId: id, userId })),
+                skipDuplicates: true,
+              }),
+            ]
+          : []),
+        ...(attendeesToRemove.length
+          ? [prisma.eventAttendee.deleteMany({ where: { eventId: id, userId: { in: attendeesToRemove } } })]
+          : []),
+        ...(attendeesToAdd.length
+          ? [
+              prisma.eventAttendee.createMany({
+                data: attendeesToAdd.map((userId) => ({ eventId: id, userId, status: "PENDING" })),
+                skipDuplicates: true,
+              }),
+            ]
+          : []),
+      ])
+    } catch (txErr: unknown) {
+      if (!isMissingEventAssigneeTableError(txErr)) throw txErr
+      await prisma.$transaction([
+        prisma.event.update({ where: { id }, data: parsed.values }),
+        ...(attendeesToRemove.length
+          ? [prisma.eventAttendee.deleteMany({ where: { eventId: id, userId: { in: attendeesToRemove } } })]
+          : []),
+        ...(attendeesToAdd.length
+          ? [
+              prisma.eventAttendee.createMany({
+                data: attendeesToAdd.map((userId) => ({ eventId: id, userId, status: "PENDING" })),
+                skipDuplicates: true,
+              }),
+            ]
+          : []),
+      ])
+      if (assigneeIds.length > 1) {
+        warning =
+          "Event updated with primary assignee only. Run prisma/event_assignees_migration.sql to enable storing multiple assignees."
+      }
+    }
 
     // Best-effort Google Calendar sync
     if (isGoogleConfigured()) {
@@ -203,13 +290,17 @@ export async function updateEvent(id: string, data: FormData): Promise<ActionRes
         }
         if (ev?.googleEventId) {
           const ok = await updateGoogleEvent(ev.googleEventId, payload)
-          if (!ok) warning = "Event updated, but Google Calendar sync failed. Use 'Test connection' for details."
+          if (!ok) {
+            const gMsg = "Event updated, but Google Calendar sync failed. Use 'Test connection' for details."
+            warning = warning ? `${warning} ${gMsg}` : gMsg
+          }
         } else {
           const gid = await createGoogleEvent(payload)
           if (gid) await prisma.event.update({ where: { id }, data: { googleEventId: gid } })
         }
       } catch (e: any) {
-        warning = `Event updated, but Google Calendar sync failed: ${e?.message || "unknown error"}`
+        const gMsg = `Event updated, but Google Calendar sync failed: ${e?.message || "unknown error"}`
+        warning = warning ? `${warning} ${gMsg}` : gMsg
       }
     }
 
@@ -222,8 +313,8 @@ export async function updateEvent(id: string, data: FormData): Promise<ActionRes
 }
 
 export async function deleteEvent(id: string): Promise<ActionResult> {
-  const session = await auth()
-  if (!session || session.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized" }
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) return { success: false, error: "Unauthorized" }
   if (!id) return { success: false, error: "Missing event id." }
 
   try {
@@ -248,7 +339,7 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
 
 /** RSVP: the current user sets their own attendance status for an event. */
 export async function respondToInvite(eventId: string, status: string): Promise<ActionResult> {
-  const session = await auth()
+  const session = await getSession()
   if (!session?.user?.id) return { success: false, error: "Unauthorized" }
   if (!eventId) return { success: false, error: "Missing event id." }
   if (!RSVP_STATUSES.includes(status as any)) return { success: false, error: "Invalid status." }
@@ -269,8 +360,8 @@ export async function respondToInvite(eventId: string, status: string): Promise<
 
 /** Diagnostic used by the "Test connection" button in the calendar sidebar. */
 export async function testGoogleCalendarConnection(): Promise<GoogleDiagnostic> {
-  const session = await auth()
-  if (!session || session.user.role !== "SUPERADMIN") {
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) {
     return {
       configured: false,
       ok: false,

@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { FileText, Layers, Box, Calendar, Bell, Video } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 interface MarketingNavTabsProps {
   userModules?: string[]
@@ -10,7 +11,9 @@ interface MarketingNavTabsProps {
 }
 
 export function MarketingNavTabs({ userModules, isSuperAdmin = false }: MarketingNavTabsProps = {}) {
-  const pathname = usePathname() || ""
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   const allTabs = [
     {
@@ -60,6 +63,7 @@ export function MarketingNavTabs({ userModules, isSuperAdmin = false }: Marketin
   const tabs = allTabs.filter(tab => {
     if (isSuperAdmin) return true
     if (!userModules) return true
+    if (tab.name === "Events" && userModules.includes("MARKETING_EVENTS")) return true
     return userModules.includes(tab.module) || userModules.includes("MARKETING_ASSETS") || userModules.includes("MARKETING_INVENTORY") || userModules.includes("MARKETING_VIDEO_DESIGN")
   })
 
@@ -70,7 +74,7 @@ export function MarketingNavTabs({ userModules, isSuperAdmin = false }: Marketin
           const Icon = tab.icon
           const isActive = tab.active
           return (
-            <Link
+            <NavLink
               key={tab.name}
               href={tab.href}
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider transition-colors ${
@@ -81,7 +85,7 @@ export function MarketingNavTabs({ userModules, isSuperAdmin = false }: Marketin
             >
               <Icon className="h-4 w-4 mr-2" />
               {tab.name}
-            </Link>
+            </NavLink>
           )
         })}
       </div>

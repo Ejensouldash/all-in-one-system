@@ -10,10 +10,11 @@ import {
   List,
   Wrench,
   ExternalLink,
-  Printer
+  Printer,
+  Settings
 } from "lucide-react"
 import dynamic from "next/dynamic"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { canAccessAssets, canManageAssetSettings, getAccessInfo } from "@/lib/access"
 
 const DashboardCharts = dynamic(() =>
   import("./DashboardCharts").then(mod => mod.DashboardCharts)
@@ -24,7 +25,9 @@ export default async function AssetsDashboard() {
   // check covers both "not logged in" and "no access record".
   const access = await getAccessInfo()
   if (!access) redirect("/login")
-  if (!hasAnyModule(access, ["ASSETS"])) redirect("/dashboard")
+  if (!canAccessAssets(access)) redirect("/dashboard")
+
+  const canOpenSettings = canManageAssetSettings(access)
 
   // Calculate Total Maintenance Cost YTD
   const currentYear = new Date().getFullYear()
@@ -123,7 +126,12 @@ export default async function AssetsDashboard() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Enterprise Assets</h1>
           <p className="text-slate-500 mt-1">Overview of company physical assets and infrastructure.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {canOpenSettings && (
+            <Link href="/dashboard/assets/settings" className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-medium text-sm transition flex items-center shadow-sm border border-slate-200">
+              <Settings className="w-4 h-4 mr-2 text-slate-500" /> Settings
+            </Link>
+          )}
           <Link href="/dashboard/assets/audit" className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-medium text-sm transition flex items-center shadow-sm border border-slate-200">
             <QrCode className="w-4 h-4 mr-2 text-slate-500" /> Scan QR
           </Link>
@@ -215,7 +223,7 @@ export default async function AssetsDashboard() {
              <div className="p-5 border-b border-slate-100 bg-slate-50/30 flex justify-between items-center">
               <h3 className="font-bold text-slate-800">Quick Actions</h3>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-slate-100">
+            <div className={`grid grid-cols-2 ${canOpenSettings ? "md:grid-cols-5" : "md:grid-cols-4"} gap-px bg-slate-100`}>
                <Link href="/dashboard/assets/list" className="bg-white p-6 text-center hover:bg-indigo-50/50 transition group">
                   <div className="mx-auto w-12 h-12 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-sm">
                     <List className="w-5 h-5" />
@@ -240,6 +248,14 @@ export default async function AssetsDashboard() {
                   </div>
                   <div className="font-bold text-slate-800 text-sm">Reports</div>
                </Link>
+               {canOpenSettings && (
+                 <Link href="/dashboard/assets/settings" className="bg-white p-6 text-center hover:bg-slate-50 transition group col-span-2 md:col-span-1">
+                    <div className="mx-auto w-12 h-12 bg-slate-100 border border-slate-200 text-slate-700 rounded-full flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-sm">
+                      <Settings className="w-5 h-5" />
+                    </div>
+                    <div className="font-bold text-slate-800 text-sm">Settings</div>
+                 </Link>
+               )}
             </div>
           </div>
         </div>

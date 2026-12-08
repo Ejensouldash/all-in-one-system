@@ -86,8 +86,10 @@ interface MarketingEventsClientProps {
     email?: string | null
     role?: string | null
   }
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
+  canApproveReport?: boolean
 }
 
 function formatDateDisplay(d: Date | string | null | undefined): string {
@@ -187,7 +189,14 @@ async function compressImageForUpload(file: File, maxDim = 1600, quality = 0.82)
   })
 }
 
-export function MarketingEventsClient({ initialRequisitions, user, canEdit = false, canSetBudget = false }: MarketingEventsClientProps) {
+export function MarketingEventsClient({
+  initialRequisitions,
+  user,
+  currentUserSignatureUrl = null,
+  canEdit = false,
+  canSetBudget = false,
+  canApproveReport = false,
+}: MarketingEventsClientProps) {
   const [requisitions, setRequisitions] = useState<EventRequisitionItem[]>(initialRequisitions)
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL")
   const [searchTerm, setSearchTerm] = useState("")
@@ -876,19 +885,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                               <BarChart3 className="w-3.5 h-3.5 text-teal-700" />
                               <span className="hidden sm:inline">Feedback</span>
                             </button>
-
-                            {/* 3. Generate 10-Page Illustrated PDF Report */}
-                            <a
-                              href={`/api/marketing/events/${item.id}/report/pdf`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                              title="Download 10-Page Executive PDF Report"
-                            >
-                              <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                              <span>Report</span>
-                            </a>
                           </div>
                         )}
 
@@ -1051,8 +1047,10 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
           eventName={postEventReportItem.eventName}
           currentUserRole={user?.role || "STAFF"}
           currentUserName={user?.name || "Staff"}
+          currentUserSignatureUrl={currentUserSignatureUrl}
           canEdit={canEdit}
           canSetBudget={canSetBudget}
+          canApproveReport={canApproveReport}
         />
       )}
 
@@ -1388,16 +1386,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                   <QrCode className="w-3.5 h-3.5 text-teal-600" />
                   <span>Show QR Code</span>
                 </button>
-
-                <a
-                  href={`/api/marketing/events/${feedbackModalItem.id}/report/pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                  <span>Download 10-Page PDF</span>
-                </a>
               </div>
             </div>
           </div>
@@ -1491,7 +1479,7 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                     </span>
                   </div>
                   <p className="text-xs text-teal-800 leading-relaxed">
-                    This event is approved. You can display or download the public feedback QR code, view respondent analytics, or generate the 10-page executive PDF report.
+                    This event is approved. You can display or download the public feedback QR code, view respondent analytics, or open the Post-Event Report Hub.
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
@@ -1521,16 +1509,6 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                       <BarChart3 className="w-3.5 h-3.5 text-teal-700" />
                       <span>Feedback &amp; Gallery</span>
                     </button>
-
-                    <a
-                      href={`/api/marketing/events/${selectedItem.id}/report/pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                      <span>Download PDF Report</span>
-                    </a>
                   </div>
                 </div>
               )}
@@ -1786,25 +1764,14 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
                 )}
 
                 {selectedItem.status === "APPROVED" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setPostEventReportItem(selectedItem)}
-                      className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Post-Event Report</span>
-                    </button>
-                    <a
-                      href={`/api/marketing/events/${selectedItem.id}/report/pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-teal-300" />
-                      <span>Download Report</span>
-                    </a>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setPostEventReportItem(selectedItem)}
+                    className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Post-Event Report</span>
+                  </button>
                 )}
               </div>
             </div>

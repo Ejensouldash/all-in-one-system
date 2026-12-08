@@ -59,6 +59,78 @@ const MODULE_CATEGORIES: CategoryDef[] = [
     iconClass: "bg-indigo-50 text-indigo-600 border-indigo-100",
     modules: [
       {
+        id: "BD_DASHBOARD",
+        name: "BD Management Dashboard",
+        description: "View BD operational KPIs, pending counts, quick links, and role-based approval queues.",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "BD_CUSTOMERS_FILING",
+        name: "Customer Onboarding & Master Folder",
+        description: "Track new customer registrations, assign BD PIC, and manage Customer Master Folders (SSM, Bank, TTA, LED, PO/SO/DO).",
+        icon: Building2,
+      },
+      {
+        id: "BD_ORDER_TRACKING",
+        name: "PO & UBS SO/DO Tracking (View)",
+        description: "Search historical POs, linked UBS Sales Orders, delivery balances, and view/download attached PDFs.",
+        icon: FileSearch,
+      },
+      {
+        id: "BD_ORDER_UPLOAD_MANAGE",
+        name: "AI Smart Document Upload & Status Manage",
+        description: "Upload Customer PO, UBS SO, and Delivery Order PDFs for AI auto-filing/linking and update delivery statuses (BD Admin, SOD, Logistics).",
+        icon: FileCheck,
+      },
+      {
+        id: "BD_QUOTATIONS",
+        name: "Commercial Quotation Generator",
+        description: "Generate official customer quotations (SKU presets & custom lines) with automatic PDF filing into Customer Master Folders.",
+        icon: FileSpreadsheet,
+      },
+      {
+        id: "BD_ADVANCE_CLAIM_SUBMIT",
+        name: "Advance & Claim (TEV) Submission",
+        description: "Self-submit or submit team/event Advance Requests and Travel & Expenses Voucher (TEV) Claims with digital receipts.",
+        icon: Wallet,
+      },
+      {
+        id: "BD_ADMIN_CHECK",
+        name: "BD Admin Completeness Check",
+        description: "Perform first-stage completeness verification on staff claims and coordinate filing/routing (separate from approval).",
+        icon: ClipboardCheck,
+      },
+      {
+        id: "BD_APPROVER_HOD",
+        name: "BD Approver — HOD",
+        description: "Endorse and approve Advance Requests and Staff Claims/TEV as Head of Department with digital signature.",
+        icon: UserCheck,
+      },
+      {
+        id: "BD_APPROVER_COO",
+        name: "BD Approver — COO (Sample Allocation)",
+        description: "Approve Advance Requests that include Sample Purchase Allocation (Dr. Norhazana / COO authority).",
+        icon: ShieldCheck,
+      },
+      {
+        id: "BD_APPROVER_HR",
+        name: "BD Approver — HR Review",
+        description: "Review submitted Staff Claims / TEV against HR policy before Finance & Accountant sign-off.",
+        icon: Users,
+      },
+      {
+        id: "BD_APPROVER_FINANCE",
+        name: "BD Approver — Finance / Accountant",
+        description: "Process approved Advance Requests for disbursement and verify/approve Staff Claims as Accountant.",
+        icon: Receipt,
+      },
+      {
+        id: "BD_APPROVER_MD",
+        name: "BD Approver — DM / GM / MD Final Approval",
+        description: "Grant final Management / Managing Director approval on Staff Claims / TEV and trigger final PDF auto-filing.",
+        icon: Crown,
+      },
+      {
         id: "CUSTOMER_CARE_VIEW",
         name: "Customer Care (View Only)",
         description: "View the customer complaints queue, case details, and export Batch Investigation Reports.",
@@ -132,6 +204,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "REMINDERS_EDIT_FREQUENCY", name: "Manage PMC Frequency", description: "Authority to change recurrence intervals and frequencies for Preventive Maintenance schedules.", icon: CalendarClock },
       { id: "NOTICES", name: "Internal Notices", description: "Post and read company-wide announcements.", icon: Megaphone },
       { id: "ASSETS", name: "Company Assets", description: "Manage, track, and print QR for company assets and equipment.", icon: QrCode },
+      { id: "ASSETS_SETTINGS", name: "Asset Settings & Master Data", description: "Add, rename, merge, and delete asset locations, departments, and conditions.", icon: Settings },
     ],
   },
   {
@@ -178,6 +251,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "MARKETING_VIDEO_DESIGN", name: "Video & Design Studio", description: "Access to review, assign, and manage video production and graphic design requisitions.", icon: Video },
       { id: "MARKETING_EVENTS_EDIT", name: "Edit Marketing Event Requisitions", description: "Authority to edit and update submitted event requisition details (event name, dates, organizer, PIC, requirements, etc.).", icon: FilePenLine },
       { id: "MARKETING_EVENTS_BUDGET", name: "Post-Event Budget Cap (Finance)", description: "Set or revise the approved budget cap used by the Post-Event Report success rate. Give Marketing Events Management too so the user can open the event page.", icon: Wallet },
+      { id: "MARKETING_EVENTS_REPORT_APPROVE", name: "Approve Post-Event Report (HOD)", description: "Approve and sign off submitted Post-Event Reports. Give Marketing Events Management too so the user can open the event page.", icon: ShieldCheck },
     ],
   },
   {

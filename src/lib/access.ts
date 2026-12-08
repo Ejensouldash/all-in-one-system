@@ -1,4 +1,5 @@
 import { cache } from "react"
+import { unstable_cache, revalidateTag } from "next/cache"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 
@@ -75,19 +76,11 @@ export type AccessInfo = {
   signatureUrl: string | null
 }
 
-// Module access MUST be read live from the DB, never from the session JWT:
-// the JWT snapshots modules at login and goes stale the moment an admin
-// edits a user's access. The session role is still OR-ed in because the
-// IT-unit elevation (effectiveRole) only exists on the session.
-//
-// Cached per-request (React cache()) so nested layouts/pages that each call
-// this share one auth()+DB lookup instead of repeating it down the tree.
-export const getAccessInfo = cache(async (): Promise<AccessInfo | null> => {
-  const session = await getSession()
-  if (!session?.user?.id) return null
+const USER_ACCESS_CACHE_TAG = "user-access"
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
+async function fetchDbUserAccess(userId: string) {
+  return prisma.user.findUnique({
+    where: { id: userId },
     select: {
       name: true,
       role: true,
@@ -98,6 +91,42 @@ export const getAccessInfo = cache(async (): Promise<AccessInfo | null> => {
       unit: { select: { name: true } },
     },
   })
+}
+
+function getCachedDbUserAccess(userId: string) {
+  return unstable_cache(
+    () => fetchDbUserAccess(userId),
+    ["user-access-v1", userId],
+    {
+      revalidate: 300,
+      tags: [USER_ACCESS_CACHE_TAG, `${USER_ACCESS_CACHE_TAG}:${userId}`],
+    }
+  )()
+}
+
+/**
+ * Invalidates cached user access immediately when an admin edits a user's
+ * role, modules, branch/unit, or profile/signature.
+ */
+export function invalidateUserAccessCache(userId?: string) {
+  if (userId) {
+    revalidateTag(`${USER_ACCESS_CACHE_TAG}:${userId}`, { expire: 0 })
+  } else {
+    revalidateTag(USER_ACCESS_CACHE_TAG, { expire: 0 })
+  }
+}
+
+// Module access MUST be read from the DB (not stale login-time JWT),
+// cached cross-request for 5 minutes and busted immediately via
+// invalidateUserAccessCache() whenever an admin edits user permissions.
+//
+// Also wrapped in React cache() so nested layouts/pages within a single
+// request share one lookup without repeating it down the render tree.
+export const getAccessInfo = cache(async (): Promise<AccessInfo | null> => {
+  const session = await getSession()
+  if (!session?.user?.id) return null
+
+  const dbUser = await getCachedDbUserAccess(session.user.id)
 
   const isSuperAdmin =
     dbUser?.role === "SUPERADMIN" ||
@@ -192,6 +221,18 @@ export function canSetMarketingEventBudget(access: AccessInfo | null): boolean {
   return access.isSuperAdmin || access.modules.includes(MARKETING_EVENT_BUDGET_MODULE)
 }
 
+/**
+ * Dedicated permission for approving submitted Post-Event Reports (HOD action).
+ * Grants no other marketing capability: the user still needs MARKETING_EVENTS to open the
+ * events page. Superadmins always pass.
+ */
+export const MARKETING_EVENT_REPORT_APPROVE_MODULE = "MARKETING_EVENTS_REPORT_APPROVE"
+
+export function canApproveMarketingEventReport(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(MARKETING_EVENT_REPORT_APPROVE_MODULE)
+}
+
 export const CHATBOT_PRODUCTION_MODULE = "CHATBOT_PRODUCTION" 
 
 export function canAccessProductionChatbot(access: AccessInfo | null): boolean {
@@ -243,4 +284,25 @@ export function canRequestProcurement(access: AccessInfo | null): boolean {
 export function canManageProcurementFinance(access: AccessInfo | null): boolean {
   if (!access) return false
   return access.isSuperAdmin || access.modules.includes("PROCUREMENT_FINANCE")
+}
+
+export const ASSETS_MODULE = "ASSETS"
+export const ASSETS_SETTINGS_MODULE = "ASSETS_SETTINGS"
+export const ASSETS_MODULES = [ASSETS_MODULE, ASSETS_SETTINGS_MODULE]
+
+export function canAccessAssets(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, ASSETS_MODULES)
+}
+
+export function canManageAssetSettings(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(ASSETS_SETTINGS_MODULE)
+}
+
+export const EVENTS_MODULE = "EVENTS"
+
+export function canAccessEvents(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(EVENTS_MODULE)
 }

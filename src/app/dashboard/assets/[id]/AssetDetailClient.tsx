@@ -24,8 +24,24 @@ import { QRCodeDisplay } from "./QRCodeDisplay"
 import { CameraCaptureModal } from "@/components/forms/CameraCaptureModal"
 import Link from "next/link"
 import { format } from "date-fns"
+import {
+  getConditionBadgeClass,
+  getDefaultConditionName,
+  type AssetConditionItem,
+} from "@/lib/asset-conditions-shared"
 
-export function AssetDetailClient({ asset, departments, locations }: { asset: any, departments: any[], locations: any[] }) {
+export function AssetDetailClient({
+  asset,
+  departments,
+  locations,
+  conditions,
+}: {
+  asset: any
+  departments: any[]
+  locations: any[]
+  conditions: AssetConditionItem[]
+}) {
+  const defaultCondition = getDefaultConditionName(conditions)
   const router = useRouter()
   const [isEditing, setIsEditing] = useState(false)
   const [activeTab, setActiveTab] = useState<"details" | "logs">("details")
@@ -78,7 +94,7 @@ export function AssetDetailClient({ asset, departments, locations }: { asset: an
         name: formData.name?.trim(),
         brand: formData.brand?.trim() || null,
         serialNumber: formData.serialNumber?.trim() || null,
-        condition: formData.condition || "Good",
+        condition: formData.condition || defaultCondition,
         departmentId: formData.departmentId || null,
         locationId: formData.locationId || null,
         imageUrl: finalImageUrl,
@@ -131,27 +147,16 @@ export function AssetDetailClient({ asset, departments, locations }: { asset: an
           
           <div className="flex flex-wrap items-center gap-2 text-sm ml-9">
             {/* Condition Badge */}
-            {asset.condition === 'Good' && (
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                Condition: Good
+            {asset.condition ? (
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold border ${getConditionBadgeClass(
+                  asset.condition,
+                  conditions
+                )}`}
+              >
+                Condition: {asset.condition}
               </span>
-            )}
-            {asset.condition === 'Usable' && (
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                Condition: Usable
-              </span>
-            )}
-            {asset.condition === 'Bad' && (
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                Condition: Bad
-              </span>
-            )}
-            {asset.condition === 'Unused' && (
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                Condition: Unused
-              </span>
-            )}
-            {!asset.condition && (
+            ) : (
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
                 No Condition Set
               </span>
@@ -360,14 +365,19 @@ export function AssetDetailClient({ asset, departments, locations }: { asset: an
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Condition</label>
                     {isEditing ? (
                       <select 
-                        value={formData.condition || 'Good'} 
+                        value={formData.condition || defaultCondition} 
                         onChange={e => setFormData({ ...formData, condition: e.target.value })} 
                         className="w-full p-2.5 border rounded-lg focus:border-teal-500 outline-none bg-white font-bold text-sm"
                       >
-                        <option value="Good">Good</option>
-                        <option value="Usable">Usable</option>
-                        <option value="Bad">Bad</option>
-                        <option value="Unused">Unused</option>
+                        {formData.condition &&
+                          !conditions.some((c) => c.name === formData.condition) && (
+                            <option value={formData.condition}>{formData.condition}</option>
+                          )}
+                        {conditions.map((c) => (
+                          <option key={c.id} value={c.name}>
+                            {c.description ? `${c.name} (${c.description})` : c.name}
+                          </option>
+                        ))}
                       </select>
                     ) : (
                       <p className="font-bold text-slate-800 text-sm">{asset.condition || '—'}</p>

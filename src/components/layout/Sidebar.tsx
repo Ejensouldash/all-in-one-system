@@ -102,6 +102,63 @@ const staffLinks: NavLink[] = [
   { name: "IT Tickets", href: "/tickets", icon: Ticket, module: "TICKETS" },
   { name: "Sales Ordering", href: "/forms/sales-ordering", icon: ShoppingCart, modules: SOD_MODULES },
   {
+    name: "Business Development",
+    icon: Briefcase,
+    subLinks: [
+      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
+      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
+      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
+      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
+      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Facilities Maintenance",
+    icon: Wrench,
+    subLinks: [
+      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
+      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
+      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
+      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
+    ],
+  },
+  {
+    name: "GMP & Quality",
+    icon: ClipboardCheck,
+    subLinks: [
+      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
+    ],
+  },
+  {
+    name: "Marketing",
+    icon: Megaphone,
+    subLinks: [
+      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
+      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
+      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
+      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
+      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
+      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
+    ],
+  },
+  {
+    name: "NRHO Project",
+    icon: HardHat,
+    subLinks: [
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
+      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
+      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
+      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
+      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
+      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
+    ],
+  },
+  {
     name: "Procurement",
     icon: Truck,
     subLinks: [
@@ -111,7 +168,6 @@ const staffLinks: NavLink[] = [
       { name: "Purchases", href: "/procurement/purchases", modules: ["PROCUREMENT_REQUESTER", "PROCUREMENT_FINANCE"] },
     ],
   },
-
   {
     name: "Production",
     icon: Factory,
@@ -129,63 +185,6 @@ const staffLinks: NavLink[] = [
       { name: "Gatepass Planning", href: "/forms/warehouse/gatepass", modules: ["GATEPASS_REQUESTER", "WAREHOUSE_GATEPASS"] },
       { name: "Security Gate", href: "/forms/warehouse/gatepass/security", module: "SECURITY_GATEPASS" },
       { name: "Material Withdrawal", href: "/forms/warehouse/reports/raw-material", module: "RAW_MATERIAL_WITHDRAWAL" },
-    ],
-  },
-  {
-    name: "Facilities Maintenance",
-    icon: Wrench,
-    subLinks: [
-      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
-      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
-      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
-      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
-    ],
-  },
-  {
-    name: "NRHO Project",
-    icon: HardHat,
-    subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
-      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
-      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
-      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
-      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
-      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
-      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
-    ],
-  },
-  {
-    name: "GMP & Quality",
-    icon: ClipboardCheck,
-    subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
-    ],
-  },
-  {
-    name: "Business Development",
-    icon: Briefcase,
-    subLinks: [
-      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
-      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
-      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
-      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
-      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
-      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Marketing",
-    icon: Megaphone,
-    subLinks: [
-      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
-      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
-      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
-      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
-      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
@@ -199,6 +198,63 @@ const adminLinks: NavLink[] = [
   { name: "IT Tickets", href: "/tickets", icon: Ticket, module: "TICKETS" },
   { name: "Sales Ordering", href: "/forms/sales-ordering", icon: ShoppingCart, modules: SOD_MODULES },
   {
+    name: "Business Development",
+    icon: Briefcase,
+    subLinks: [
+      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
+      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
+      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
+      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
+      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Facilities Maintenance",
+    icon: Wrench,
+    subLinks: [
+      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
+      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
+      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
+      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
+    ],
+  },
+  {
+    name: "GMP & Quality",
+    icon: ClipboardCheck,
+    subLinks: [
+      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
+    ],
+  },
+  {
+    name: "Marketing",
+    icon: Megaphone,
+    subLinks: [
+      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
+      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
+      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
+      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
+      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
+      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
+    ],
+  },
+  {
+    name: "NRHO Project",
+    icon: HardHat,
+    subLinks: [
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
+      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
+      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
+      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
+      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
+      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
+    ],
+  },
+  {
     name: "Procurement",
     icon: Truck,
     subLinks: [
@@ -208,7 +264,6 @@ const adminLinks: NavLink[] = [
       { name: "Purchases", href: "/procurement/purchases", modules: ["PROCUREMENT_REQUESTER", "PROCUREMENT_FINANCE"] },
     ],
   },
-
   {
     name: "Production",
     icon: Factory,
@@ -226,63 +281,6 @@ const adminLinks: NavLink[] = [
       { name: "Gatepass Planning", href: "/forms/warehouse/gatepass", modules: ["GATEPASS_REQUESTER", "WAREHOUSE_GATEPASS"] },
       { name: "Security Gate", href: "/forms/warehouse/gatepass/security", module: "SECURITY_GATEPASS" },
       { name: "Material Withdrawal", href: "/forms/warehouse/reports/raw-material", module: "RAW_MATERIAL_WITHDRAWAL" },
-    ],
-  },
-  {
-    name: "Facilities Maintenance",
-    icon: Wrench,
-    subLinks: [
-      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
-      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
-      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
-      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
-    ],
-  },
-  {
-    name: "NRHO Project",
-    icon: HardHat,
-    subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
-      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
-      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
-      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
-      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
-      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
-      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
-    ],
-  },
-  {
-    name: "GMP & Quality",
-    icon: ClipboardCheck,
-    subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
-    ],
-  },
-  {
-    name: "Business Development",
-    icon: Briefcase,
-    subLinks: [
-      { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
-      { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
-      { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
-      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
-      { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
-      { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Marketing",
-    icon: Megaphone,
-    subLinks: [
-      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
-      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
-      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
-      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
-      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
@@ -420,7 +418,7 @@ export function Sidebar({
             className="flex flex-col items-center justify-center p-2 rounded-xl bg-gradient-to-br from-blue-600/20 to-emerald-600/20 border border-blue-500/30 hover:border-blue-400 hover:scale-105 transition-all group cursor-pointer"
           >
             <span className="text-sm font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">
-              B2
+              BO2
             </span>
             <span className="text-[8px] font-extrabold text-blue-400 tracking-wider">AIO</span>
           </button>

@@ -349,6 +349,19 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     description: "Quartz sand, activated carbon, and membrane backwash timing log.",
     notes: "Jadual belum ditetapkan (Bergantung kepada kitaran backwash operasi loji).",
   },
+  {
+    formType: "mer",
+    formCode: "SGMP/11/MER",
+    formTitle: "Monitoring of Equipment Records",
+    category: "MAINTENANCE",
+    frequency: "UNCONFIGURED",
+    shifts: ["AM", "PM"],
+    lines: ["LINE 1 (800ML)", "LINE 2 (425ML)"],
+    requiresVerification: true,
+    route: "/forms/maintenance/mer",
+    description: "Daily AM and PM equipment condition monitoring across Line 1 (800ML) and Line 2 (425ML).",
+    notes: "Daily AM & PM shift equipment inspection across 13 production and water-system machines.",
+  },
 
   // ==========================================
   // SECURITY

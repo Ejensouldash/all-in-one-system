@@ -77,6 +77,7 @@ model User {
   procurementInvoiceLogs      ProcurementInvoiceLog[] @relation("ProcurementInvoiceLogActor")
   createdProcurementPurchases ProcurementPurchase[]   @relation("ProcurementPurchaseCreator")
   createdProcurementPriceComparisons ProcurementPriceComparison[] @relation("ProcurementComparisonCreator")
+  warehouseMovementImports    WarehouseMovementImportBatch[] @relation("WarehouseMovementImporter")
 
   // Business Development Integrated System Relations
   assignedCustomerRegistrations CustomerRegistration[] @relation("CustomerRegistrationPic")
@@ -2024,6 +2025,43 @@ model MaintenancePreventiveRecord {
   updatedAt          DateTime @updatedAt
 }
 
+model MaintenanceMonitoringEquipment {
+  id                  String    @id @default(uuid())
+  date                DateTime
+  line                String    // "LINE 1 (800ML)" | "LINE 2 (425ML)"
+  shift               String    // "AM" | "PM"
+  inspectionTime      String
+
+  // 13 Equipment statuses: "GOOD" (√) | "NOT_GOOD" (X)
+  autoScrambler       String    @default("GOOD")
+  threeInOne          String    @default("GOOD")
+  blower              String    @default("GOOD")
+  labeling            String    @default("GOOD")
+  printer             String    @default("GOOD")
+  weighing            String    @default("GOOD")
+  sealer              String    @default("GOOD")
+  roboticArm          String    @default("GOOD")
+  wrapping            String    @default("GOOD")
+  airCompressor       String    @default("GOOD")
+  rawWaterTankPump    String    @default("GOOD")
+  rawTank             String    @default("GOOD")
+  filteredTank        String    @default("GOOD")
+
+  remarks             String?   @db.Text
+
+  checkedBy           String
+  performedSignature  String?   @db.Text
+  verifiedBy          String?
+  verifiedSignature   String?   @db.Text
+  verifiedAt          DateTime?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([date, line, shift])
+  @@index([date, line])
+}
+
 model MaintenanceFiltrationBackwash {
   id   String   @id @default(uuid())
   date DateTime
@@ -3788,6 +3826,30 @@ model ProductHoldReleaseAudit {
   record ProductHoldReleaseRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
 
   @@index([recordId, createdAt])
+}
+
+model WarehouseMovementImportBatch {
+  id                String   @id @default(uuid())
+  fileName          String
+  fileHash          String
+  sheetName         String
+  periodMonth       Int
+  periodYear        Int
+  inRowsCount       Int      @default(0)
+  outRowsCount      Int      @default(0)
+  doCreatedCount    Int      @default(0)
+  gatePassCount     Int      @default(0)
+  openingTopupCount Int      @default(0)
+  skippedDuplicates Int      @default(0)
+  status            String   @default("COMPLETED")
+  summaryJson       Json?
+  importedById      String
+  createdAt         DateTime @default(now())
+
+  importedBy User @relation("WarehouseMovementImporter", fields: [importedById], references: [id])
+
+  @@index([fileHash])
+  @@index([periodYear, periodMonth])
 }
 
 // =============================================================================================

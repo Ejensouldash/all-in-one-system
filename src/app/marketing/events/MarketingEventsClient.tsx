@@ -1383,7 +1383,6 @@ export function MarketingEventsClient({
                   <QrCode className="w-3.5 h-3.5 text-teal-600" />
                   <span>Show QR Code</span>
                 </button>
-
               </div>
             </div>
           </div>
@@ -1762,16 +1761,14 @@ export function MarketingEventsClient({
                 )}
 
                 {selectedItem.status === "APPROVED" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setPostEventReportItem(selectedItem)}
-                      className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Post-Event Report</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setPostEventReportItem(selectedItem)}
+                    className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Post-Event Report</span>
+                  </button>
                 )}
               </div>
             </div>

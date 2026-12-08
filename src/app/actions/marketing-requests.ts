@@ -11,6 +11,7 @@ import {
   merchandiseRequestNumberSequence,
   nextRequisitionBatchCode,
 } from "@/lib/marketing/requisition-numbers"
+import type { MarketingItemDesignDTO } from "@/lib/marketing/design-matching"
 
 export interface MarketingAvailableItem {
   id: string
@@ -28,8 +29,11 @@ export interface MarketingAvailableItem {
   variants?: Array<{
     id: string
     variantName: string
+    attributes?: unknown
+    imageUrl?: string | null
     quantity: number
   }>
+  designs?: MarketingItemDesignDTO[]
 }
 
 // Public or Internal fetch of all visible assets and inventory items
@@ -73,9 +77,25 @@ export async function getAvailableMarketingItemsAndAssets() {
           select: {
             id: true,
             variantName: true,
+            attributes: true,
+            imageUrl: true,
             quantity: true,
           },
           orderBy: { variantName: "asc" },
+        },
+        designs: {
+          select: {
+            id: true,
+            itemId: true,
+            name: true,
+            description: true,
+            imageUrl: true,
+            galleryUrls: true,
+            matchKey: true,
+            variantIds: true,
+            sortOrder: true,
+          },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         },
       },
     })
@@ -107,6 +127,7 @@ export async function getAvailableMarketingItemsAndAssets() {
         location: i.location || "HQ Store",
         hasVariants: i.hasVariants,
         variants: i.variants,
+        designs: i.designs,
       })),
     ]
 

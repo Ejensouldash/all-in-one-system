@@ -1,31 +1,31 @@
-import { auth } from "@/auth"
+import { Suspense } from "react"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
-import Link from "next/link"
-import { Clock, CheckCircle2, AlertCircle, Eye, Edit3 } from "lucide-react"
 import { NewTicketButton } from "./NewTicketButton"
 import { TicketTable } from "@/components/tickets/TicketTable"
 import { SearchInput } from "@/components/ui/SearchInput"
 import { Pagination } from "@/components/ui/Pagination"
+import { TableBlockSkeleton } from "@/components/ui/PageSkeletons"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 
-export default async function TicketsPage(props: { searchParams?: Promise<{ query?: string; page?: string }> }) {
-  const searchParams = await props.searchParams
-  const query = searchParams?.query || ""
-  const currentPage = Number(searchParams?.page) || 1
-  const ITEMS_PER_PAGE = 50
+const ITEMS_PER_PAGE = 50
 
-  const session = await auth()
-  if (!session) return null
-
-  const access = await getAccessInfo()
-  if (!access || !hasAnyModule(access, ["TICKETS"])) redirect("/dashboard")
-
-  const isSuperAdmin = access.isSuperAdmin
-
-  const baseWhere = isSuperAdmin 
-    ? {} 
-    : { OR: [{ createdById: session.user.id }, { unitId: session.user.unitId }] }
+async function AsyncTicketsList({
+  userId,
+  unitId,
+  isSuperAdmin,
+  query,
+  currentPage,
+}: {
+  userId: string
+  unitId: string | null
+  isSuperAdmin: boolean
+  query: string
+  currentPage: number
+}) {
+  const baseWhere = isSuperAdmin
+    ? {}
+    : { OR: [{ createdById: userId }, { unitId }] }
 
   const ticketNumberMatch = query.match(/\d+/)
   const searchTicketNumber = ticketNumberMatch ? parseInt(ticketNumberMatch[0], 10) : null
@@ -40,19 +40,52 @@ export default async function TicketsPage(props: { searchParams?: Promise<{ quer
 
   const whereClause = { ...baseWhere, ...searchWhere }
 
-  const totalTickets = await prisma.ticket.count({ where: whereClause as any })
+  const [totalTickets, tickets] = await Promise.all([
+    prisma.ticket.count({ where: whereClause as any }),
+    prisma.ticket.findMany({
+      where: whereClause as any,
+      include: {
+        createdBy: { select: { id: true, name: true, email: true } },
+        linkedAsset: {
+          select: {
+            id: true,
+            brand: true,
+            model: true,
+            serialNumber: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: ITEMS_PER_PAGE,
+      skip: (currentPage - 1) * ITEMS_PER_PAGE
+    }),
+  ])
+
   const totalPages = Math.ceil(totalTickets / ITEMS_PER_PAGE)
 
-  const tickets = await prisma.ticket.findMany({
-    where: whereClause as any,
-    include: { createdBy: true, linkedAsset: true },
-    orderBy: { createdAt: 'desc' },
-    take: ITEMS_PER_PAGE,
-    skip: (currentPage - 1) * ITEMS_PER_PAGE
-  })
+  return (
+    <>
+      <TicketTable tickets={tickets} isSuperAdmin={isSuperAdmin} />
+      <Pagination totalPages={totalPages} />
+    </>
+  )
+}
+
+export default async function TicketsPage(props: { searchParams?: Promise<{ query?: string; page?: string }> }) {
+  const [searchParams, access] = await Promise.all([
+    props.searchParams,
+    getAccessInfo(),
+  ])
+
+  if (!access) redirect("/login")
+  if (!hasAnyModule(access, ["TICKETS"])) redirect("/dashboard")
+
+  const query = searchParams?.query || ""
+  const currentPage = Number(searchParams?.page) || 1
+  const isSuperAdmin = access.isSuperAdmin
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-6 animate-in fade-in duration-300">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">IT Tickets</h1>
@@ -68,8 +101,15 @@ export default async function TicketsPage(props: { searchParams?: Promise<{ quer
         </div>
       </div>
 
-      <TicketTable tickets={tickets} isSuperAdmin={isSuperAdmin} />
-      <Pagination totalPages={totalPages} />
+      <Suspense key={`${query}-${currentPage}`} fallback={<div className="animate-pulse"><TableBlockSkeleton rows={8} /></div>}>
+        <AsyncTicketsList
+          userId={access.userId}
+          unitId={access.unitId}
+          isSuperAdmin={isSuperAdmin}
+          query={query}
+          currentPage={currentPage}
+        />
+      </Suspense>
     </div>
   )
 }

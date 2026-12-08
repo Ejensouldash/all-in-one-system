@@ -35,13 +35,26 @@ export type RawAttendee = {
   user?: { id: string; name?: string | null; email?: string | null } | null
 }
 
+export type RawAssignee = {
+  id?: string
+  userId: string
+  user?: { id: string; name?: string | null; email?: string | null } | null
+}
+
+export type Assignee = {
+  id: string
+  name: string
+  email: string | null
+}
+
 export type RawEvent = {
   id: string
   title: string
   description?: string | null
   startDateTime: string | Date
   endDateTime: string | Date
-  assignee?: { id?: string; name?: string | null } | null
+  assignee?: { id?: string; name?: string | null; email?: string | null } | null
+  assignees?: RawAssignee[] | null
   createdBy?: { id?: string; name?: string | null; email?: string | null } | null
   attendees?: RawAttendee[] | null
 }
@@ -79,6 +92,7 @@ export type CalEvent = {
   start: Date
   end: Date
   assigneeName: string | null
+  assignees: Assignee[]
   createdByName: string | null
   organizerId: string | null
   category: CategoryKey
@@ -241,13 +255,34 @@ export function normalizeEvents(raw: RawEvent[]): CalEvent[] {
     .map((e) => {
       const start = new Date(e.startDateTime)
       const end = new Date(e.endDateTime)
+      const seenAssigneeIds = new Set<string>()
+      const assignees: Assignee[] = []
+      for (const a of e.assignees ?? []) {
+        const uid = a.user?.id ?? a.userId
+        if (!uid || seenAssigneeIds.has(uid)) continue
+        seenAssigneeIds.add(uid)
+        assignees.push({
+          id: uid,
+          name: a.user?.name ?? "Unknown",
+          email: a.user?.email ?? null,
+        })
+      }
+      if (assignees.length === 0 && e.assignee?.id) {
+        assignees.push({
+          id: e.assignee.id,
+          name: e.assignee.name ?? "Unknown",
+          email: e.assignee.email ?? null,
+        })
+      }
+      const assigneeName = assignees.length > 0 ? assignees.map((a) => a.name).join(", ") : e.assignee?.name ?? null
       return {
         id: e.id,
         title: e.title,
         description: e.description ?? null,
         start,
         end: end < start ? start : end,
-        assigneeName: e.assignee?.name ?? null,
+        assigneeName,
+        assignees,
         createdByName: e.createdBy?.name ?? null,
         organizerId: e.createdBy?.id ?? null,
         category: detectCategory(e.title),

@@ -999,7 +999,6 @@ export function PostEventReportModal({
           </div>
 
           <div className="flex items-center gap-2">
-
             <button
               onClick={onClose}
               className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-lg transition"

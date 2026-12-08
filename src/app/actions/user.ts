@@ -5,6 +5,7 @@ import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
 import bcrypt from "bcryptjs"
 import { uploadSignatureToR2, deleteSignatureFromR2 } from "@/lib/signature-storage"
+import { invalidateUserAccessCache } from "@/lib/access"
 
 export async function createUser(formData: FormData) {
   const session = await auth()
@@ -59,6 +60,7 @@ export async function deleteUser(id: string) {
     }
 
     await prisma.user.delete({ where: { id } })
+    invalidateUserAccessCache(id)
     revalidatePath("/users")
     return { success: true }
   } catch (error: any) {
@@ -95,6 +97,7 @@ export async function updateUser(id: string, formData: FormData) {
       }
     })
     
+    invalidateUserAccessCache(id)
     revalidatePath("/users")
     return { success: true }
   } catch (error: any) {
@@ -133,8 +136,10 @@ export async function updateUserModules(id: string, modules: string[]) {
       data: { modules: { set: modules } }
     })
     
+    invalidateUserAccessCache(id)
     revalidatePath("/users")
     revalidatePath(`/users/${id}/access`)
+    revalidatePath("/calendar")
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message }
@@ -168,6 +173,7 @@ export async function saveUserSignature(userId: string, signatureBase64: string)
       }
     })
 
+    invalidateUserAccessCache(userId)
     revalidatePath("/users")
     return { success: true, signatureUrl }
   } catch (error: any) {
@@ -199,6 +205,7 @@ export async function removeUserSignature(userId: string) {
       }
     })
 
+    invalidateUserAccessCache(userId)
     revalidatePath("/users")
     return { success: true }
   } catch (error: any) {

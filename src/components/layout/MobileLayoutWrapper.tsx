@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { Sidebar } from "./Sidebar"
 import { Topbar } from "./Topbar"
+import { NavigationProvider } from "@/components/navigation/NavigationProvider"
 
 export function MobileLayoutWrapper({
   role,
@@ -45,7 +46,8 @@ export function MobileLayoutWrapper({
   }
 
   return (
-    <div className="flex h-screen print:h-auto print:block overflow-hidden print:overflow-visible bg-gray-50 transition-colors">
+    <NavigationProvider>
+      <div className="flex h-screen print:h-auto print:block overflow-hidden print:overflow-visible bg-gray-50 transition-colors">
       
       {/* Mobile Sidebar Overlay Backdrop */}
       {isSidebarOpen && (
@@ -88,5 +90,6 @@ export function MobileLayoutWrapper({
         </div>
       </div>
     </div>
+    </NavigationProvider>
   )
 }

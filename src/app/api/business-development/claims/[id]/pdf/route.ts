@@ -1,0 +1,38 @@
+import { NextRequest, NextResponse } from "next/server"
+import { getAccessInfo } from "@/lib/access"
+import { canAccessBdClaims } from "@/lib/business-development/access"
+import { renderBdClaimPdfById } from "@/lib/business-development/pdf-generator"
+
+export const runtime = "nodejs"
+
+export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> },
+) {
+  try {
+    const access = await getAccessInfo()
+    if (!canAccessBdClaims(access)) {
+      return new NextResponse("Unauthorized", { status: 401 })
+    }
+
+    const { id } = await props.params
+    const { buffer, referenceNo } = await renderBdClaimPdfById(id)
+    const isDownload = request.nextUrl.searchParams.get("download") === "1"
+
+    const headers = new Headers()
+    headers.set("Content-Type", "application/pdf")
+    headers.set(
+      "Content-Disposition",
+      `${isDownload ? "attachment" : "inline"}; filename="${referenceNo}.pdf"`,
+    )
+    headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate")
+
+    return new NextResponse(buffer as unknown as BodyInit, { status: 200, headers })
+  } catch (error: unknown) {
+    console.error("[BD Claim PDF] Error:", error)
+    return new NextResponse(
+      error instanceof Error ? error.message : "Failed to generate Claim PDF",
+      { status: 500 },
+    )
+  }
+}

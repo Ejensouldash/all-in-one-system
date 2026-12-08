@@ -3,8 +3,11 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from "@prisma/client"
 import dotenv from 'dotenv'
 
-// Force load from .env file to prevent shell environment variable conflicts
-dotenv.config({ path: '.env', override: true })
+// Only load .env from disk outside production; Vercel injects env vars directly
+// and skipping synchronous fs reads avoids cold-start overhead.
+if (process.env.NODE_ENV !== 'production') {
+  dotenv.config({ path: '.env', override: true })
+}
 
 let connectionString = process.env.DATABASE_URL || ""
 
@@ -24,9 +27,13 @@ function createPrismaClient(): PrismaClient {
   const isProd = process.env.NODE_ENV === 'production'
   const pool = new Pool({ 
     connectionString, 
-    max: isProd ? 2 : 5,
-    idleTimeoutMillis: isProd ? 3000 : 10000, 
-    connectionTimeoutMillis: 5000 
+    // Tuned for Supabase Pro Micro + Supavisor Transaction Pooler (port 6543):
+    // 5 concurrent queries per warm container avoids Promise.all self-queueing
+    // while 20s idle timeout preserves warm TLS/PgBouncer connections across clicks.
+    max: 5,
+    idleTimeoutMillis: isProd ? 20000 : 10000, 
+    connectionTimeoutMillis: 5000,
+    allowExitOnIdle: true,
   })
   const adapter = new PrismaPg(pool)
   return new PrismaClient({ adapter })
@@ -34,6 +41,5 @@ function createPrismaClient(): PrismaClient {
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient()
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = prisma
-}
+// Always persist on globalThis so warm serverless containers reuse the pool.
+globalForPrisma.prisma = prisma

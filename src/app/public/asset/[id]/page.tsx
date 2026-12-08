@@ -2,16 +2,20 @@ import { prisma } from "@/lib/prisma"
 import { notFound } from "next/navigation"
 import { Package, MapPin, Building2, Tag, ShieldCheck, CheckCircle2, Wrench, Sparkles, QrCode, ArrowRight, Camera } from "lucide-react"
 import Link from "next/link"
+import { getAssetConditions, getConditionBadgeClass } from "@/lib/asset-conditions"
 
 export default async function PublicAssetPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = await params
-  const asset = await prisma.asset.findUnique({
-    where: { id: resolvedParams.id },
-    include: {
-      department: true,
-      location: true,
-    }
-  })
+  const [asset, conditions] = await Promise.all([
+    prisma.asset.findUnique({
+      where: { id: resolvedParams.id },
+      include: {
+        department: true,
+        location: true,
+      },
+    }),
+    getAssetConditions(),
+  ])
 
   if (!asset) {
     notFound()
@@ -69,27 +73,31 @@ export default async function PublicAssetPage({ params }: { params: Promise<{ id
           </div>
         ) : (
           <div className="bg-slate-50 border-b border-slate-100 p-4 flex justify-center gap-3">
-            {asset.condition === 'Good' && (
-              <span className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
-                <ShieldCheck className="w-4 h-4 mr-1.5" /> Condition: Good
-              </span>
-            )}
-            {asset.condition === 'Usable' && (
-              <span className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200 shadow-2xs">
-                <CheckCircle2 className="w-4 h-4 mr-1.5" /> Condition: Usable
-              </span>
-            )}
-            {asset.condition === 'Bad' && (
-              <span className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs">
-                <Wrench className="w-4 h-4 mr-1.5" /> Condition: Maintenance Required
-              </span>
-            )}
-            {asset.condition === 'Unused' && (
-              <span className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200 shadow-2xs">
-                Condition: Unused
-              </span>
-            )}
-            {!asset.condition && (
+            {asset.condition ? (() => {
+              const matchedCond = conditions.find(
+                (c) => c.name.toLowerCase() === asset.condition?.toLowerCase()
+              )
+              const badgeClass = getConditionBadgeClass(asset.condition, conditions)
+              const label = matchedCond?.description
+                ? `${asset.condition} — ${matchedCond.description}`
+                : asset.condition
+              return (
+                <span
+                  className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold border shadow-2xs ${badgeClass}`}
+                >
+                  {matchedCond?.mapsToStatus === "MAINTENANCE" ? (
+                    <Wrench className="w-4 h-4 mr-1.5" />
+                  ) : matchedCond?.mapsToStatus === "RETIRED" ? (
+                    <Tag className="w-4 h-4 mr-1.5" />
+                  ) : asset.condition === "Usable" ? (
+                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 mr-1.5" />
+                  )}
+                  Condition: {label}
+                </span>
+              )
+            })() : (
               <span className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
                 <ShieldCheck className="w-4 h-4 mr-1.5" /> Verified Asset
               </span>

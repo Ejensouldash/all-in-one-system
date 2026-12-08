@@ -1,7 +1,16 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { canAccessAssets, getAccessInfo } from '@/lib/access'
 
 export async function GET(request: Request) {
+  const access = await getAccessInfo()
+  if (!access) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  if (!canAccessAssets(access)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   const { searchParams } = new URL(request.url)
   const tag = searchParams.get('tag')
 

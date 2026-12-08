@@ -86,8 +86,10 @@ interface MarketingEventsClientProps {
     email?: string | null
     role?: string | null
   }
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
+  canApproveReport?: boolean
 }
 
 function formatDateDisplay(d: Date | string | null | undefined): string {
@@ -187,7 +189,14 @@ async function compressImageForUpload(file: File, maxDim = 1600, quality = 0.82)
   })
 }
 
-export function MarketingEventsClient({ initialRequisitions, user, canEdit = false, canSetBudget = false }: MarketingEventsClientProps) {
+export function MarketingEventsClient({
+  initialRequisitions,
+  user,
+  currentUserSignatureUrl = null,
+  canEdit = false,
+  canSetBudget = false,
+  canApproveReport = false,
+}: MarketingEventsClientProps) {
   const [requisitions, setRequisitions] = useState<EventRequisitionItem[]>(initialRequisitions)
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("ALL")
   const [searchTerm, setSearchTerm] = useState("")
@@ -1038,8 +1047,10 @@ export function MarketingEventsClient({ initialRequisitions, user, canEdit = fal
           eventName={postEventReportItem.eventName}
           currentUserRole={user?.role || "STAFF"}
           currentUserName={user?.name || "Staff"}
+          currentUserSignatureUrl={currentUserSignatureUrl}
           canEdit={canEdit}
           canSetBudget={canSetBudget}
+          canApproveReport={canApproveReport}
         />
       )}
 

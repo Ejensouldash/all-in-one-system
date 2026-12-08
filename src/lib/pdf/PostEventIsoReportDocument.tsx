@@ -1031,7 +1031,10 @@ export function PostEventIsoReportDocument({ data }: { data: PostEventReportPdfD
           <View style={s.signBox}>
             <Text style={s.signTitle}>Approved By (HOD)</Text>
             {data.approvalSignatureUrl ? (
-              <Image src={data.approvalSignatureUrl} style={{ maxHeight: 24, maxWidth: 100, objectFit: "contain" }} />
+              <Image
+                src={data.approvalSignatureUrl}
+                style={{ height: 34, maxWidth: 130, objectFit: "contain", marginBottom: 4 }}
+              />
             ) : null}
             <Text style={s.signName}>{data.approvedBy || "Head of Marketing Department"}</Text>
             <Text style={s.signDate}>

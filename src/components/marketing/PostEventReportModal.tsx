@@ -31,12 +31,15 @@ import {
   Banknote,
   TrendingUp,
   Info,
+  Lock,
+  RotateCcw,
 } from "lucide-react"
 import {
   getPostEventReport,
   savePostEventReport,
   submitPostEventReport,
   approvePostEventReport,
+  requestPostEventReportRevision,
   uploadPostEventFile,
   setEventBudgetCap,
   setEventCategoryBudgets,
@@ -76,8 +79,10 @@ interface PostEventReportModalProps {
   eventName: string
   currentUserRole?: string
   currentUserName?: string
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
+  canApproveReport?: boolean
 }
 
 type TabType = "SCOPE" | "FLOW" | "FINANCE" | "FEEDBACK" | "APPROVAL"
@@ -192,8 +197,10 @@ export function PostEventReportModal({
   eventName,
   currentUserRole = "STAFF",
   currentUserName = "Staff",
+  currentUserSignatureUrl = null,
   canEdit = false,
   canSetBudget = false,
+  canApproveReport = false,
 }: PostEventReportModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>("SCOPE")
   const [loading, setLoading] = useState(true)
@@ -229,6 +236,9 @@ export function PostEventReportModal({
   const [aiMessage, setAiMessage] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false)
+  const [showRevisionForm, setShowRevisionForm] = useState(false)
+  const [revisionDraftRemarks, setRevisionDraftRemarks] = useState("")
 
   const [formData, setFormData] = useState<PostEventReportFormData>({
     requisitionId,
@@ -258,7 +268,12 @@ export function PostEventReportModal({
     eventSuccessRate: 0,
     mediaLinks: [],
     status: "DRAFT",
+    revisionRemarks: null,
+    revisionRequestedBy: null,
+    revisionRequestedAt: null,
   })
+
+  const isLocked = formData.status !== "DRAFT"
 
   // Load report data on open
   useEffect(() => {
@@ -494,7 +509,7 @@ export function PostEventReportModal({
           })
 
           const sentimentCounts = { GOOD: 0, NEUTRAL: 0, BAD: 0 }
-          updated.forEach((row) => {
+          res.feedbacks.forEach((row) => {
             if (
               row.aiSentiment === "GOOD" ||
               row.aiSentiment === "NEUTRAL" ||
@@ -551,16 +566,12 @@ export function PostEventReportModal({
           : row
       )
 
-      const sentimentCounts = { GOOD: 0, NEUTRAL: 0, BAD: 0 }
-      updatedFeedbacks.forEach((row) => {
-        if (
-          row.aiSentiment === "GOOD" ||
-          row.aiSentiment === "NEUTRAL" ||
-          row.aiSentiment === "BAD"
-        ) {
-          sentimentCounts[row.aiSentiment]++
-        }
-      })
+      const oldSentiment = prev.feedbacks.find((row) => row.id === feedbackId)?.aiSentiment
+      const sentimentCounts = { ...prev.sentimentCounts }
+      if (oldSentiment === "GOOD" || oldSentiment === "NEUTRAL" || oldSentiment === "BAD") {
+        sentimentCounts[oldSentiment] = Math.max(0, sentimentCounts[oldSentiment] - 1)
+      }
+      sentimentCounts[newSentiment]++
 
       const aiAnalyzed =
         sentimentCounts.GOOD + sentimentCounts.NEUTRAL + sentimentCounts.BAD
@@ -698,6 +709,7 @@ export function PostEventReportModal({
     itemIndex: number,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
+    if (isLocked) return
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -732,6 +744,7 @@ export function PostEventReportModal({
 
   // Upload Flow Image (Timetable / Route Map)
   const handleUploadFlowImage = async (e: React.ChangeEvent<HTMLInputElement>, dayLabel = "Day 1") => {
+    if (isLocked) return
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -767,6 +780,7 @@ export function PostEventReportModal({
 
   // Upload Activation Poster
   const handleUploadActivationImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLocked) return
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -801,6 +815,7 @@ export function PostEventReportModal({
 
   // Save Draft
   const handleSaveDraft = async () => {
+    if (isLocked) return
     setSaving(true)
     setErrorMsg(null)
     setSuccessMsg(null)
@@ -868,22 +883,29 @@ export function PostEventReportModal({
     }
   }
 
-  // Approve Report
+  // Approve Report (auto-binds signed-in HOD name and registered digital signature on server)
   const handleApproveReport = async () => {
-    const approver = prompt("Please confirm Approving Officer Name (HOD / Executive):", currentUserName || "Head of Marketing Department")
-    if (!approver) return
+    if (!canApproveReport) return
 
     setSaving(true)
     setErrorMsg(null)
+    setSuccessMsg(null)
     try {
-      const res = await approvePostEventReport(requisitionId, approver)
+      const res = await approvePostEventReport(requisitionId)
       if (res.success) {
         setFormData({
           ...formData,
           status: "APPROVED",
-          approvedBy: approver,
-          approvedAt: new Date().toISOString(),
+          approvedBy: res.report?.approvedBy || currentUserName,
+          approvedAt: res.report?.approvedAt || new Date().toISOString(),
+          approvalSignatureUrl: res.report?.approvalSignatureUrl ?? currentUserSignatureUrl ?? null,
+          revisionRemarks: null,
+          revisionRequestedBy: null,
+          revisionRequestedAt: null,
         })
+        setShowApproveConfirm(false)
+        setShowRevisionForm(false)
+        setRevisionDraftRemarks("")
         setScoreLocked(true)
         setSuccessMsg("Report successfully approved and locked!")
       } else {
@@ -891,6 +913,46 @@ export function PostEventReportModal({
       }
     } catch (err: any) {
       setErrorMsg(err.message || "Error approving report")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Return Report for Revision (HOD Action)
+  const handleRequestRevision = async () => {
+    if (!canApproveReport) return
+
+    const remarks = revisionDraftRemarks.trim()
+    if (!remarks) {
+      setErrorMsg("Please enter revision remarks before returning the report to draft.")
+      return
+    }
+
+    setSaving(true)
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    try {
+      const res = await requestPostEventReportRevision(requisitionId, remarks)
+      if (res.success) {
+        setFormData({
+          ...formData,
+          status: "DRAFT",
+          revisionRemarks: res.report?.revisionRemarks || remarks,
+          revisionRequestedBy: res.report?.revisionRequestedBy || currentUserName || "HOD",
+          revisionRequestedAt: res.report?.revisionRequestedAt || new Date().toISOString(),
+        })
+        if ("breakdown" in res && res.breakdown) {
+          setScoreBreakdown(res.breakdown)
+        }
+        setScoreLocked(false)
+        setShowRevisionForm(false)
+        setRevisionDraftRemarks("")
+        setSuccessMsg("Report returned to draft for revision. Staff can now edit and re-submit.")
+      } else {
+        setErrorMsg(res.error || "Failed to return report for revision")
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || "Error returning report for revision")
     } finally {
       setSaving(false)
     }
@@ -1033,6 +1095,61 @@ export function PostEventReportModal({
             <span>{successMsg}</span>
           </div>
         )}
+        {!loading && isLocked && (
+          <div
+            className={`mx-5 mt-3 p-3 rounded-xl flex items-start gap-2.5 text-xs border ${
+              formData.status === "APPROVED"
+                ? "bg-emerald-50/90 border-emerald-200 text-emerald-900"
+                : "bg-amber-50/90 border-amber-200 text-amber-900"
+            }`}
+          >
+            <Lock
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                formData.status === "APPROVED" ? "text-emerald-600" : "text-amber-600"
+              }`}
+            />
+            <div>
+              <span className="font-bold">
+                {formData.status === "APPROVED"
+                  ? "Report Approved & Locked (Read-Only)"
+                  : "Report Submitted & Locked (Read-Only)"}
+              </span>
+              <span className="ml-1.5 opacity-90">
+                {formData.status === "APPROVED"
+                  ? `Approved by ${formData.approvedBy || "HOD"}${
+                      formData.approvedAt
+                        ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}`
+                        : ""
+                    }. Report details cannot be modified.`
+                  : "Awaiting HOD approval. Editing is locked unless an HOD approver returns it for revision."}
+              </span>
+            </div>
+          </div>
+        )}
+        {!loading && !isLocked && formData.revisionRemarks && (
+          <div className="mx-5 mt-3 p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-900">
+            <RotateCcw className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-bold text-rose-950">
+                Revision Requested by {formData.revisionRequestedBy || "HOD"}
+                {formData.revisionRequestedAt
+                  ? ` on ${new Date(formData.revisionRequestedAt).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}`
+                  : ""}
+              </p>
+              <p className="text-rose-800 whitespace-pre-wrap leading-relaxed">
+                {formData.revisionRemarks}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Content Body */}
         <div className="p-5 flex-1 overflow-y-auto space-y-5">
@@ -1045,7 +1162,10 @@ export function PostEventReportModal({
             <>
               {/* TAB 1: SCOPE & VIPS */}
               {activeTab === "SCOPE" && (
-                <div className="space-y-4">
+                <fieldset
+                  disabled={isLocked}
+                  className="space-y-4 min-w-0 [&_input:disabled]:bg-slate-100/80 [&_input:disabled]:text-slate-600 [&_input:disabled]:cursor-not-allowed [&_select:disabled]:bg-slate-100/80 [&_select:disabled]:text-slate-600 [&_select:disabled]:cursor-not-allowed"
+                >
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1120,19 +1240,21 @@ export function PostEventReportModal({
                           List dignitaries, ministers, board members, or executive stakeholders in attendance.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormData({
-                            ...formData,
-                            vipsList: [...formData.vipsList, { name: "", title: "" }],
-                          })
-                        }
-                        className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add VIP</span>
-                      </button>
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              vipsList: [...formData.vipsList, { name: "", title: "" }],
+                            })
+                          }
+                          className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add VIP</span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -1160,16 +1282,18 @@ export function PostEventReportModal({
                             }}
                             className="flex-1 text-xs px-3 py-1.5 border border-slate-300 rounded-lg bg-white outline-none"
                           />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const updated = formData.vipsList.filter((_, i) => i !== idx)
-                              setFormData({ ...formData, vipsList: updated })
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = formData.vipsList.filter((_, i) => i !== idx)
+                                setFormData({ ...formData, vipsList: updated })
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1186,27 +1310,31 @@ export function PostEventReportModal({
                           Record personnel and select their respective departments supporting event operations.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormData({
-                            ...formData,
-                            staffInvolved: [
-                              ...formData.staffInvolved,
-                              { name: "", department: "MARKETING" },
-                            ],
-                          })
-                        }}
-                        className="px-2.5 py-1 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 transition"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Staff</span>
-                      </button>
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData({
+                              ...formData,
+                              staffInvolved: [
+                                ...formData.staffInvolved,
+                                { name: "", department: "MARKETING" },
+                              ],
+                            })
+                          }}
+                          className="px-2.5 py-1 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Staff</span>
+                        </button>
+                      )}
                     </div>
 
                     {formData.staffInvolved.length === 0 ? (
                       <div className="py-6 border-2 border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
-                        No staff members recorded. Click &quot;Add Staff&quot; above to add personnel.
+                        {isLocked
+                          ? "No staff members recorded."
+                          : 'No staff members recorded. Click "Add Staff" above to add personnel.'}
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -1243,29 +1371,34 @@ export function PostEventReportModal({
                                 }}
                                 className="flex-1 text-xs px-3 py-1.5 border border-slate-300 rounded-lg bg-white outline-none focus:border-teal-500"
                               />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = formData.staffInvolved.filter((_, i) => i !== idx)
-                                  setFormData({ ...formData, staffInvolved: updated })
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
-                                title="Remove Staff"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {!isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = formData.staffInvolved.filter((_, i) => i !== idx)
+                                    setFormData({ ...formData, staffInvolved: updated })
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
+                                  title="Remove Staff"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           )
                         })}
                       </div>
                     )}
                   </div>
-                </div>
+                </fieldset>
               )}
 
               {/* TAB 2: OBJECTIVES, FLOW & ACTIVATIONS */}
               {activeTab === "FLOW" && (
-                <div className="space-y-4">
+                <fieldset
+                  disabled={isLocked}
+                  className="space-y-4 min-w-0 [&_input:disabled]:bg-slate-100/80 [&_input:disabled]:text-slate-600 [&_input:disabled]:cursor-not-allowed [&_textarea:disabled]:bg-slate-100/80 [&_textarea:disabled]:text-slate-600 [&_textarea:disabled]:cursor-not-allowed [&_select:disabled]:bg-slate-100/80 [&_select:disabled]:text-slate-600 [&_select:disabled]:cursor-not-allowed"
+                >
                   {/* Section 7: Objectives */}
                   <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
                     <h3 className="text-xs font-bold text-slate-800">
@@ -1508,19 +1641,21 @@ export function PostEventReportModal({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <label className="px-2.5 py-1 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer transition">
-                          {uploadingFlow ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                          <span>Upload Schedule / Map</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            disabled={uploadingFlow}
-                            onChange={(e) => handleUploadFlowImage(e, `Day ${formData.plannedFlowImages.length + 1}`)}
-                          />
-                        </label>
-                      </div>
+                      {!isLocked && (
+                        <div className="flex items-center gap-2">
+                          <label className="px-2.5 py-1 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer transition">
+                            {uploadingFlow ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                            <span>Upload Schedule / Map</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={uploadingFlow || isLocked}
+                              onChange={(e) => handleUploadFlowImage(e, `Day ${formData.plannedFlowImages.length + 1}`)}
+                            />
+                          </label>
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -1553,16 +1688,18 @@ export function PostEventReportModal({
                                 }}
                                 className="w-20 font-bold border-b border-transparent hover:border-slate-300 outline-none"
                               />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = formData.plannedFlowImages.filter((_, i) => i !== idx)
-                                  setFormData({ ...formData, plannedFlowImages: updated })
-                                }}
-                                className="text-red-500 hover:text-red-700"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {!isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = formData.plannedFlowImages.filter((_, i) => i !== idx)
+                                    setFormData({ ...formData, plannedFlowImages: updated })
+                                  }}
+                                  className="text-red-500 hover:text-red-700"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -1595,36 +1732,38 @@ export function PostEventReportModal({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData({
-                              ...formData,
-                              activationsList: [
-                                ...formData.activationsList,
-                                { id: `act-${Date.now()}`, title: "", description: "" },
-                              ],
-                            })
-                          }
-                          className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Add Activity</span>
-                        </button>
+                      {!isLocked && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                activationsList: [
+                                  ...formData.activationsList,
+                                  { id: `act-${Date.now()}`, title: "", description: "" },
+                                ],
+                              })
+                            }
+                            className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add Activity</span>
+                          </button>
 
-                        <label className="px-2.5 py-1 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer transition">
-                          {uploadingActivation ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                          <span>Upload Poster</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            disabled={uploadingActivation}
-                            onChange={handleUploadActivationImage}
-                          />
-                        </label>
-                      </div>
+                          <label className="px-2.5 py-1 text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1 cursor-pointer transition">
+                            {uploadingActivation ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                            <span>Upload Poster</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={uploadingActivation || isLocked}
+                              onChange={handleUploadActivationImage}
+                            />
+                          </label>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -1652,16 +1791,18 @@ export function PostEventReportModal({
                             }}
                             className="flex-1 text-xs px-3 py-1.5 border border-slate-300 rounded-lg bg-white outline-none"
                           />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const updated = formData.activationsList.filter((_, i) => i !== idx)
-                              setFormData({ ...formData, activationsList: updated })
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = formData.activationsList.filter((_, i) => i !== idx)
+                                setFormData({ ...formData, activationsList: updated })
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1674,23 +1815,25 @@ export function PostEventReportModal({
                             <img src={img.imageUrl} alt={img.title} className="w-full h-28 object-contain rounded-lg bg-slate-50" />
                             <div className="mt-1 flex items-center justify-between text-[11px]">
                               <span className="truncate font-semibold text-slate-700">{img.title}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = formData.activationImages.filter((_, i) => i !== idx)
-                                  setFormData({ ...formData, activationImages: updated })
-                                }}
-                                className="text-red-500 hover:text-red-700"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {!isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = formData.activationImages.filter((_, i) => i !== idx)
+                                    setFormData({ ...formData, activationImages: updated })
+                                  }}
+                                  className="text-red-500 hover:text-red-700"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
-                </div>
+                </fieldset>
               )}
 
               {/* TAB 3: FINANCE & CLAIMS */}
@@ -1860,203 +2003,223 @@ export function PostEventReportModal({
                     </p>
                   </div>
 
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleAddClaimant}
-                      className="px-3 py-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1.5 shadow-sm transition"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Claimant</span>
-                    </button>
-                  </div>
+                  <fieldset
+                    disabled={isLocked}
+                    className="space-y-4 min-w-0 [&_input:disabled]:bg-slate-100/80 [&_input:disabled]:text-slate-600 [&_input:disabled]:cursor-not-allowed [&_select:disabled]:bg-slate-100/80 [&_select:disabled]:text-slate-600 [&_select:disabled]:cursor-not-allowed"
+                  >
+                    {!isLocked && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleAddClaimant}
+                          className="px-3 py-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white rounded-lg flex items-center gap-1.5 shadow-sm transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Claimant</span>
+                        </button>
+                      </div>
+                    )}
 
-                  {formData.claimBreakdown.length === 0 ? (
-                    <div className="py-12 border-2 border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
-                      No claims recorded yet. Click the button above to add a claimant (e.g. Cik Nana, Muhammad).
-                    </div>
-                  ) : (
-                    formData.claimBreakdown.map((group, gIdx) => (
-                      <div key={group.id} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-                        {/* Group Header */}
-                        <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <span className="text-xs font-bold text-slate-500 uppercase">Claimant {gIdx + 1}:</span>
-                            <input
-                              type="text"
-                              placeholder="Staff Name (e.g. Cik Nana / Muhammad)"
-                              value={group.claimantName}
-                              onChange={(e) => {
-                                updateClaimGroup(gIdx, { ...group, claimantName: e.target.value })
-                              }}
-                              className="text-xs font-bold text-slate-800 bg-white border border-slate-300 px-2 py-1 rounded-md outline-none focus:ring-1 focus:ring-teal-500"
-                            />
-                          </div>
+                    {formData.claimBreakdown.length === 0 ? (
+                      <div className="py-12 border-2 border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
+                        {isLocked
+                          ? "No claims recorded for this report."
+                          : "No claims recorded yet. Click the button above to add a claimant (e.g. Cik Nana, Muhammad)."}
+                      </div>
+                    ) : (
+                      formData.claimBreakdown.map((group, gIdx) => (
+                        <div key={group.id} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+                          {/* Group Header */}
+                          <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <span className="text-xs font-bold text-slate-500 uppercase">Claimant {gIdx + 1}:</span>
+                              <input
+                                type="text"
+                                placeholder="Staff Name (e.g. Cik Nana / Muhammad)"
+                                value={group.claimantName}
+                                onChange={(e) => {
+                                  updateClaimGroup(gIdx, { ...group, claimantName: e.target.value })
+                                }}
+                                className="text-xs font-bold text-slate-800 bg-white border border-slate-300 px-2 py-1 rounded-md outline-none focus:ring-1 focus:ring-teal-500"
+                              />
+                            </div>
 
-                          <div className="flex items-center gap-3">
-                            <span className="text-xs text-slate-500">
-                              Subtotal:{" "}
-                              <span className="font-mono font-bold text-teal-700">
-                                RM {group.subtotal.toFixed(2)}
+                            <div className="flex items-center gap-3">
+                              <span className="text-xs text-slate-500">
+                                Subtotal:{" "}
+                                <span className="font-mono font-bold text-teal-700">
+                                  RM {group.subtotal.toFixed(2)}
+                                </span>
                               </span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveClaimant(gIdx)}
-                              className="text-slate-400 hover:text-red-600 p-1 rounded transition"
-                              title="Delete Claimant Group"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                              {!isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveClaimant(gIdx)}
+                                  className="text-slate-400 hover:text-red-600 p-1 rounded transition"
+                                  title="Delete Claimant Group"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
 
-                        {/* Items Table */}
-                        <div className="p-3 overflow-x-auto">
-                          <table className="w-full text-left text-xs">
-                            <thead>
-                              <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
-                                <th className="pb-2 w-10">No</th>
-                                <th className="pb-2">Description</th>
-                                <th className="pb-2 w-36">Category</th>
-                                <th className="pb-2 w-28">Vehicle Plate</th>
-                                <th className="pb-2 w-28 text-right">Amount (RM)</th>
-                                <th className="pb-2 w-44 text-center">Receipt Attachment</th>
-                                <th className="pb-2 w-8"></th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {group.items.map((item, iIdx) => (
-                                <tr key={item.id} className="hover:bg-slate-50/50">
-                                  <td className="py-2 text-slate-400 font-mono">{iIdx + 1}</td>
-                                  <td className="py-2 pr-2">
-                                    <input
-                                      type="text"
-                                      placeholder="e.g. Team Accommodation / Refuel SJU 802"
-                                      value={item.description}
-                                      onChange={(e) => {
-                                        const items = [...group.items]
-                                        items[iIdx].description = e.target.value
-                                        updateClaimGroup(gIdx, { ...group, items })
-                                      }}
-                                      className="w-full text-xs px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
-                                    />
-                                  </td>
-                                  <td className="py-2 pr-2">
-                                    <select
-                                      value={getClaimCategoryFormValue(item.category)}
-                                      onChange={(e) => {
-                                        const items = [...group.items]
-                                        items[iIdx].category = e.target.value as any
-                                        updateClaimGroup(gIdx, { ...group, items })
-                                      }}
-                                      className="w-full text-xs px-2 py-1 border border-slate-200 rounded outline-none bg-white"
-                                    >
-                                      {CLAIM_CATEGORIES.map((c) => (
-                                        <option key={c.value} value={c.value}>
-                                          {c.label}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </td>
-                                  <td className="py-2 pr-2">
-                                    <input
-                                      type="text"
-                                      placeholder="e.g. SJU 802"
-                                      value={item.vehiclePlate || ""}
-                                      onChange={(e) => {
-                                        const items = [...group.items]
-                                        items[iIdx].vehiclePlate = e.target.value
-                                        updateClaimGroup(gIdx, { ...group, items })
-                                      }}
-                                      className="w-full text-xs font-mono uppercase px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
-                                    />
-                                  </td>
-                                  <td className="py-2 pr-2 text-right">
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      value={item.amount === 0 ? "" : item.amount}
-                                      onChange={(e) => {
-                                        const val = parseFloat(e.target.value) || 0
-                                        const items = [...group.items]
-                                        items[iIdx].amount = val
-                                        updateClaimGroup(gIdx, { ...group, items })
-                                      }}
-                                      className="w-full text-xs text-right font-mono font-bold px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
-                                    />
-                                  </td>
-                                  <td className="py-2 pr-2 text-center">
-                                    {item.receiptUrl ? (
-                                      <div className="flex items-center justify-center gap-1.5">
-                                        <a
-                                          href={item.receiptUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-[11px] text-teal-700 font-semibold hover:underline flex items-center gap-1"
-                                        >
-                                          <Eye className="w-3 h-3" />
-                                          <span className="truncate max-w-[90px]">{item.receiptName || "View Receipt"}</span>
-                                        </a>
+                          {/* Items Table */}
+                          <div className="p-3 overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-slate-200 text-slate-400 uppercase text-[10px] font-bold">
+                                  <th className="pb-2 w-10">No</th>
+                                  <th className="pb-2">Description</th>
+                                  <th className="pb-2 w-36">Category</th>
+                                  <th className="pb-2 w-28">Vehicle Plate</th>
+                                  <th className="pb-2 w-28 text-right">Amount (RM)</th>
+                                  <th className="pb-2 w-44 text-center">Receipt Attachment</th>
+                                  <th className="pb-2 w-8"></th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {group.items.map((item, iIdx) => (
+                                  <tr key={item.id} className="hover:bg-slate-50/50">
+                                    <td className="py-2 text-slate-400 font-mono">{iIdx + 1}</td>
+                                    <td className="py-2 pr-2">
+                                      <input
+                                        type="text"
+                                        placeholder="e.g. Team Accommodation / Refuel SJU 802"
+                                        value={item.description}
+                                        onChange={(e) => {
+                                          const items = [...group.items]
+                                          items[iIdx].description = e.target.value
+                                          updateClaimGroup(gIdx, { ...group, items })
+                                        }}
+                                        className="w-full text-xs px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
+                                      />
+                                    </td>
+                                    <td className="py-2 pr-2">
+                                      <select
+                                        value={getClaimCategoryFormValue(item.category)}
+                                        onChange={(e) => {
+                                          const items = [...group.items]
+                                          items[iIdx].category = e.target.value as any
+                                          updateClaimGroup(gIdx, { ...group, items })
+                                        }}
+                                        className="w-full text-xs px-2 py-1 border border-slate-200 rounded outline-none bg-white"
+                                      >
+                                        {CLAIM_CATEGORIES.map((c) => (
+                                          <option key={c.value} value={c.value}>
+                                            {c.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                    <td className="py-2 pr-2">
+                                      <input
+                                        type="text"
+                                        placeholder="e.g. SJU 802"
+                                        value={item.vehiclePlate || ""}
+                                        onChange={(e) => {
+                                          const items = [...group.items]
+                                          items[iIdx].vehiclePlate = e.target.value
+                                          updateClaimGroup(gIdx, { ...group, items })
+                                        }}
+                                        className="w-full text-xs font-mono uppercase px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
+                                      />
+                                    </td>
+                                    <td className="py-2 pr-2 text-right">
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={item.amount === 0 ? "" : item.amount}
+                                        onChange={(e) => {
+                                          const val = parseFloat(e.target.value) || 0
+                                          const items = [...group.items]
+                                          items[iIdx].amount = val
+                                          updateClaimGroup(gIdx, { ...group, items })
+                                        }}
+                                        className="w-full text-xs text-right font-mono font-bold px-2 py-1 border border-slate-200 rounded outline-none focus:border-teal-500"
+                                      />
+                                    </td>
+                                    <td className="py-2 pr-2 text-center">
+                                      {item.receiptUrl ? (
+                                        <div className="flex items-center justify-center gap-1.5">
+                                          <a
+                                            href={item.receiptUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-[11px] text-teal-700 font-semibold hover:underline flex items-center gap-1"
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            <span className="truncate max-w-[90px]">{item.receiptName || "View Receipt"}</span>
+                                          </a>
+                                          {!isLocked && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const items = [...group.items]
+                                                items[iIdx].receiptUrl = undefined
+                                                items[iIdx].receiptName = undefined
+                                                updateClaimGroup(gIdx, { ...group, items })
+                                              }}
+                                              className="text-red-500 hover:text-red-700"
+                                              title="Remove Receipt"
+                                            >
+                                              <X className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      ) : isLocked ? (
+                                        <span className="text-[11px] text-slate-400 italic">No receipt</span>
+                                      ) : (
+                                        <label className="text-[11px] px-2 py-1 border border-dashed border-slate-300 rounded hover:border-teal-500 hover:text-teal-700 cursor-pointer flex items-center justify-center gap-1 text-slate-500 transition">
+                                          {uploadingReceipt === item.id ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Upload className="w-3 h-3" />
+                                          )}
+                                          <span>Upload Receipt</span>
+                                          <input
+                                            type="file"
+                                            accept="image/*,application/pdf"
+                                            className="hidden"
+                                            disabled={isLocked}
+                                            onChange={(e) => handleUploadReceipt(gIdx, iIdx, e)}
+                                          />
+                                        </label>
+                                      )}
+                                    </td>
+                                    <td className="py-2 text-right">
+                                      {!isLocked && (
                                         <button
                                           type="button"
-                                          onClick={() => {
-                                            const items = [...group.items]
-                                            items[iIdx].receiptUrl = undefined
-                                            items[iIdx].receiptName = undefined
-                                            updateClaimGroup(gIdx, { ...group, items })
-                                          }}
-                                          className="text-red-500 hover:text-red-700"
-                                          title="Remove Receipt"
+                                          onClick={() => handleRemoveClaimItem(gIdx, iIdx)}
+                                          className="text-slate-300 hover:text-red-500 p-1"
+                                          title="Delete Item"
                                         >
-                                          <X className="w-3.5 h-3.5" />
+                                          <Trash2 className="w-3.5 h-3.5" />
                                         </button>
-                                      </div>
-                                    ) : (
-                                      <label className="text-[11px] px-2 py-1 border border-dashed border-slate-300 rounded hover:border-teal-500 hover:text-teal-700 cursor-pointer flex items-center justify-center gap-1 text-slate-500 transition">
-                                        {uploadingReceipt === item.id ? (
-                                          <Loader2 className="w-3 h-3 animate-spin" />
-                                        ) : (
-                                          <Upload className="w-3 h-3" />
-                                        )}
-                                        <span>Upload Receipt</span>
-                                        <input
-                                          type="file"
-                                          accept="image/*,application/pdf"
-                                          className="hidden"
-                                          onChange={(e) => handleUploadReceipt(gIdx, iIdx, e)}
-                                        />
-                                      </label>
-                                    )}
-                                  </td>
-                                  <td className="py-2 text-right">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveClaimItem(gIdx, iIdx)}
-                                      className="text-slate-300 hover:text-red-500 p-1"
-                                      title="Delete Item"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
 
-                          <button
-                            type="button"
-                            onClick={() => handleAddClaimItem(gIdx)}
-                            className="mt-2 text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add Expense Item</span>
-                          </button>
+                            {!isLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleAddClaimItem(gIdx)}
+                                className="mt-2 text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Add Expense Item</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))
-                  )}
+                      ))
+                    )}
+                  </fieldset>
 
                   {/* Live Budget Performance Summary (15% Weightage) */}
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
@@ -2285,6 +2448,10 @@ export function PostEventReportModal({
                   </div>
 
                   {/* Improvements & Reflection */}
+                  <fieldset
+                    disabled={isLocked}
+                    className="space-y-4 min-w-0 [&_input:disabled]:bg-slate-100/80 [&_input:disabled]:text-slate-600 [&_input:disabled]:cursor-not-allowed [&_textarea:disabled]:bg-slate-100/80 [&_textarea:disabled]:text-slate-600 [&_textarea:disabled]:cursor-not-allowed [&_select:disabled]:bg-slate-100/80 [&_select:disabled]:text-slate-600 [&_select:disabled]:cursor-not-allowed"
+                  >
                   <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
                     <h3 className="text-xs font-bold text-slate-800">
                       12. Review &amp; Future Improvements
@@ -2485,22 +2652,24 @@ export function PostEventReportModal({
                       <h3 className="text-xs font-bold text-slate-800">
                         15. Media Links &amp; Digital Coverage
                       </h3>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormData({
-                            ...formData,
-                            mediaLinks: [
-                              ...formData.mediaLinks,
-                              { id: `ml-${Date.now()}`, platform: "TikTok", url: "" },
-                            ],
-                          })
-                        }
-                        className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Link</span>
-                      </button>
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              mediaLinks: [
+                                ...formData.mediaLinks,
+                                { id: `ml-${Date.now()}`, platform: "TikTok", url: "" },
+                              ],
+                            })
+                          }
+                          className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-100 flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Link</span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -2532,20 +2701,23 @@ export function PostEventReportModal({
                             }}
                             className="flex-1 text-xs px-3 py-1.5 border border-slate-300 rounded-lg bg-white outline-none"
                           />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const updated = formData.mediaLinks.filter((_, i) => i !== idx)
-                              setFormData({ ...formData, mediaLinks: updated })
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = formData.mediaLinks.filter((_, i) => i !== idx)
+                                setFormData({ ...formData, mediaLinks: updated })
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
                   </div>
+                  </fieldset>
                 </div>
               )}
 
@@ -2592,11 +2764,32 @@ export function PostEventReportModal({
                       </h3>
                       <p className="text-xs text-slate-500 mt-1">
                         {formData.status === "APPROVED"
-                          ? `This report has been formally reviewed and approved by ${formData.approvedBy || "HOD"}.`
+                          ? `This report has been formally reviewed and approved by ${formData.approvedBy || "HOD"}${
+                              formData.approvedAt
+                                ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}`
+                                : ""
+                            }.`
                           : formData.status === "SUBMITTED"
                           ? "This report has been submitted and is awaiting HOD review and sign-off."
                           : "This report is currently in draft status. Complete all sections before submission."}
                       </p>
+
+                      {formData.status === "APPROVED" && formData.approvalSignatureUrl && (
+                        <div className="mt-3 inline-flex flex-col items-center rounded-xl border border-emerald-200 bg-white px-5 py-2.5 shadow-xs">
+                          <img
+                            src={formData.approvalSignatureUrl}
+                            alt={`Signature of ${formData.approvedBy || "HOD"}`}
+                            className="h-12 max-w-[180px] object-contain"
+                          />
+                          <span className="mt-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                            Verified Digital Signature
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -2607,7 +2800,11 @@ export function PostEventReportModal({
                         className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition"
                       >
                         <Download className="w-4 h-4" />
-                        <span>Preview / Download PDF</span>
+                        <span>
+                          {formData.status === "APPROVED"
+                            ? "Download Approved PDF"
+                            : "Preview / Download PDF"}
+                        </span>
                       </a>
 
                       {formData.status === "DRAFT" && (
@@ -2622,18 +2819,161 @@ export function PostEventReportModal({
                         </button>
                       )}
 
-                      {formData.status === "SUBMITTED" && (
-                        <button
-                          type="button"
-                          onClick={handleApproveReport}
-                          disabled={saving}
-                          className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-                        >
-                          <ShieldCheck className="w-4 h-4" />
-                          <span>Approve Report (HOD Action)</span>
-                        </button>
+                      {formData.status === "SUBMITTED" && canApproveReport && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowApproveConfirm((prev) => !prev)
+                              setShowRevisionForm(false)
+                              setErrorMsg(null)
+                            }}
+                            disabled={saving}
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Approve Report (HOD Action)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRevisionForm((prev) => !prev)
+                              setShowApproveConfirm(false)
+                              setErrorMsg(null)
+                            }}
+                            disabled={saving}
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>Return for Revision</span>
+                          </button>
+                        </>
                       )}
                     </div>
+
+                    {formData.status === "SUBMITTED" && canApproveReport && showApproveConfirm && (
+                      <div className="mt-4 text-left bg-white border border-emerald-200 rounded-xl p-4 space-y-3 shadow-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-bold text-emerald-950">
+                              Confirm HOD Approval &amp; Sign-Off
+                            </h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Your account name and registered digital signature will be stamped onto the official ISO PDF and the report will be permanently locked.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                              Approving Officer
+                            </span>
+                            <span className="block text-xs font-bold text-slate-900 mt-1">
+                              {currentUserName}
+                            </span>
+                          </div>
+
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                              Registered Digital Signature
+                            </span>
+                            {currentUserSignatureUrl ? (
+                              <div className="flex items-center gap-2">
+                                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1">
+                                  <img
+                                    src={currentUserSignatureUrl}
+                                    alt="Your registered signature"
+                                    className="h-10 max-w-[140px] object-contain"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-semibold text-emerald-700">
+                                  Ready to stamp
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-700 font-medium leading-snug">
+                                No signature on file. Your name and approval date will still be stamped; a superadmin can register your signature in User Management.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowApproveConfirm(false)}
+                            disabled={saving}
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleApproveReport}
+                            disabled={saving}
+                            className="px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                          >
+                            {saving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirm &amp; Approve Report</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {formData.status === "SUBMITTED" && canApproveReport && showRevisionForm && (
+                      <div className="mt-4 text-left bg-white border border-rose-200 rounded-xl p-4 space-y-3 shadow-xs">
+                        <div>
+                          <label className="block text-xs font-bold text-rose-950 mb-1">
+                            Revision Remarks (Required)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={revisionDraftRemarks}
+                            onChange={(e) => setRevisionDraftRemarks(e.target.value)}
+                            placeholder="Explain what needs to be updated or corrected before re-submission (e.g. missing receipt for fuel claim, update attendance figure)..."
+                            className="w-full text-xs px-3 py-2 border border-rose-200 rounded-lg outline-none focus:ring-2 focus:ring-rose-400 bg-rose-50/30"
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRevisionForm(false)
+                              setRevisionDraftRemarks("")
+                            }}
+                            disabled={saving}
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRequestRevision}
+                            disabled={saving || !revisionDraftRemarks.trim()}
+                            className="px-4 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {saving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirm Return to Draft</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {formData.status === "SUBMITTED" && !canApproveReport && (
+                      <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 inline-flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>Awaiting approval from a user with Post-Event Report Approval access.</span>
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -2664,15 +3004,22 @@ export function PostEventReportModal({
               Close
             </button>
 
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              disabled={saving || loading}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5 shadow-sm transition disabled:opacity-50 cursor-pointer"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>Save Draft</span>
-            </button>
+            {isLocked ? (
+              <span className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 text-slate-600 flex items-center gap-1.5 select-none">
+                <Lock className="w-3.5 h-3.5" />
+                <span>{formData.status === "APPROVED" ? "Approved & Locked" : "Locked (Submitted)"}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                disabled={saving || loading}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white flex items-center gap-1.5 shadow-sm transition disabled:opacity-50 cursor-pointer"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>Save Draft</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

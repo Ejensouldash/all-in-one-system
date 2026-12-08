@@ -221,6 +221,18 @@ export function canSetMarketingEventBudget(access: AccessInfo | null): boolean {
   return access.isSuperAdmin || access.modules.includes(MARKETING_EVENT_BUDGET_MODULE)
 }
 
+/**
+ * Dedicated permission for approving submitted Post-Event Reports (HOD action).
+ * Grants no other marketing capability: the user still needs MARKETING_EVENTS to open the
+ * events page. Superadmins always pass.
+ */
+export const MARKETING_EVENT_REPORT_APPROVE_MODULE = "MARKETING_EVENTS_REPORT_APPROVE"
+
+export function canApproveMarketingEventReport(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(MARKETING_EVENT_REPORT_APPROVE_MODULE)
+}
+
 export const CHATBOT_PRODUCTION_MODULE = "CHATBOT_PRODUCTION" 
 
 export function canAccessProductionChatbot(access: AccessInfo | null): boolean {

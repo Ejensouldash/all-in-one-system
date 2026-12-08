@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { prisma } from "@/lib/prisma"
 import { getMarketingPhotoFromR2, type MarketingCategory } from "@/lib/marketing-r2"
+import { getSignatureBufferFromR2 } from "@/lib/signature-storage"
 import {
   PostEventIsoReportDocument,
   type PostEventReportPdfData,
@@ -28,6 +29,19 @@ async function resolveImageToDataUri(urlOrPath: string): Promise<string | null> 
 
   if (trimmed.startsWith("data:image/")) {
     return trimmed
+  }
+
+  // 0. User registered digital signature API proxy: /api/users/[userId]/signature
+  const userSigMatch = trimmed.match(/\/api\/users\/([a-zA-Z0-9-]+)\/signature/)
+  if (userSigMatch?.[1]) {
+    try {
+      const buffer = await getSignatureBufferFromR2(userSigMatch[1])
+      if (buffer) {
+        return `data:image/png;base64,${buffer.toString("base64")}`
+      }
+    } catch (err) {
+      console.warn(`[resolveImageToDataUri] Failed fetching user signature from R2 for ${userSigMatch[1]}:`, err)
+    }
   }
 
   // 1. Marketing public image API endpoint from Cloudflare R2

@@ -86,6 +86,7 @@ interface MarketingEventsClientProps {
     email?: string | null
     role?: string | null
   }
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
   canApproveReport?: boolean
@@ -191,6 +192,7 @@ async function compressImageForUpload(file: File, maxDim = 1600, quality = 0.82)
 export function MarketingEventsClient({
   initialRequisitions,
   user,
+  currentUserSignatureUrl = null,
   canEdit = false,
   canSetBudget = false,
   canApproveReport = false,
@@ -1045,6 +1047,7 @@ export function MarketingEventsClient({
           eventName={postEventReportItem.eventName}
           currentUserRole={user?.role || "STAFF"}
           currentUserName={user?.name || "Staff"}
+          currentUserSignatureUrl={currentUserSignatureUrl}
           canEdit={canEdit}
           canSetBudget={canSetBudget}
           canApproveReport={canApproveReport}

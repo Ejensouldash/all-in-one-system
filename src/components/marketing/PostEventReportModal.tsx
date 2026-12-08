@@ -79,6 +79,7 @@ interface PostEventReportModalProps {
   eventName: string
   currentUserRole?: string
   currentUserName?: string
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
   canApproveReport?: boolean
@@ -196,6 +197,7 @@ export function PostEventReportModal({
   eventName,
   currentUserRole = "STAFF",
   currentUserName = "Staff",
+  currentUserSignatureUrl = null,
   canEdit = false,
   canSetBudget = false,
   canApproveReport = false,
@@ -234,6 +236,7 @@ export function PostEventReportModal({
   const [aiMessage, setAiMessage] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false)
   const [showRevisionForm, setShowRevisionForm] = useState(false)
   const [revisionDraftRemarks, setRevisionDraftRemarks] = useState("")
 
@@ -880,29 +883,27 @@ export function PostEventReportModal({
     }
   }
 
-  // Approve Report
+  // Approve Report (auto-binds signed-in HOD name and registered digital signature on server)
   const handleApproveReport = async () => {
     if (!canApproveReport) return
 
-    const approver = prompt("Please confirm Approving Officer Name (HOD / Executive):", currentUserName || "Head of Marketing Department")
-    if (!approver || !approver.trim()) return
-
     setSaving(true)
     setErrorMsg(null)
+    setSuccessMsg(null)
     try {
-      const res = await approvePostEventReport(requisitionId, approver.trim())
+      const res = await approvePostEventReport(requisitionId)
       if (res.success) {
         setFormData({
           ...formData,
           status: "APPROVED",
-          approvedBy: res.report?.approvedBy || approver.trim(),
-          approvedAt: res.report?.approvedAt
-            ? new Date(res.report.approvedAt).toISOString()
-            : new Date().toISOString(),
+          approvedBy: res.report?.approvedBy || currentUserName,
+          approvedAt: res.report?.approvedAt || new Date().toISOString(),
+          approvalSignatureUrl: res.report?.approvalSignatureUrl ?? currentUserSignatureUrl ?? null,
           revisionRemarks: null,
           revisionRequestedBy: null,
           revisionRequestedAt: null,
         })
+        setShowApproveConfirm(false)
         setShowRevisionForm(false)
         setRevisionDraftRemarks("")
         setScoreLocked(true)
@@ -2763,11 +2764,32 @@ export function PostEventReportModal({
                       </h3>
                       <p className="text-xs text-slate-500 mt-1">
                         {formData.status === "APPROVED"
-                          ? `This report has been formally reviewed and approved by ${formData.approvedBy || "HOD"}.`
+                          ? `This report has been formally reviewed and approved by ${formData.approvedBy || "HOD"}${
+                              formData.approvedAt
+                                ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}`
+                                : ""
+                            }.`
                           : formData.status === "SUBMITTED"
                           ? "This report has been submitted and is awaiting HOD review and sign-off."
                           : "This report is currently in draft status. Complete all sections before submission."}
                       </p>
+
+                      {formData.status === "APPROVED" && formData.approvalSignatureUrl && (
+                        <div className="mt-3 inline-flex flex-col items-center rounded-xl border border-emerald-200 bg-white px-5 py-2.5 shadow-xs">
+                          <img
+                            src={formData.approvalSignatureUrl}
+                            alt={`Signature of ${formData.approvedBy || "HOD"}`}
+                            className="h-12 max-w-[180px] object-contain"
+                          />
+                          <span className="mt-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                            Verified Digital Signature
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -2801,7 +2823,11 @@ export function PostEventReportModal({
                         <>
                           <button
                             type="button"
-                            onClick={handleApproveReport}
+                            onClick={() => {
+                              setShowApproveConfirm((prev) => !prev)
+                              setShowRevisionForm(false)
+                              setErrorMsg(null)
+                            }}
                             disabled={saving}
                             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
                           >
@@ -2812,6 +2838,7 @@ export function PostEventReportModal({
                             type="button"
                             onClick={() => {
                               setShowRevisionForm((prev) => !prev)
+                              setShowApproveConfirm(false)
                               setErrorMsg(null)
                             }}
                             disabled={saving}
@@ -2823,6 +2850,80 @@ export function PostEventReportModal({
                         </>
                       )}
                     </div>
+
+                    {formData.status === "SUBMITTED" && canApproveReport && showApproveConfirm && (
+                      <div className="mt-4 text-left bg-white border border-emerald-200 rounded-xl p-4 space-y-3 shadow-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-bold text-emerald-950">
+                              Confirm HOD Approval &amp; Sign-Off
+                            </h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Your account name and registered digital signature will be stamped onto the official ISO PDF and the report will be permanently locked.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                              Approving Officer
+                            </span>
+                            <span className="block text-xs font-bold text-slate-900 mt-1">
+                              {currentUserName}
+                            </span>
+                          </div>
+
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                              Registered Digital Signature
+                            </span>
+                            {currentUserSignatureUrl ? (
+                              <div className="flex items-center gap-2">
+                                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1">
+                                  <img
+                                    src={currentUserSignatureUrl}
+                                    alt="Your registered signature"
+                                    className="h-10 max-w-[140px] object-contain"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-semibold text-emerald-700">
+                                  Ready to stamp
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-700 font-medium leading-snug">
+                                No signature on file. Your name and approval date will still be stamped; a superadmin can register your signature in User Management.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowApproveConfirm(false)}
+                            disabled={saving}
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleApproveReport}
+                            disabled={saving}
+                            className="px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                          >
+                            {saving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirm &amp; Approve Report</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {formData.status === "SUBMITTED" && canApproveReport && showRevisionForm && (
                       <div className="mt-4 text-left bg-white border border-rose-200 rounded-xl p-4 space-y-3 shadow-xs">

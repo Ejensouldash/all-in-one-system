@@ -796,12 +796,10 @@ export async function setEventCategoryBudgets(
 /**
  * Approves a submitted Post-Event Report (HOD action).
  * Requires the dedicated MARKETING_EVENTS_REPORT_APPROVE permission (or superadmin).
+ * Approver name and registered digital signature are always read from the signed-in user's
+ * live database record to prevent spoofing and stamp the official ISO PDF automatically.
  */
-export async function approvePostEventReport(
-  requisitionId: string,
-  approverName: string,
-  approvalSignatureUrl?: string
-) {
+export async function approvePostEventReport(requisitionId: string) {
   try {
     const access = await getAccessInfo()
     if (!canApproveMarketingEventReport(access)) {
@@ -836,18 +834,24 @@ export async function approvePostEventReport(
       }
     }
 
-    const resolvedApproverName = approverName?.trim() || access?.name?.trim() || ""
+    const resolvedApproverName = access?.name?.trim() || ""
     if (!resolvedApproverName) {
-      return { success: false, error: "Approver name is required." }
+      return {
+        success: false,
+        error: "Unable to resolve your account name for approval. Please contact an administrator.",
+      }
     }
+
+    const resolvedSignatureUrl = access?.signatureUrl || null
+    const approvedAt = new Date()
 
     const updated = await prisma.marketingPostEventReport.update({
       where: { requisitionId },
       data: {
         status: "APPROVED",
         approvedBy: resolvedApproverName,
-        approvedAt: new Date(),
-        approvalSignatureUrl: approvalSignatureUrl || null,
+        approvedAt,
+        approvalSignatureUrl: resolvedSignatureUrl,
         revisionRemarks: null,
         revisionRequestedBy: null,
         revisionRequestedAt: null,
@@ -857,7 +861,9 @@ export async function approvePostEventReport(
     try {
       await logUserAction(
         "Approved Post-Event Report",
-        `${report.requisition.requestNumber} (${report.requisition.eventName}) report ${report.documentNo} approved by ${resolvedApproverName}.`
+        `${report.requisition.requestNumber} (${report.requisition.eventName}) report ${report.documentNo} approved by ${resolvedApproverName}${
+          resolvedSignatureUrl ? " (with registered digital signature)" : " (no digital signature on file)"
+        }.`
       )
     } catch {
       // audit log failure should not block approval
@@ -868,7 +874,13 @@ export async function approvePostEventReport(
     } catch {
       // safe fallback outside request scope
     }
-    return { success: true, report: updated }
+    return {
+      success: true,
+      report: {
+        ...updated,
+        approvedAt: approvedAt.toISOString(),
+      },
+    }
   } catch (error: any) {
     console.error("Error in approvePostEventReport:", error)
     return { success: false, error: error.message || "Failed to approve report" }

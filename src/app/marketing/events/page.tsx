@@ -92,7 +92,11 @@ export default async function MarketingEventsPage() {
       <MarketingNavTabs userModules={access.modules} isSuperAdmin={access.isSuperAdmin} />
       <MarketingEventsClient
         initialRequisitions={requisitions}
-        user={session.user}
+        user={{
+          ...session.user,
+          name: access.name || session.user.name,
+        }}
+        currentUserSignatureUrl={access.signatureUrl}
         canEdit={canEdit}
         canSetBudget={canSetBudget}
         canApproveReport={canApproveReport}

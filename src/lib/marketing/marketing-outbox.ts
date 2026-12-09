@@ -486,3 +486,162 @@ export function generateMarketingVideoDesignRequisitionAdminEmail({
     </div>
   `
 }
+
+/**
+ * HTML Email Template: Event Proposal Workflow Notification (SUBMITTED / APPROVED / REJECTED)
+ */
+export function generateEventProposalNotificationEmail({
+  action,
+  documentNo,
+  requestNumber,
+  eventName,
+  organizer,
+  eventDates,
+  venueName,
+  boothNumber,
+  preparedBy,
+  actorName,
+  additionalManpowerCount,
+  totalEstimatedBudget,
+  remarks,
+}: {
+  action: "SUBMITTED" | "APPROVED" | "REJECTED"
+  documentNo: string
+  requestNumber: string
+  eventName: string
+  organizer: string
+  eventDates: string
+  venueName?: string | null
+  boothNumber?: string | null
+  preparedBy: string
+  actorName: string
+  additionalManpowerCount: number
+  totalEstimatedBudget: number
+  remarks?: string | null
+}) {
+  const baseUrl = getBaseUrl()
+  const eventsUrl = `${baseUrl}/marketing/events`
+
+  const config =
+    action === "APPROVED"
+      ? {
+          headerBg: "#059669",
+          accentText: "#d1fae5",
+          title: `Event Proposal Approved: ${eventName}`,
+          intro: `The event proposal has been <strong>APPROVED</strong> by <strong>${actorName}</strong>. The event is now cleared to proceed with execution, QR feedback deployment, and post-event reporting.`,
+          statusLabel: "APPROVED",
+          statusBg: "#d1fae5",
+          statusColor: "#065f46",
+          ctaBg: "#059669",
+          ctaText: "Open Event in Marketing Hub",
+        }
+      : action === "REJECTED"
+      ? {
+          headerBg: "#e11d48",
+          accentText: "#ffe4e6",
+          title: `Event Proposal Revision Requested: ${eventName}`,
+          intro: `The event proposal was returned for revision by <strong>${actorName}</strong>. Please review the remarks below, update the proposal, and resubmit for approval.`,
+          statusLabel: "REVISION REQUIRED",
+          statusBg: "#ffe4e6",
+          statusColor: "#9f1239",
+          ctaBg: "#e11d48",
+          ctaText: "Review & Revise Proposal",
+        }
+      : {
+          headerBg: "#0d9488",
+          accentText: "#ccfbf1",
+          title: `Event Proposal Submitted for Approval: ${eventName}`,
+          intro: `A new Event Proposal has been submitted by <strong>${actorName}</strong> and is awaiting review and approval before event execution.`,
+          statusLabel: "PENDING APPROVAL",
+          statusBg: "#fef3c7",
+          statusColor: "#92400e",
+          ctaBg: "#0d9488",
+          ctaText: "Review Event Proposal",
+        }
+
+  const locationSummary =
+    [venueName, boothNumber ? `Booth ${boothNumber}` : ""].filter(Boolean).join(" • ") ||
+    "To be confirmed"
+
+  const budgetText =
+    totalEstimatedBudget > 0
+      ? `RM ${totalEstimatedBudget.toLocaleString("en-MY", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      : "Not specified"
+
+  return `
+    <div style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
+      <div style="background-color: ${config.headerBg}; padding: 20px 24px; border-radius: 8px 8px 0 0; color: white;">
+        <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: ${config.accentText}; font-weight: bold;">BubblesO2 Event Proposal Workflow</span>
+        <h2 style="margin: 6px 0 0 0; font-size: 19px; color: #ffffff;">${config.title}</h2>
+      </div>
+
+      <div style="padding: 24px;">
+        <p style="font-size: 13px; color: #334155; margin-top: 0; line-height: 1.6;">${config.intro}</p>
+
+        <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; background-color: #f8fafc; border-radius: 8px; overflow: hidden;">
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b; width: 36%;">Proposal Doc No.</td>
+            <td style="padding: 10px 14px; font-weight: bold; color: #0f766e;">${documentNo} <span style="color:#64748b; font-weight:normal;">(${requestNumber})</span></td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Status</td>
+            <td style="padding: 10px 14px;">
+              <span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: bold; background-color: ${config.statusBg}; color: ${config.statusColor};">
+                ${config.statusLabel}
+              </span>
+            </td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Event &amp; Organizer</td>
+            <td style="padding: 10px 14px; font-weight: bold; color: #0f172a;">${eventName} <span style="font-weight:normal; color:#475569;">(${organizer})</span></td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Event Dates</td>
+            <td style="padding: 10px 14px; color: #0f172a;">${eventDates}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Booth / Location</td>
+            <td style="padding: 10px 14px; color: #0f172a;">${locationSummary}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Additional Manpower</td>
+            <td style="padding: 10px 14px; color: #0f172a;">${additionalManpowerCount > 0 ? `${additionalManpowerCount} additional staff requested` : "None required"}</td>
+          </tr>
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 14px; color: #64748b;">Estimated Budget</td>
+            <td style="padding: 10px 14px; font-weight: bold; color: #0f172a;">${budgetText}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px 14px; color: #64748b;">Prepared By</td>
+            <td style="padding: 10px 14px; color: #0f172a;">${preparedBy}</td>
+          </tr>
+        </table>
+
+        ${
+          remarks
+            ? `<div style="background-color: ${action === "REJECTED" ? "#fff1f2" : "#f0fdfa"}; border: 1px solid ${action === "REJECTED" ? "#fecdd3" : "#99f6e4"}; border-radius: 8px; padding: 12px 14px; margin: 16px 0; font-size: 13px;">
+                <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: ${action === "REJECTED" ? "#be123c" : "#0f766e"}; margin-bottom: 4px;">
+                  ${action === "REJECTED" ? "Revision / Rejection Reason" : "Approval Remarks"}
+                </div>
+                <div style="color: #1e293b; white-space: pre-wrap;">${remarks}</div>
+              </div>`
+            : ""
+        }
+
+        <div style="text-align: center; margin: 24px 0 12px 0;">
+          <a href="${eventsUrl}" style="background-color: ${config.ctaBg}; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 13px; display: inline-block;">
+            ${config.ctaText}
+          </a>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0 16px 0;" />
+        <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">
+          BubblesO2 All-in-One Operating System • Automated Marketing Notification
+        </p>
+      </div>
+    </div>
+  `
+}

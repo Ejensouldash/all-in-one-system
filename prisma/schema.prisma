@@ -1673,6 +1673,7 @@ model MarketingEventRequisition {
   budgetSetAt      DateTime?
 
   feedbacks        MarketingEventFeedback[]
+  eventProposal    MarketingEventProposal?
   postEventReport  MarketingPostEventReport?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -1808,6 +1809,81 @@ model MarketingPostEventReport {
 
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt
+
+  @@index([status])
+  @@index([requisitionId])
+}
+
+model MarketingEventProposal {
+  id                      String                    @id @default(uuid())
+  requisitionId           String                    @unique
+  requisition             MarketingEventRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+
+  // ISO Metadata
+  documentNo              String                    // e.g. BOMSB/ADMN/MKT/PROP/270010
+  issueNo                 String                    @default("01")
+  proposalDate            DateTime                  @default(now())
+  preparedBy              String
+
+  // 1. Event Overview & Objectives (prefilled from requisition)
+  eventSummary            String?                   @db.Text
+  objectives              String?                   @db.Text
+  targetAudience          String?
+  expectedCrowd           String?
+  tentativeSchedule       String?                   @db.Text
+
+  // 2. Booth Setup & Location Details
+  venueName               String?
+  venueAddress            String?                   @db.Text
+  hallZone                String?
+  boothNumber             String?
+  boothSize               String?
+  setupDateTime           String?
+  teardownDateTime        String?
+  utilitiesRequired       String                    @default("[]") // JSON: string[]
+  boothNotes              String?                   @db.Text
+  boothLayoutImages       String                    @default("[]") // JSON: [{ id, title, imageUrl, caption? }]
+
+  // 3. Packing & Pre-Event Checklist
+  checklistItems          String                    @default("[]") // JSON: [{ id, itemName, category, quantity, unit, pic, isPacked, remarks }]
+
+  // 4. Merchandise & Assets (Catalog-picked or Custom)
+  merchandiseItems        String                    @default("[]") // JSON: [{ id, source, itemId?, variantId?, variantName?, name, unit, availableStock?, quantity, purpose }]
+  assetItems              String                    @default("[]") // JSON: [{ id, source, assetId?, assetCode?, name, unit, availableQuantity?, condition?, quantity, notes }]
+
+  // 5. Design & Collaterals
+  designItems             String                    @default("[]") // JSON: [{ id, source, videoDesignId?, requestNumber?, designType, title, sizeSpecs, quantity, needPrinting, deadline, status, notes }]
+  designReferenceImages   String                    @default("[]") // JSON: [{ id, title, imageUrl, caption? }]
+
+  // 6. Manpower Required
+  coreTeam                String                    @default("[]") // JSON: [{ id, name, department, role, contact? }]
+  needsAdditionalManpower Boolean                   @default(false)
+  additionalManpowerCount Int                       @default(0)
+  additionalManpowerList  String                    @default("[]") // JSON: [{ id, department, role, headcount, shiftOrDates, justification }]
+  manpowerNotes           String?                   @db.Text
+
+  // 7. Estimated Budget (Optional)
+  budgetItems             String                    @default("[]") // JSON: [{ id, category, description, estimatedAmount, remarks? }]
+  totalEstimatedBudget    Float                     @default(0.0)
+
+  // 8. Others
+  otherNotes              String?                   @db.Text
+  safetyAndRiskNotes      String?                   @db.Text
+  otherAttachments        String                    @default("[]") // JSON: [{ id, name, url, size, type }]
+
+  // 9. Approval Workflow (DRAFT -> SUBMITTED -> APPROVED / REJECTED)
+  status                  String                    @default("DRAFT")
+  submittedBy             String?
+  submittedAt             DateTime?
+  approvedBy              String?
+  approvedAt              DateTime?
+  approvalRemarks         String?                   @db.Text
+  rejectedBy              String?
+  rejectedAt              DateTime?
+  rejectionReason         String?                   @db.Text
+
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
 
   @@index([status])
   @@index([requisitionId])

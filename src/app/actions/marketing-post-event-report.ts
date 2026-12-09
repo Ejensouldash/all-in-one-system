@@ -227,6 +227,7 @@ export async function getPostEventReport(requisitionId: string) {
     const requisition = await prisma.marketingEventRequisition.findUnique({
       where: { id: requisitionId },
       include: {
+        eventProposal: true,
         postEventReport: true,
         feedbacks: {
           orderBy: { createdAt: "desc" },
@@ -254,6 +255,7 @@ export async function getPostEventReport(requisitionId: string) {
       categoryBudgets: parseCategoryBudgets(requisition.categoryBudgets, requisition.budgetCap),
       budgetSetBy: requisition.budgetSetBy,
       budgetSetAt: requisition.budgetSetAt?.toISOString() || null,
+      proposalStatus: requisition.eventProposal?.status || null,
     }
 
     if (requisition.postEventReport) {
@@ -326,9 +328,77 @@ export async function getPostEventReport(requisitionId: string) {
       }
     }
 
-    // Generate fresh report template with prefilled data
+    // Generate fresh report template with prefilled data (auto-prefilling from Event Proposal if available)
     const count = await prisma.marketingPostEventReport.count()
     const autoDocNumber = `BOMSB/ADMN/MKT/EVT/${270010 + count}`
+    const proposal = requisition.eventProposal
+
+    let prefilledStaff: StaffInvolvedEntry[] = requisition.name
+      ? [{ name: requisition.name, department: "MARKETING" }]
+      : [{ name: "", department: "MARKETING" }]
+    let prefilledImpactItems: ImpactItem[] = []
+    let prefilledFlowText = requisition.tentative || ""
+    let prefilledAims = `To strengthen Bubbles O2's brand awareness, visibility and strategic market reach during ${requisition.eventName}.`
+
+    if (proposal) {
+      if (proposal.objectives?.trim()) {
+        prefilledAims = proposal.objectives.trim()
+      }
+
+      try {
+        const coreTeam = JSON.parse(proposal.coreTeam || "[]") as Array<{
+          name?: string
+          department?: string
+        }>
+        if (Array.isArray(coreTeam) && coreTeam.length > 0) {
+          const mappedStaff = coreTeam
+            .filter((m) => m.name?.trim())
+            .map((m) => ({
+              name: m.name!.trim(),
+              department: (m.department || "MARKETING").toUpperCase(),
+            }))
+          if (mappedStaff.length > 0) {
+            prefilledStaff = mappedStaff
+          }
+        }
+      } catch {
+        // ignore parse errors
+      }
+
+      try {
+        const merchList = JSON.parse(proposal.merchandiseItems || "[]") as Array<{
+          id?: string
+          name?: string
+          variantName?: string
+          unit?: string
+          quantity?: number
+        }>
+        if (Array.isArray(merchList) && merchList.length > 0) {
+          prefilledImpactItems = merchList
+            .filter((m) => m.name?.trim())
+            .map((m, idx) => ({
+              id: `prop-merch-${idx}-${Date.now()}`,
+              type: "MERCHANDISE" as const,
+              name: m.variantName ? `${m.name!.trim()} (${m.variantName})` : m.name!.trim(),
+              unit: m.unit?.trim() || "pcs",
+              qtyGiven: Math.max(0, Number(m.quantity) || 0),
+              qtyUsed: 0,
+            }))
+        }
+      } catch {
+        // ignore parse errors
+      }
+
+      const boothParts = [
+        proposal.venueName ? `Venue: ${proposal.venueName}` : "",
+        proposal.hallZone ? `Zone: ${proposal.hallZone}` : "",
+        proposal.boothNumber ? `Booth: ${proposal.boothNumber}` : "",
+        proposal.setupDateTime ? `Setup: ${proposal.setupDateTime}` : "",
+      ].filter(Boolean)
+
+      const baseSchedule = proposal.tentativeSchedule?.trim() || requisition.tentative || ""
+      prefilledFlowText = [boothParts.join(" | "), baseSchedule].filter(Boolean).join("\n\n")
+    }
 
     const initialBreakdown = buildEventScoreBreakdown({
       feedbacks: requisition.feedbacks,
@@ -336,7 +406,7 @@ export async function getPostEventReport(requisitionId: string) {
       categoryBudgets: requisition.categoryBudgets,
       claimBreakdown: [],
       hasBudgetBeenSet: Boolean(requisition.budgetSetBy || requisition.budgetCap !== null),
-      impactItems: [],
+      impactItems: prefilledImpactItems,
       totalClaimAmount: 0,
     })
 
@@ -345,23 +415,21 @@ export async function getPostEventReport(requisitionId: string) {
       documentNo: autoDocNumber,
       issueNo: "02",
       reportDate: new Date().toISOString().split("T")[0],
-      reportPreparedBy: requisition.name || "MUHAMMAD PUTRA SHAZWAN",
-      attendeesCount: "",
+      reportPreparedBy: proposal?.preparedBy || requisition.name || "MUHAMMAD PUTRA SHAZWAN",
+      attendeesCount: proposal?.expectedCrowd || "",
       typeOfInvolvement: requisition.eventType || "Sponsorship",
       vipsList: [
         { name: "Dato Arifin Marzuki", title: "Chairman Bubbles O2" },
         { name: "Pn Ain Azizah", title: "Managing Director Bubbles O2" },
         { name: "Dr Norhazana", title: "Chief Operating Officer Bubbles O2" },
       ],
-      staffInvolved: requisition.name
-        ? [{ name: requisition.name, department: "MARKETING" }]
-        : [{ name: "", department: "MARKETING" }],
-      aims: `To strengthen Bubbles O2's brand awareness, visibility and strategic market reach during ${requisition.eventName}.`,
+      staffInvolved: prefilledStaff,
+      aims: prefilledAims,
       benefits: `Enhanced brand credibility, established direct consumer interactions and unlocked new commercial opportunities.`,
       expectedImpact: "425mlx24 = 1000ctn\n800mlx12 = 50ctn",
-      impactDistribution: [],
+      impactDistribution: prefilledImpactItems,
       flowType: "DAILY",
-      plannedFlowText: requisition.tentative || "",
+      plannedFlowText: prefilledFlowText,
       plannedFlowImages: [],
       executedFlowText: "Event executed successfully in accordance with planned tentative.",
       activationsList: [

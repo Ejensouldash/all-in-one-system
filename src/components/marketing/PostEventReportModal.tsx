@@ -83,6 +83,8 @@ interface PostEventReportModalProps {
   canEdit?: boolean
   canSetBudget?: boolean
   canApproveReport?: boolean
+  proposalStatus?: string | null
+  onOpenProposal?: () => void
 }
 
 type TabType = "SCOPE" | "FLOW" | "FINANCE" | "FEEDBACK" | "APPROVAL"
@@ -201,6 +203,8 @@ export function PostEventReportModal({
   canEdit = false,
   canSetBudget = false,
   canApproveReport = false,
+  proposalStatus = null,
+  onOpenProposal,
 }: PostEventReportModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>("SCOPE")
   const [loading, setLoading] = useState(true)
@@ -1083,6 +1087,26 @@ export function PostEventReportModal({
         </div>
 
         {/* Alerts */}
+        {proposalStatus !== "APPROVED" && (
+          <div className="mx-5 mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>
+                <strong>Event Proposal Notice:</strong> This event&apos;s pre-event proposal is currently{" "}
+                <strong>{proposalStatus || "NOT CREATED"}</strong>. Recommended workflow is to approve the Event Proposal before running the event and completing the Post-Event Report.
+              </span>
+            </div>
+            {onOpenProposal && (
+              <button
+                type="button"
+                onClick={onOpenProposal}
+                className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition"
+              >
+                Open Event Proposal
+              </button>
+            )}
+          </div>
+        )}
         {errorMsg && (
           <div className="mx-5 mt-3 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />

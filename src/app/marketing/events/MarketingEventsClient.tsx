@@ -38,7 +38,8 @@ import {
   MessageSquareQuote,
   CheckCheck,
   FilePenLine,
-  Edit3
+  Edit3,
+  ClipboardList
 } from "lucide-react"
 import { updateEventRequisitionStatus, updateMarketingEventRequisition, AttachmentInfo } from "@/app/actions/marketing-events"
 import { TablePagination } from "@/components/ui/TablePagination"
@@ -52,6 +53,7 @@ import {
 } from "@/app/actions/marketing-feedback"
 import { QRCodeCanvas } from "qrcode.react"
 import { PostEventReportModal } from "@/components/marketing/PostEventReportModal"
+import { EventProposalModal, type EventProposalSummary } from "@/components/marketing/EventProposalModal"
 
 export interface EventRequisitionItem {
   id: string
@@ -74,6 +76,18 @@ export interface EventRequisitionItem {
   remarks: string | null
   attachments: string | null
   galleryAttachments?: string | null
+  eventProposal?: {
+    id: string
+    status: string
+    documentNo: string
+    approvedBy?: string | null
+    approvedAt?: string | null
+  } | null
+  postEventReport?: {
+    id: string
+    status: string
+    documentNo: string
+  } | null
   createdAt: Date | string
   updatedAt: Date | string
 }
@@ -231,7 +245,26 @@ export function MarketingEventsClient({
 
   // Feedback & Gallery Manager Modal State
   const [feedbackModalItem, setFeedbackModalItem] = useState<EventRequisitionItem | null>(null)
+  const [proposalModalItem, setProposalModalItem] = useState<EventRequisitionItem | null>(null)
   const [postEventReportItem, setPostEventReportItem] = useState<EventRequisitionItem | null>(null)
+
+  const handleProposalUpdated = (requisitionId: string, summary: EventProposalSummary) => {
+    setRequisitions(prev =>
+      prev.map(r => (r.id === requisitionId ? { ...r, eventProposal: summary } : r))
+    )
+    setSelectedItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, eventProposal: summary } : prev
+    )
+    setQrModalItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, eventProposal: summary } : prev
+    )
+    setFeedbackModalItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, eventProposal: summary } : prev
+    )
+    setPostEventReportItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, eventProposal: summary } : prev
+    )
+  }
   const [activeFeedbackTab, setActiveFeedbackTab] = useState<"FEEDBACK" | "GALLERY">("FEEDBACK")
   const [feedbackStats, setFeedbackStats] = useState<FeedbackSummaryStats | null>(null)
   const [loadingFeedbackStats, setLoadingFeedbackStats] = useState(false)
@@ -746,10 +779,38 @@ export function MarketingEventsClient({
                             </span>
                           )}
                           {item.status === "APPROVED" && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Approved
-                            </span>
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Approved
+                              </span>
+                              {item.eventProposal?.status === "APPROVED" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
+                                  <ClipboardList className="w-3.5 h-3.5 text-teal-600" />
+                                  Proposal Approved
+                                </span>
+                              ) : item.eventProposal?.status === "SUBMITTED" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                                  Proposal Pending
+                                </span>
+                              ) : item.eventProposal?.status === "REJECTED" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                                  <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                  Proposal Revision
+                                </span>
+                              ) : item.eventProposal?.status === "DRAFT" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                                  <ClipboardList className="w-3.5 h-3.5 text-indigo-600" />
+                                  Proposal Draft
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50/70 text-amber-700 border border-amber-200/80 text-[11px] font-bold">
+                                  <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
+                                  Proposal Needed
+                                </span>
+                              )}
+                            </>
                           )}
                           {item.status === "REJECTED" && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
@@ -849,7 +910,31 @@ export function MarketingEventsClient({
 
                         {/* Action buttons for APPROVED (Matching User Request & Red Box) */}
                         {item.status === "APPROVED" && (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {/* 0. Event Proposal Hub Button (Primary Step Before Event Runs) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setProposalModalItem(item)
+                              }}
+                              className={`px-3 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-2xs flex items-center gap-1.5 cursor-pointer ${
+                                item.eventProposal?.status === "APPROVED"
+                                  ? "bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900"
+                                  : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                              }`}
+                              title="Open Event Proposal Hub (Booth Setup, Checklist, Merchandise, Assets, Design, Manpower & Official PDF)"
+                            >
+                              <ClipboardList
+                                className={`w-3.5 h-3.5 ${
+                                  item.eventProposal?.status === "APPROVED"
+                                    ? "text-emerald-700"
+                                    : "text-indigo-100"
+                                }`}
+                              />
+                              <span>Proposal</span>
+                            </button>
+
                             {/* 1. Public QR & Form Link Button */}
                             <button
                               type="button"
@@ -953,6 +1038,30 @@ export function MarketingEventsClient({
 
             {/* Modal Body */}
             <div className="p-6 sm:p-8 space-y-6 text-center">
+              {qrModalItem.eventProposal?.status !== "APPROVED" && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-left flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-amber-900 space-y-1">
+                    <p className="font-bold">Event Proposal Not Approved Yet</p>
+                    <p className="text-[11px] text-amber-800">
+                      Recommended workflow: Complete and get the Event Proposal approved before deploying the live event QR survey.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = qrModalItem
+                        setQrModalItem(null)
+                        setProposalModalItem(target)
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-black text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <ClipboardList className="w-3 h-3" />
+                      <span>Open Event Proposal Hub</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <p className="text-xs text-slate-600 leading-relaxed">
                 Scan this QR code with any smartphone camera or share the public link. External participants can fill out the satisfaction form without logging in.
               </p>
@@ -1037,6 +1146,19 @@ export function MarketingEventsClient({
         </div>
       )}
 
+      {/* Event Proposal Hub Modal */}
+      {proposalModalItem && (
+        <EventProposalModal
+          key={proposalModalItem.id}
+          isOpen={!!proposalModalItem}
+          onClose={() => setProposalModalItem(null)}
+          requisitionId={proposalModalItem.id}
+          eventName={proposalModalItem.eventName}
+          canEdit={canEdit}
+          onProposalUpdated={(summary) => handleProposalUpdated(proposalModalItem.id, summary)}
+        />
+      )}
+
       {/* Post-Event Report Hub Modal */}
       {postEventReportItem && (
         <PostEventReportModal
@@ -1051,6 +1173,12 @@ export function MarketingEventsClient({
           canEdit={canEdit}
           canSetBudget={canSetBudget}
           canApproveReport={canApproveReport}
+          proposalStatus={postEventReportItem.eventProposal?.status || null}
+          onOpenProposal={() => {
+            const target = postEventReportItem
+            setPostEventReportItem(null)
+            setProposalModalItem(target)
+          }}
         />
       )}
 
@@ -1115,6 +1243,29 @@ export function MarketingEventsClient({
                 </button>
               </div>
             </div>
+
+            {feedbackModalItem.eventProposal?.status !== "APPROVED" && (
+              <div className="mx-6 mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs text-amber-900">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Soft Warning:</strong> Event Proposal is currently{" "}
+                    <strong>{feedbackModalItem.eventProposal?.status || "NOT CREATED"}</strong>. Complete &amp; approve the proposal before starting event operations.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = feedbackModalItem
+                    setFeedbackModalItem(null)
+                    setProposalModalItem(target)
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                >
+                  Open Proposal
+                </button>
+              </div>
+            )}
 
             {/* Modal Body */}
             <div className="p-6 sm:p-8 space-y-6 max-h-[70vh] overflow-y-auto">
@@ -1469,19 +1620,40 @@ export function MarketingEventsClient({
               {/* Special Satisfaction Survey & Report Panel for APPROVED events */}
               {selectedItem.status === "APPROVED" && (
                 <div className="p-5 rounded-2xl bg-gradient-to-r from-teal-50 to-cyan-50 border border-teal-200 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="text-xs font-black uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-teal-600" />
-                      Satisfaction Survey &amp; Report Tools
+                      Event Proposal, Survey &amp; Report Workflow
                     </span>
                     <span className="text-[10px] font-bold bg-teal-100 text-teal-800 px-2.5 py-0.5 rounded-full">
-                      Active
+                      Proposal: {selectedItem.eventProposal?.status || "NOT STARTED"}
                     </span>
                   </div>
                   <p className="text-xs text-teal-800 leading-relaxed">
-                    This event is approved. You can display or download the public feedback QR code, view respondent analytics, or open the Post-Event Report Hub.
+                    Workflow: <strong>1. Event Approved</strong> &rarr; <strong>2. Event Proposal (Booth, Checklist, Merch, Assets, Design, Manpower)</strong> &rarr; <strong>3. Live Event &amp; QR Feedback</strong> &rarr; <strong>4. Post-Event Report</strong>.
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setProposalModalItem(selectedItem)}
+                      className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5" />
+                      <span>Event Proposal Hub</span>
+                    </button>
+
+                    {selectedItem.eventProposal && (
+                      <a
+                        href={`/api/marketing/events/${selectedItem.id}/proposal/pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-900 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <FileDown className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Proposal PDF</span>
+                      </a>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => handleOpenQrModal(selectedItem)}
@@ -1764,14 +1936,24 @@ export function MarketingEventsClient({
                 )}
 
                 {selectedItem.status === "APPROVED" && (
-                  <button
-                    type="button"
-                    onClick={() => setPostEventReportItem(selectedItem)}
-                    className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Post-Event Report</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setProposalModalItem(selectedItem)}
+                      className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5" />
+                      <span>Event Proposal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPostEventReportItem(selectedItem)}
+                      className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center gap-1.5"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Post-Event Report</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>

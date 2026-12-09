@@ -51,6 +51,22 @@ export default async function MarketingEventsPage() {
         remarks: true,
         attachments: true,
         galleryAttachments: true,
+        eventProposal: {
+          select: {
+            id: true,
+            status: true,
+            documentNo: true,
+            approvedBy: true,
+            approvedAt: true,
+          },
+        },
+        postEventReport: {
+          select: {
+            id: true,
+            status: true,
+            documentNo: true,
+          },
+        },
         createdAt: true,
         updatedAt: true,
       },
@@ -76,6 +92,22 @@ export default async function MarketingEventsPage() {
       remarks: r.remarks,
       attachments: r.attachments,
       galleryAttachments: r.galleryAttachments || null,
+      eventProposal: r.eventProposal
+        ? {
+            id: r.eventProposal.id,
+            status: r.eventProposal.status,
+            documentNo: r.eventProposal.documentNo,
+            approvedBy: r.eventProposal.approvedBy,
+            approvedAt: r.eventProposal.approvedAt?.toISOString() || null,
+          }
+        : null,
+      postEventReport: r.postEventReport
+        ? {
+            id: r.postEventReport.id,
+            status: r.postEventReport.status,
+            documentNo: r.postEventReport.documentNo,
+          }
+        : null,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     }))

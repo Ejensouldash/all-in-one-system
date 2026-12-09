@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 import { 
   LayoutDashboard, 
   Ticket, 
@@ -42,6 +43,9 @@ function isSubLinkActive(subHref: string, currentPath: string): boolean {
     // Only active when strictly on /forms/maintenance (and not /forms/maintenance/tickets or /dashboard)
     return currentPath === "/forms/maintenance" || currentPath.startsWith("/forms/maintenance?")
   }
+  if (basePath === "/forms/production") {
+    return currentPath.startsWith("/forms/production") && !currentPath.startsWith("/forms/production/product-hold-release")
+  }
   return currentPath.startsWith(basePath)
 }
 
@@ -80,6 +84,65 @@ const staffLinks: NavLink[] = [
   { name: "IT Tickets", href: "/tickets", icon: Ticket, module: "TICKETS" },
   { name: "Sales Ordering", href: "/forms/sales-ordering", icon: ShoppingCart, modules: SOD_MODULES },
   {
+    name: "Business Development",
+    icon: Briefcase,
+    subLinks: [
+      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Facilities Maintenance",
+    icon: Wrench,
+    subLinks: [
+      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
+      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
+      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
+      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
+    ],
+  },
+  {
+    name: "GMP & Quality",
+    icon: ClipboardCheck,
+    subLinks: [
+      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
+    ],
+  },
+  {
+    name: "Marketing",
+    icon: Megaphone,
+    subLinks: [
+      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
+      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
+      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
+      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
+      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
+      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
+    ],
+  },
+  {
+    name: "NRHO Project",
+    icon: HardHat,
+    subLinks: [
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
+      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
+      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
+      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
+      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
+      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
+    ],
+  },
+  {
     name: "Procurement",
     icon: Truck,
     subLinks: [
@@ -106,65 +169,6 @@ const staffLinks: NavLink[] = [
       { name: "Gatepass Planning", href: "/forms/warehouse/gatepass", modules: ["GATEPASS_REQUESTER", "WAREHOUSE_GATEPASS"] },
       { name: "Security Gate", href: "/forms/warehouse/gatepass/security", module: "SECURITY_GATEPASS" },
       { name: "Material Withdrawal", href: "/forms/warehouse/reports/raw-material", module: "RAW_MATERIAL_WITHDRAWAL" },
-    ],
-  },
-  {
-    name: "Facilities Maintenance",
-    icon: Wrench,
-    subLinks: [
-      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
-      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
-      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
-      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
-    ],
-  },
-  {
-    name: "NRHO Project",
-    icon: HardHat,
-    subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
-      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
-      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
-      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
-      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
-      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
-      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
-    ],
-  },
-  {
-    name: "GMP & Quality",
-    icon: ClipboardCheck,
-    subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
-    ],
-  },
-  {
-    name: "Business Development",
-    icon: Briefcase,
-    subLinks: [
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Corporate",
-    icon: Building2,
-    subLinks: [
-      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
-      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Marketing",
-    icon: Megaphone,
-    subLinks: [
-      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
-      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
-      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
-      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
-      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
@@ -178,6 +182,55 @@ const adminLinks: NavLink[] = [
   { name: "IT Tickets", href: "/tickets", icon: Ticket, module: "TICKETS" },
   { name: "Sales Ordering", href: "/forms/sales-ordering", icon: ShoppingCart, modules: SOD_MODULES },
   {
+    name: "Business Development",
+    icon: Briefcase,
+    subLinks: [
+      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+    ],
+  },
+  {
+    name: "GMP & Quality",
+    icon: ClipboardCheck,
+    subLinks: [
+      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
+    ],
+  },
+  {
+    name: "Marketing",
+    icon: Megaphone,
+    subLinks: [
+      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
+      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
+      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
+      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
+      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
+      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
+    ],
+  },
+  {
+    name: "NRHO Project",
+    icon: HardHat,
+    subLinks: [
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
+      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
+      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
+      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
+      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
+      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
+    ],
+  },
+  {
     name: "Procurement",
     icon: Truck,
     subLinks: [
@@ -204,65 +257,6 @@ const adminLinks: NavLink[] = [
       { name: "Gatepass Planning", href: "/forms/warehouse/gatepass", modules: ["GATEPASS_REQUESTER", "WAREHOUSE_GATEPASS"] },
       { name: "Security Gate", href: "/forms/warehouse/gatepass/security", module: "SECURITY_GATEPASS" },
       { name: "Material Withdrawal", href: "/forms/warehouse/reports/raw-material", module: "RAW_MATERIAL_WITHDRAWAL" },
-    ],
-  },
-  {
-    name: "Facilities Maintenance",
-    icon: Wrench,
-    subLinks: [
-      { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
-      { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
-      { name: "FMS Inventory", href: "/forms/maintenance/dashboard", module: "MAINTENANCE_DASHBOARD" },
-      { name: "FMS Asset", href: "/forms/maintenance/assets", module: "MAINTENANCE_ASSETS" },
-    ],
-  },
-  {
-    name: "NRHO Project",
-    icon: HardHat,
-    subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
-      { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
-      { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
-      { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
-      { name: "Procurement & Finance", href: "/nrho-project/financial", modules: ["NRHO_PROJECT", "NRHO_PROJECT_FINANCIAL"] },
-      { name: "Floor Plans & Blueprints", href: "/nrho-project/blueprints", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BLUEPRINTS"] },
-      { name: "Boss Approvals", href: "/nrho-project/approvals", modules: ["NRHO_PROJECT", "NRHO_PROJECT_APPROVALS"] },
-    ],
-  },
-  {
-    name: "GMP & Quality",
-    icon: ClipboardCheck,
-    subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
-    ],
-  },
-  {
-    name: "Business Development",
-    icon: Briefcase,
-    subLinks: [
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Corporate",
-    icon: Building2,
-    subLinks: [
-      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
-      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
-    ],
-  },
-  {
-    name: "Marketing",
-    icon: Megaphone,
-    subLinks: [
-      { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
-      { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
-      { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
-      { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
-      { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
@@ -294,6 +288,8 @@ export function Sidebar({
   onToggleCollapse?: () => void
 }) {
   const pathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const activePathname = pendingPath ?? pathname
   
   // State for accordion menus
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({})
@@ -302,26 +298,26 @@ export function Sidebar({
     // Auto-open menus if we are in their sub-route
     setOpenMenus(prev => {
       let next = { ...prev };
-      if (pathname.startsWith("/forms/production") || pathname.startsWith("/kbp")) next["Production"] = true;
-      if (pathname.startsWith("/forms/warehouse")) next["Warehouse & Logistics"] = true;
+      if (activePathname.startsWith("/forms/production") || activePathname.startsWith("/kbp")) next["Production"] = true;
+      if (activePathname.startsWith("/forms/warehouse")) next["Warehouse & Logistics"] = true;
       if (
-        pathname.startsWith("/forms/maintenance/tickets") || 
-        pathname.startsWith("/forms/maintenance/dashboard") ||
-        pathname.startsWith("/forms/maintenance/assets")
+        activePathname.startsWith("/forms/maintenance/tickets") || 
+        activePathname.startsWith("/forms/maintenance/dashboard") ||
+        activePathname.startsWith("/forms/maintenance/assets")
       ) {
         next["Facilities Maintenance"] = true;
       }
-      if (pathname.startsWith("/business-development/marketing") || pathname.startsWith("/marketing")) {
+      if (activePathname.startsWith("/business-development/marketing") || activePathname.startsWith("/marketing")) {
         next["Marketing"] = true;
       }
-      if (pathname.startsWith("/organization")) next["Organization"] = true;
-      if (pathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
-      if (pathname.startsWith("/procurement")) next["Procurement"] = true;
-      if (pathname.startsWith("/corporate")) next["Corporate"] = true;
+      if (activePathname.startsWith("/organization")) next["Organization"] = true;
+      if (activePathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
+      if (activePathname.startsWith("/procurement")) next["Procurement"] = true;
+      if (activePathname.startsWith("/corporate")) next["Corporate"] = true;
       return next;
   
     });
-  }, [pathname])
+  }, [activePathname])
 
   const toggleMenu = (name: string) => {
     setOpenMenus(prev => ({
@@ -331,63 +327,55 @@ export function Sidebar({
   }
   
   // Base links list (Superadmin gets all, others get staff)
-  let allLinks = role === "SUPERADMIN" ? adminLinks : staffLinks
+  const links = useMemo(() => {
+    const allLinks = role === "SUPERADMIN" ? adminLinks : staffLinks  
+    const userModules = user?.modules || []
 
-  // The user's explicitly granted modules
-  const userModules = user?.modules || []
+    let filtered = allLinks.map(link => {
+      const newLink = { ...link }
+      if (newLink.subLinks) {
+        newLink.subLinks = newLink.subLinks.filter(sub => {
+          if (user?.trueRole === "SUPERADMIN") return true;
 
-  // Filter links based on modules
-  let links = allLinks.map(link => {
-    let newLink = { ...link }
-    if (newLink.subLinks) {
-      newLink.subLinks = newLink.subLinks.filter(sub => {
-        if (user?.trueRole === "SUPERADMIN") return true;
-        
-        if (sub.restrictToWarehouseUnit) {
-          if (user?.unitName !== "Warehouse" || user?.branchName !== "BubblesO2 Rantau") {
+          if (sub.restrictToWarehouseUnit) {
+            if (user?.unitName !== "Warehouse" || user?.branchName !== "BubblesO2 Rantau") {
+              return false;
+            }
+          }
+          if (sub.modules) {
+            const hasAny = sub.modules.some(mod => userModules.includes(mod))
+            if (!hasAny) {
+              return false;
+            } 
+          } else if (sub.module && !userModules.includes(sub.module)) {
             return false;
           }
+
+          return true;
+        })
+      }
+      return newLink;
+    }).filter(link => {
+      if (user.trueRole === "SUPERADMIN") return true;
+      if (link.name === "Dashboard") return true
+        if (link.subLinks) {
+          return link.subLinks.length > 0;
         }
-        
-        if (sub.modules) {
-          const hasAny = sub.modules.some(mod => userModules.includes(mod))
-          if (!hasAny) {
-            return false;
-          }
-        } else if (sub.module && !userModules.includes(sub.module)) {
-          return false;
+        if (link.modules) {
+          return link.modules.some(mod => userModules.includes(mod))
         }
-        
-        return true;
+        if (link.module) {
+          return userModules.includes(link.module)
+        }
+        return true
       })
-    }
-    return newLink;
-  }).filter(link => {
-    // Superadmin bypasses module checks entirely
-    if (user?.trueRole === "SUPERADMIN") return true;
 
-    // Everyone with access to anything sees Dashboard, unless BubblesO2 Rantau
-    if (link.name === "Dashboard") return true
-    
-    // If it has sublinks, only show parent if there's at least one visible sublink
-    if (link.subLinks) {
-      return link.subLinks.length > 0;
-    }
-
-    // If the link has a module requirement, check if it's in the user's array
-    if (link.modules) {
-      return link.modules.some(mod => userModules.includes(mod))
-    }
-    if (link.module) {
-      return userModules.includes(link.module)
-    }
-    return true
-  })
-
-  // Hide Dashboard for BubblesO2 Rantau (they only get their specific modules like Forms/Tickets)
-  if (user?.branchName === "BubblesO2 Rantau") {
-    links = links.filter(link => link.name !== "Dashboard")
-  }
+      //Hide dashboard for BubblesO2 Rantau (they only get their specific modules like Forms/Tickets)
+      if (user?.branchName === "BubblesO2 Rantau") {
+        filtered = filtered.filter(link => link.name !== "Dashboard")
+      }
+      return filtered
+    }, [role, user])
 
   return (
     <div className={cn(
@@ -480,7 +468,7 @@ export function Sidebar({
                       {link.subLinks.map((subLink) => {
                         const isSubActive = isSubLinkActive(subLink.href, pathname)
                         return (
-                          <Link
+                          <NavLink
                             key={subLink.name}
                             href={subLink.href}
                             className={cn(
@@ -491,7 +479,7 @@ export function Sidebar({
                             )}
                           >
                             {subLink.name}
-                          </Link>
+                          </NavLink>
                         )
                       })}
                     </div>
@@ -531,7 +519,7 @@ export function Sidebar({
                 {isOpen && (
                   <div className="pl-10 space-y-1">
                     {link.subLinks.map((subLink) => (
-                      <Link
+                      <NavLink
                         key={subLink.name}
                         href={subLink.href}
                         className={cn(
@@ -542,7 +530,7 @@ export function Sidebar({
                         )}
                       >
                         {subLink.name}
-                      </Link>
+                      </NavLink>
                     ))}
                   </div>
                 )}
@@ -555,7 +543,7 @@ export function Sidebar({
           if (isCollapsed) {
             return (
               <div key={link.name} className="relative group/tooltip px-1 py-1 flex justify-center">
-                <Link
+                <NavLink
                   href={link.href!}
                   className={cn(
                     "h-10 w-10 flex items-center justify-center rounded-xl transition-all",
@@ -565,7 +553,7 @@ export function Sidebar({
                   )}
                 >
                   <Icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                </Link>
+                </NavLink>
                 {/* Floating Tooltip */}
                 <div className="pointer-events-none opacity-0 group-hover/tooltip:opacity-100 transition-all duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1 bg-gray-800 text-white text-xs font-medium rounded-lg shadow-xl border border-gray-700 whitespace-nowrap z-50">
                   {link.name}
@@ -575,7 +563,7 @@ export function Sidebar({
           }
 
           return (
-            <Link
+            <NavLink
               key={link.name}
               href={link.href!}
               className={cn(
@@ -593,7 +581,7 @@ export function Sidebar({
                 aria-hidden="true"
               />
               {link.name}
-            </Link>
+            </NavLink>
           )
         })}
       </nav>

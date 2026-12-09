@@ -24,6 +24,10 @@ import {
 } from "lucide-react"
 import { SmartImportModal } from "@/components/forms/SmartImportModal"
 import { deleteAsset } from "@/app/actions/asset"
+import {
+  getConditionBadgeClass,
+  type AssetConditionItem,
+} from "@/lib/asset-conditions-shared"
 import * as XLSX from "xlsx"
 
 function getPaginationItems(currentPage: number, totalPages: number) {
@@ -43,7 +47,13 @@ function getPaginationItems(currentPage: number, totalPages: number) {
   return items
 }
 
-export function DataTable({ initialAssets }: { initialAssets: any[] }) {
+export function DataTable({
+  initialAssets,
+  assetConditions = [],
+}: {
+  initialAssets: any[]
+  assetConditions?: AssetConditionItem[]
+}) {
   const [assets, setAssets] = useState<any[]>(initialAssets)
   const [searchTerm, setSearchTerm] = useState("")
   const [deptFilter, setDeptFilter] = useState("ALL")
@@ -567,19 +577,16 @@ export function DataTable({ initialAssets }: { initialAssets: any[] }) {
 
                   {/* Condition */}
                   <td className="px-4 py-3.5 whitespace-nowrap">
-                    {asset.condition === 'Good' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Good</span>
-                    )}
-                    {asset.condition === 'Usable' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">Usable</span>
-                    )}
-                    {asset.condition === 'Bad' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Bad</span>
-                    )}
-                    {asset.condition === 'Unused' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">Unused</span>
-                    )}
-                    {!asset.condition && (
+                    {asset.condition ? (
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${getConditionBadgeClass(
+                          asset.condition,
+                          assetConditions
+                        )}`}
+                      >
+                        {asset.condition}
+                      </span>
+                    ) : (
                       <span className="text-slate-300 text-xs font-bold">—</span>
                     )}
                   </td>

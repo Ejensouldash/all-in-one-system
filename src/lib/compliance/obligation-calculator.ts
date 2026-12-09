@@ -42,6 +42,7 @@ export interface RawComplianceRecords {
   maintenanceRecord: any[]
   pmir: any[]
   pmr: any[]
+  mer?: any[]
   fbsr: any[]
   mgl: any[]
   mgb: any[]
@@ -128,6 +129,7 @@ export function calculateMonthCompliance(
   recordsByForm.set("maintenance-record", records.maintenanceRecord || [])
   recordsByForm.set("pmir", records.pmir || [])
   recordsByForm.set("pmr", records.pmr || [])
+  recordsByForm.set("mer", records.mer || [])
   recordsByForm.set("fbsr", records.fbsr || [])
   recordsByForm.set("mgl", records.mgl || [])
   recordsByForm.set("mgb", records.mgb || [])

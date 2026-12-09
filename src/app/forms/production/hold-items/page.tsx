@@ -1,6 +1,8 @@
-import { auth } from "@/auth"
+import { Suspense } from "react"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { redirect } from "next/navigation"
 import { FormsTabs } from "@/components/forms/FormsTabs"
+import { TableBlockSkeleton } from "@/components/ui/PageSkeletons"
 import { ShieldAlert } from "lucide-react"
 import { HoldItemsTable } from "./HoldItemsTable"
 import { getHoldItems } from "@/app/actions/holdItems"
@@ -9,13 +11,17 @@ export const metadata = {
   title: "Quarantine Items | Production Dashboard",
 }
 
-export default async function QuarantinePage() {
-  const session = await auth()
-  if (!session) redirect("/login")
-
-  const role = (session.user as any).trueRole || session.user.role
+async function AsyncHoldItems({ role }: { role: string }) {
   const itemsReq = await getHoldItems()
   const holdItems = itemsReq.success ? (itemsReq.data || []) : []
+  return <HoldItemsTable initialItems={holdItems} userRole={role} />
+}
+
+export default async function QuarantinePage() {
+  const access = await getAccessInfo()
+  if (!access) redirect("/login")
+
+  const role = access.isSuperAdmin ? "SUPERADMIN" : access.role
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -34,14 +40,19 @@ export default async function QuarantinePage() {
           </div>
         </div>
 
-        <FormsTabs role={role} />
+        <FormsTabs
+          role={role}
+          hasDatabaseAccess={hasAnyModule(access, ["DATABASE_MANAGER"])}
+        />
 
         <div className="mb-8">
           <h2 className="text-2xl font-black uppercase tracking-tight text-gray-900 mb-2">Quarantine / Hold Items</h2>
           <p className="text-gray-500 font-medium">Manage items held during daily production reports. You can reject, reuse, or return them.</p>
         </div>
 
-        <HoldItemsTable initialItems={holdItems} userRole={role} />
+        <Suspense fallback={<div className="animate-pulse"><TableBlockSkeleton rows={6} /></div>}>
+          <AsyncHoldItems role={role} />
+        </Suspense>
       </div>
     </div>
   )

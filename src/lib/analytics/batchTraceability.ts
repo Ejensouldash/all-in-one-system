@@ -1,9 +1,15 @@
 import { prisma } from "@/lib/prisma"
 import { getISOWeekDateRange } from "./isoWeek"
 
+export type TraceReportCategory = "BOTTLE" | "CAP" | "LABEL" | "CARTON" | "OUTPUT"
+
 export interface BottleBoxTraceItem {
   id: string
   reportId: string
+  materialItemId?: string
+  materialSectionKey?: string
+  materialTypeLabel?: string // Label Type (e.g. Standard Front) or Carton SKU Label (e.g. 800 ML x 20)
+  grossWeightKg?: number     // Cap Gross Weight (kg)
   isoWeek: string
   date: string // YYYY-MM-DD
   dateFormatted: string // DD/MM/YYYY
@@ -31,6 +37,8 @@ export interface LinkedBoxDetail {
 export interface BottleBatchSummaryItem {
   bottleBatchNo: string
   machine: string // "BM1", "BM2", "BM1, BM2", or "-"
+  materialTypeLabel?: string // Label Type or Carton Size / SKU
+  totalGrossWeightKg?: number // Cap Gross Weight (kg)
   sku?: string
   skuLabel?: string
   skus: string
@@ -42,6 +50,42 @@ export interface BottleBatchSummaryItem {
   totalBoxesProduced: number
   shiftCount: number
   dates: string
+}
+
+export interface OutputTraceItem {
+  id: string
+  reportId: string
+  isoWeek: string
+  date: string
+  dateFormatted: string
+  shift: string
+  line: string
+  sku: string
+  skuLabel: string
+  fgBatchNo: string
+  boxQty: number
+  boxType: string
+  bottleBatch: string
+  capBatch: string
+  labelBatch: string
+  cartonBatch: string
+  reportStatus: string
+  preparedBy: string
+}
+
+export interface OutputBatchSummaryItem {
+  fgBatchNo: string
+  sku: string
+  skuLabel: string
+  firstDate: string
+  dates: string
+  lines: string
+  totalBoxesProduced: number
+  bottleBatches: string
+  capBatches: string
+  labelBatches: string
+  cartonBatches: string
+  totalDistributed: number
 }
 
 export interface DistributionLineItem {
@@ -99,6 +143,7 @@ export interface MultiBatchMatrixItem {
 
 export interface BatchTraceabilityReport {
   dateMode: "ISO_WEEK" | "CUSTOM" | "BATCH_LIST"
+  category: TraceReportCategory
   year?: number
   week?: number
   isoWeekString: string // e.g. "2026-W40" or "01/09/2026 to 15/09/2026"
@@ -112,19 +157,25 @@ export interface BatchTraceabilityReport {
   batchFilters?: BatchFilterCriteria[]
   detailedRows: BottleBoxTraceItem[]
   summaries: BottleBatchSummaryItem[]
+  outputRows?: OutputTraceItem[]         // For Sheet 1 when category === "OUTPUT"
+  outputSummaries?: OutputBatchSummaryItem[] // For Sheet 2 when category === "OUTPUT"
   distributionGroups: SkuDistributionGroup[] // For Sheet 3 (Production & Distribution)
   matrixRows?: MultiBatchMatrixItem[] // For Sheet 4 (Multi-Batch Trace Matrix)
   totals: {
     totalRecords: number
     totalBottlePcs: number
+    totalMaterialBags?: number
     totalBoxesProduced: number
     uniqueBottleBatches: number
     uniqueBoxBatches: number
+    totalDistributedBoxes?: number
+    uniqueSkus?: number
   }
 }
 
 export interface BatchTraceabilityParams {
   dateMode?: "ISO_WEEK" | "CUSTOM" | "BATCH_LIST"
+  category?: TraceReportCategory
   year?: number
   week?: number
   from?: string // YYYY-MM-DD
@@ -133,6 +184,73 @@ export interface BatchTraceabilityParams {
   batchNo?: string
   batchFilters?: BatchFilterCriteria[]
   allTime?: boolean
+}
+
+const VALID_TRACE_CATEGORIES: ReadonlySet<TraceReportCategory> = new Set([
+  "BOTTLE",
+  "CAP",
+  "LABEL",
+  "CARTON",
+  "OUTPUT",
+])
+
+export function normalizeTraceCategory(val: unknown): TraceReportCategory {
+  const upper = String(val || "").trim().toUpperCase() as TraceReportCategory
+  return VALID_TRACE_CATEGORIES.has(upper) ? upper : "BOTTLE"
+}
+
+const CAP_PCS_PER_BOX = 4000
+const CAP_BOX_WEIGHT_KG = 0.88
+const CAP_KG_PER_PC = 0.002125
+
+function parseCapMeta(labelType?: string | null): { weight: number; boxes: number } | null {
+  if (!labelType || !labelType.trim().startsWith("{")) return null
+  try {
+    const p = JSON.parse(labelType)
+    return {
+      weight: Number(p.weight) || 0,
+      boxes: Number(p.boxes ?? p.originalBags) || 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function capPcsFromInput(weight: number, boxes: number): number {
+  if (weight > 0 && boxes > 0) {
+    const net = weight - boxes * CAP_BOX_WEIGHT_KG
+    return net > 0 ? Math.round(net / CAP_KG_PER_PC) : 0
+  }
+  if (weight > 0) return Math.round(weight / CAP_KG_PER_PC)
+  if (boxes > 0) return boxes * CAP_PCS_PER_BOX
+  return 0
+}
+
+function matchesMaterialSection(sectionKey: string, category: TraceReportCategory): boolean {
+  const sk = (sectionKey || "").toUpperCase()
+  switch (category) {
+    case "BOTTLE":
+      return sk.includes("BOTTLE")
+    case "CAP":
+      return sk.includes("CAP") && !sk.includes("CARTON")
+    case "LABEL":
+      return sk.includes("LABEL")
+    case "CARTON":
+      return sk.includes("CARTON") || sk.includes("BOX")
+    default:
+      return false
+  }
+}
+
+function extractCartonSku(sectionKey: string): string {
+  const clean = (sectionKey || "").trim()
+  if (/^BOX_/i.test(clean)) return clean.replace(/^BOX_/i, "")
+  return clean
+}
+
+function formatCartonSkuLabel(sectionKey: string): string {
+  const sku = extractCartonSku(sectionKey)
+  return SKU_LABELS[sku] || sectionKey || "-"
 }
 
 const SKU_LABELS: Record<string, string> = {
@@ -181,6 +299,7 @@ export async function getBottleToBoxTraceReport(
 ): Promise<BatchTraceabilityReport> {
   const {
     dateMode = params.from && params.to ? "CUSTOM" : "ISO_WEEK",
+    category: rawCategory,
     year = new Date().getFullYear(),
     week = 1,
     from,
@@ -190,6 +309,11 @@ export async function getBottleToBoxTraceReport(
     batchFilters = [],
     allTime = false,
   } = params
+
+  const isBatchMode = dateMode === "BATCH_LIST"
+  const activeCategory: TraceReportCategory = isBatchMode
+    ? "BOTTLE"
+    : normalizeTraceCategory(rawCategory)
 
   const cleanBatchFilters: BatchFilterCriteria[] = (batchFilters || [])
     .map(f => ({
@@ -203,8 +327,6 @@ export async function getBottleToBoxTraceReport(
   let endDate: string
   let shortRange: string
   let isoWeekString: string
-
-  const isBatchMode = dateMode === "BATCH_LIST"
 
   if (isBatchMode) {
     if (from && to) {
@@ -364,6 +486,7 @@ export async function getBottleToBoxTraceReport(
   })
 
   const rawRows: BottleBoxTraceItem[] = []
+  const rawOutputRows: OutputTraceItem[] = []
   const boxBatchesSet = new Set<string>()
 
   // Map to store produced box batch info for Sheet 3
@@ -384,44 +507,7 @@ export async function getBottleToBoxTraceReport(
     const reportDateStr = toDateStr(report.date)
     const reportDateFormatted = formatDateDMY(reportDateStr)
 
-    // 1. Gather bottle usage batches in this report
-    const bottleItems: {
-      id: string
-      batchNo: string
-      bags: number
-      mult: number
-      pcs: number
-    }[] = []
-
-    for (const inv of report.inventory) {
-      const isBottle = (inv.sectionKey || "").toUpperCase().includes("BOTTLE")
-      if (!isBottle) continue
-
-      const bNo = (inv.batchNo || "").trim()
-      const bags = Number(inv.bags) || 0
-      const mult = Number(inv.mult) || 1
-      if (bNo || bags > 0) {
-        bottleItems.push({
-          id: inv.id,
-          batchNo: bNo || "N/A — No Batch",
-          bags,
-          mult,
-          pcs: Math.round(bags * mult),
-        })
-      }
-    }
-
-    if (bottleItems.length === 0) {
-      bottleItems.push({
-        id: `empty-bottle-${report.id}`,
-        batchNo: "N/A — Not Logged",
-        bags: 0,
-        mult: 1,
-        pcs: 0,
-      })
-    }
-
-    // 2. Gather production output batches in this report
+    // 1. Gather production output batches in this report (needed for all categories)
     const boxItems: {
       id: string
       sku: string
@@ -480,11 +566,47 @@ export async function getBottleToBoxTraceReport(
       })
     }
 
-    // 3. Cross-link each bottle batch with each output box batch produced in this shift
-    for (const bottle of bottleItems) {
+    // 2A. OUTPUT mode: gather all raw material batches used in this shift and attach to each FG box output
+    if (activeCategory === "OUTPUT") {
+      const bottleBList: string[] = []
+      const capBList: string[] = []
+      const labelBList: string[] = []
+      const allCartonBList: string[] = []
+      const cartonBySkuMap = new Map<string, string[]>()
+
+      for (const inv of report.inventory) {
+        const b = (inv.batchNo || "").trim()
+        if (!b) continue
+        const sk = (inv.sectionKey || "").toUpperCase()
+        if (sk.includes("BOTTLE")) {
+          if (!bottleBList.includes(b)) bottleBList.push(b)
+        } else if (sk.includes("CAP") && !sk.includes("CARTON")) {
+          if (!capBList.includes(b)) capBList.push(b)
+        } else if (sk.includes("LABEL")) {
+          if (!labelBList.includes(b)) labelBList.push(b)
+        } else if (sk.includes("CARTON") || sk.includes("BOX")) {
+          if (!allCartonBList.includes(b)) allCartonBList.push(b)
+          const cSku = extractCartonSku(inv.sectionKey || "")
+          if (cSku) {
+            const list = cartonBySkuMap.get(cSku) || []
+            if (!list.includes(b)) list.push(b)
+            cartonBySkuMap.set(cSku, list)
+          }
+        }
+      }
+
+      const bottleBatchStr = bottleBList.join(", ") || "-"
+      const capBatchStr = capBList.join(", ") || "-"
+      const labelBatchStr = labelBList.join(", ") || "-"
+      const fallbackCartonStr = allCartonBList.join(", ") || "-"
+
       for (const box of boxItems) {
-        rawRows.push({
-          id: `${report.id}-${bottle.id}-${box.id}`,
+        const skuCartons = cartonBySkuMap.get(box.sku)
+        const cartonBatchStr =
+          skuCartons && skuCartons.length > 0 ? skuCartons.join(", ") : fallbackCartonStr
+
+        rawOutputRows.push({
+          id: `${report.id}-${box.id}`,
           reportId: report.id,
           isoWeek: isoWeekString,
           date: reportDateStr,
@@ -493,10 +615,118 @@ export async function getBottleToBoxTraceReport(
           line: report.line || "Line 1",
           sku: box.sku,
           skuLabel: box.skuLabel,
-          bottleBatchNo: bottle.batchNo,
-          bottleBags: bottle.bags,
-          bottleMult: bottle.mult,
-          bottlePcs: bottle.pcs,
+          fgBatchNo: box.batchNo,
+          boxQty: box.qty,
+          boxType: box.type,
+          bottleBatch: bottleBatchStr,
+          capBatch: capBatchStr,
+          labelBatch: labelBatchStr,
+          cartonBatch: cartonBatchStr,
+          reportStatus: report.status || "APPROVED",
+          preparedBy: report.preparedBy || "N/A",
+        })
+      }
+      continue
+    }
+
+    // 2B. Material modes (BOTTLE / CAP / LABEL / CARTON): gather selected category usage batches
+    const materialItems: {
+      id: string
+      sectionKey: string
+      batchNo: string
+      bags: number
+      mult: number
+      pcs: number
+      materialTypeLabel?: string
+      grossWeightKg?: number
+    }[] = []
+
+    for (const inv of report.inventory) {
+      if (!matchesMaterialSection(inv.sectionKey || "", activeCategory)) continue
+
+      const bNo = (inv.batchNo || "").trim()
+      let bags = Number(inv.bags) || 0
+      let mult = Number(inv.mult) || 1
+      let pcs = Math.round(bags * mult)
+      let materialTypeLabel: string | undefined
+      let grossWeightKg: number | undefined
+
+      if (activeCategory === "CAP") {
+        const meta = parseCapMeta(inv.labelType)
+        mult = Number(inv.mult) > 1 ? Number(inv.mult) : CAP_PCS_PER_BOX
+        if (bags <= 0 && meta) {
+          pcs = capPcsFromInput(meta.weight, meta.boxes)
+          bags = pcs > 0 ? pcs / mult : 0
+        } else {
+          pcs = Math.round(bags * mult)
+        }
+        grossWeightKg = meta?.weight || 0
+      } else if (activeCategory === "LABEL") {
+        const rawLt = (inv.labelType || "").trim()
+        materialTypeLabel = rawLt && !rawLt.startsWith("{") ? rawLt : "-"
+        pcs = Math.round(bags * mult)
+      } else if (activeCategory === "CARTON") {
+        materialTypeLabel = formatCartonSkuLabel(inv.sectionKey || "")
+        pcs = Math.round(bags * mult)
+      }
+
+      if (bNo || bags > 0 || (grossWeightKg || 0) > 0) {
+        materialItems.push({
+          id: inv.id,
+          sectionKey: inv.sectionKey || "",
+          batchNo: bNo || "N/A — No Batch",
+          bags,
+          mult,
+          pcs,
+          materialTypeLabel,
+          grossWeightKg,
+        })
+      }
+    }
+
+    if (materialItems.length === 0) {
+      materialItems.push({
+        id: `empty-${activeCategory.toLowerCase()}-${report.id}`,
+        sectionKey: "",
+        batchNo: "N/A — Not Logged",
+        bags: 0,
+        mult: activeCategory === "CAP" ? CAP_PCS_PER_BOX : 1,
+        pcs: 0,
+        materialTypeLabel: "-",
+        grossWeightKg: 0,
+      })
+    }
+
+    // 3. Cross-link each material batch with output box batches produced in this shift
+    for (const mat of materialItems) {
+      let targetBoxes = boxItems
+      if (activeCategory === "CARTON" && /^BOX_/i.test(mat.sectionKey)) {
+        const cartonSku = extractCartonSku(mat.sectionKey)
+        const skuMatched = boxItems.filter(b => b.sku === cartonSku)
+        if (skuMatched.length > 0) {
+          targetBoxes = skuMatched
+        }
+      }
+
+      for (const box of targetBoxes) {
+        rawRows.push({
+          id: `${report.id}-${mat.id}-${box.id}`,
+          reportId: report.id,
+          materialItemId: mat.id,
+          materialSectionKey: mat.sectionKey,
+          materialTypeLabel: mat.materialTypeLabel,
+          grossWeightKg: mat.grossWeightKg,
+          isoWeek: isoWeekString,
+          date: reportDateStr,
+          dateFormatted: reportDateFormatted,
+          shift: report.shift || "AM",
+          line: report.line || "Line 1",
+          sku: box.sku,
+          skuLabel: box.skuLabel,
+          bottleBatchNo: mat.batchNo,
+          bottleBags: mat.bags,
+          bottleMult: mat.mult,
+          bottlePcs: mat.pcs,
           boxBatchNo: box.batchNo,
           boxQty: box.qty,
           boxType: box.type,
@@ -510,8 +740,15 @@ export async function getBottleToBoxTraceReport(
   // 4. Filter by batch number if specified
   const cleanFilter = (batchNo || "").trim().toLowerCase()
   let detailedRows = rawRows
+  let outputRows = rawOutputRows
 
-  if (cleanBatchFilters.length > 0) {
+  if (activeCategory === "OUTPUT") {
+    if (cleanFilter) {
+      outputRows = rawOutputRows.filter(row =>
+        row.fgBatchNo.toLowerCase().includes(cleanFilter)
+      )
+    }
+  } else if (cleanBatchFilters.length > 0) {
     detailedRows = rawRows.filter(row => {
       const matchedReport = reports.find(r => r.id === row.reportId)
       if (!matchedReport) return false
@@ -558,8 +795,8 @@ export async function getBottleToBoxTraceReport(
     )
   }
 
-  // 5. Generate Sheet 2 Aggregated Summaries by Bottle Batch & SKU
-  // Precompute output bottle ratio per SKU for proportional bottle allocation across multi-SKU shifts
+  // 5. Generate Sheet 2 Aggregated Summaries by Material Batch & SKU (for Material categories)
+  // Precompute output bottle ratio per SKU for proportional material allocation across multi-SKU shifts
   const reportSkuRatioMap = new Map<string, number>()
   for (const report of reports) {
     let totalOutputBottles = 0
@@ -584,7 +821,6 @@ export async function getBottleToBoxTraceReport(
     }
   }
 
-  // Key: `${row.bottleBatchNo}|${row.skuLabel}`
   const summaryMap = new Map<
     string,
     {
@@ -592,16 +828,21 @@ export async function getBottleToBoxTraceReport(
       sku: string
       skuLabel: string
       machinesSet: Set<string>
+      materialTypesSet: Set<string>
       linesSet: Set<string>
       datesSet: Set<string>
       shiftReportsSet: Set<string>
-      shiftBottleUsage: Map<string, { bags: number; pcs: number }>
+      shiftBottleUsage: Map<string, { bags: number; pcs: number; grossWeightKg: number }>
       boxBatchesMap: Map<string, { qty: number; date: string }>
     }
   >()
 
   for (const row of detailedRows) {
-    const groupKey = `${row.bottleBatchNo}|${row.skuLabel}`
+    const groupKey =
+      activeCategory === "LABEL" || activeCategory === "CARTON"
+        ? `${row.bottleBatchNo}|${row.materialTypeLabel || "-"}|${row.skuLabel}`
+        : `${row.bottleBatchNo}|${row.skuLabel}`
+
     let entry = summaryMap.get(groupKey)
     if (!entry) {
       entry = {
@@ -609,6 +850,7 @@ export async function getBottleToBoxTraceReport(
         sku: row.sku,
         skuLabel: row.skuLabel,
         machinesSet: new Set(),
+        materialTypesSet: new Set(),
         linesSet: new Set(),
         datesSet: new Set(),
         shiftReportsSet: new Set(),
@@ -618,22 +860,35 @@ export async function getBottleToBoxTraceReport(
       summaryMap.set(groupKey, entry)
     }
 
-    // Determine machine: 425ML Bag 181 = BM1, 425ML Bag 162 = BM2
-    if (row.bottleMult === 181 || row.bottleBatchNo.toUpperCase().startsWith("BM1")) {
-      entry.machinesSet.add("BM1")
-    } else if (row.bottleMult === 162 || row.bottleBatchNo.toUpperCase().startsWith("BM2")) {
-      entry.machinesSet.add("BM2")
+    // Determine machine (Bottle only): 425ML Bag 181 = BM1, 425ML Bag 162 = BM2
+    if (activeCategory === "BOTTLE") {
+      if (row.bottleMult === 181 || row.bottleBatchNo.toUpperCase().startsWith("BM1")) {
+        entry.machinesSet.add("BM1")
+      } else if (row.bottleMult === 162 || row.bottleBatchNo.toUpperCase().startsWith("BM2")) {
+        entry.machinesSet.add("BM2")
+      }
     }
 
+    if (row.materialTypeLabel && row.materialTypeLabel !== "-") {
+      entry.materialTypesSet.add(row.materialTypeLabel)
+    }
     if (row.line) entry.linesSet.add(row.line)
     if (row.dateFormatted) entry.datesSet.add(row.dateFormatted)
     entry.shiftReportsSet.add(row.reportId)
 
-    if (!entry.shiftBottleUsage.has(row.reportId)) {
-      const ratio = reportSkuRatioMap.get(`${row.reportId}|${row.sku}`) ?? 1
-      entry.shiftBottleUsage.set(row.reportId, {
+    const usageKey = row.materialItemId ? `${row.reportId}|${row.materialItemId}` : row.reportId
+    if (!entry.shiftBottleUsage.has(usageKey)) {
+      const isDirectCartonSkuMatch =
+        activeCategory === "CARTON" &&
+        Boolean(row.materialSectionKey && /^BOX_/i.test(row.materialSectionKey)) &&
+        extractCartonSku(row.materialSectionKey || "") === row.sku
+      const ratio = isDirectCartonSkuMatch
+        ? 1
+        : (reportSkuRatioMap.get(`${row.reportId}|${row.sku}`) ?? 1)
+      entry.shiftBottleUsage.set(usageKey, {
         bags: row.bottleBags * ratio,
         pcs: row.bottlePcs * ratio,
+        grossWeightKg: (row.grossWeightKg || 0) * ratio,
       })
     }
 
@@ -651,9 +906,11 @@ export async function getBottleToBoxTraceReport(
   const summaries: BottleBatchSummaryItem[] = Array.from(summaryMap.values()).map(entry => {
     let totalBags = 0
     let totalPcs = 0
+    let totalGrossWeightKg = 0
     for (const u of entry.shiftBottleUsage.values()) {
       totalBags += u.bags
       totalPcs += u.pcs
+      totalGrossWeightKg += u.grossWeightKg
     }
 
     let totalBoxesProduced = 0
@@ -676,9 +933,15 @@ export async function getBottleToBoxTraceReport(
       ? Array.from(entry.machinesSet).sort().join(", ")
       : "-"
 
+    const materialTypeLabel = entry.materialTypesSet.size > 0
+      ? Array.from(entry.materialTypesSet).sort().join(", ")
+      : "-"
+
     return {
       bottleBatchNo: entry.bottleBatchNo,
       machine,
+      materialTypeLabel,
+      totalGrossWeightKg: Math.round(totalGrossWeightKg * 100) / 100,
       sku: entry.sku,
       skuLabel: entry.skuLabel,
       skus: entry.skuLabel,
@@ -693,10 +956,13 @@ export async function getBottleToBoxTraceReport(
     }
   })
 
-  // Sort summaries: primary by bottleBatchNo, secondary by skuLabel
+  // Sort summaries: primary by bottleBatchNo, secondary by materialTypeLabel, tertiary by skuLabel
   summaries.sort((a, b) => {
     if (a.bottleBatchNo !== b.bottleBatchNo) {
       return a.bottleBatchNo.localeCompare(b.bottleBatchNo)
+    }
+    if ((a.materialTypeLabel || "") !== (b.materialTypeLabel || "")) {
+      return (a.materialTypeLabel || "").localeCompare(b.materialTypeLabel || "")
     }
     return (a.skuLabel || a.skus).localeCompare(b.skuLabel || b.skus)
   })
@@ -749,6 +1015,92 @@ export async function getBottleToBoxTraceReport(
     })
   }
 
+  // 6B. Build Sheet 2 Summaries for OUTPUT category (needs doByBatchMap for DO Distributed totals)
+  const outputSummaries: OutputBatchSummaryItem[] = []
+  if (activeCategory === "OUTPUT") {
+    const outSummaryMap = new Map<
+      string,
+      {
+        fgBatchNo: string
+        sku: string
+        skuLabel: string
+        firstDate: string
+        datesSet: Set<string>
+        linesSet: Set<string>
+        totalBoxesProduced: number
+        bottleSet: Set<string>
+        capSet: Set<string>
+        labelSet: Set<string>
+        cartonSet: Set<string>
+      }
+    >()
+
+    const addCommaTokens = (target: Set<string>, str: string) => {
+      for (const tok of str.split(",")) {
+        const clean = tok.trim()
+        if (clean && clean !== "-") target.add(clean)
+      }
+    }
+
+    for (const row of outputRows) {
+      const key = `${row.fgBatchNo}|${row.sku}`
+      let entry = outSummaryMap.get(key)
+      if (!entry) {
+        entry = {
+          fgBatchNo: row.fgBatchNo,
+          sku: row.sku,
+          skuLabel: row.skuLabel,
+          firstDate: row.date,
+          datesSet: new Set(),
+          linesSet: new Set(),
+          totalBoxesProduced: 0,
+          bottleSet: new Set(),
+          capSet: new Set(),
+          labelSet: new Set(),
+          cartonSet: new Set(),
+        }
+        outSummaryMap.set(key, entry)
+      }
+      if (row.date && row.date < entry.firstDate) entry.firstDate = row.date
+      if (row.dateFormatted) entry.datesSet.add(row.dateFormatted)
+      if (row.line) entry.linesSet.add(row.line)
+      entry.totalBoxesProduced += row.boxQty
+      addCommaTokens(entry.bottleSet, row.bottleBatch)
+      addCommaTokens(entry.capSet, row.capBatch)
+      addCommaTokens(entry.labelSet, row.labelBatch)
+      addCommaTokens(entry.cartonSet, row.cartonBatch)
+    }
+
+    for (const entry of outSummaryMap.values()) {
+      const distLines = entry.fgBatchNo && !entry.fgBatchNo.startsWith("N/A")
+        ? doByBatchMap.get(entry.fgBatchNo) || []
+        : []
+      const totalDistributed = distLines.reduce((sum, d) => sum + (d.quantity || 0), 0)
+
+      outputSummaries.push({
+        fgBatchNo: entry.fgBatchNo,
+        sku: entry.sku,
+        skuLabel: entry.skuLabel,
+        firstDate: entry.firstDate,
+        dates: Array.from(entry.datesSet).join(", ") || "-",
+        lines: Array.from(entry.linesSet).join(", ") || "-",
+        totalBoxesProduced: entry.totalBoxesProduced,
+        bottleBatches: Array.from(entry.bottleSet).join(", ") || "-",
+        capBatches: Array.from(entry.capSet).join(", ") || "-",
+        labelBatches: Array.from(entry.labelSet).join(", ") || "-",
+        cartonBatches: Array.from(entry.cartonSet).join(", ") || "-",
+        totalDistributed,
+      })
+    }
+
+    outputSummaries.sort(
+      (a, b) =>
+        a.firstDate.localeCompare(b.firstDate) ||
+        a.fgBatchNo.localeCompare(b.fgBatchNo) ||
+        a.skuLabel.localeCompare(b.skuLabel)
+    )
+  }
+
   // Filter produced batches if batchNo filter is set
   const filteredBatches = Array.from(producedBatchMap.values()).filter(b => {
     if (cleanBatchFilters.length > 0) {
@@ -761,7 +1113,13 @@ export async function getBottleToBoxTraceReport(
       })
     }
     if (!cleanFilter) return true
-    return b.batchNumber.toLowerCase().includes(cleanFilter)
+    if (activeCategory === "OUTPUT") {
+      return b.batchNumber.toLowerCase().includes(cleanFilter)
+    }
+    return (
+      b.batchNumber.toLowerCase().includes(cleanFilter) ||
+      detailedRows.some(r => r.boxBatchNo === b.batchNumber && r.sku === b.sku)
+    )
   })
 
   // Group by SKU
@@ -801,15 +1159,26 @@ export async function getBottleToBoxTraceReport(
     cleanBatchFilters.length > 0
       ? cleanBatchFilters
       : cleanFilter
-      ? [{ category: "ALL", batchNo: cleanFilter }]
+      ? [{ category: activeCategory === "OUTPUT" ? "OUTPUT" : "ALL", batchNo: cleanFilter }]
       : []
 
   if (filtersToTrace.length > 0) {
     for (const f of filtersToTrace) {
       const term = f.batchNo.toLowerCase()
+      const useCategoryOrOutput = cleanBatchFilters.length === 0 && Boolean(cleanFilter) && activeCategory !== "OUTPUT"
       for (const report of reports) {
         let isMatch = false
-        if (f.category === "OUTPUT") {
+        if (useCategoryOrOutput) {
+          isMatch =
+            report.productions.some(p =>
+              p.batches.some(b => (b.batchNo || "").toLowerCase().includes(term))
+            ) ||
+            report.inventory.some(
+              i =>
+                matchesMaterialSection(i.sectionKey || "", activeCategory) &&
+                (i.batchNo || "").toLowerCase().includes(term)
+            )
+        } else if (f.category === "OUTPUT") {
           isMatch = report.productions.some(p =>
             p.batches.some(b => (b.batchNo || "").toLowerCase().includes(term))
           )
@@ -891,7 +1260,7 @@ export async function getBottleToBoxTraceReport(
 
             matrixRows.push({
               id: `${f.category}-${f.batchNo}-${report.id}-${b.id}`,
-              searchedCategory: f.category,
+              searchedCategory: useCategoryOrOutput ? activeCategory : f.category,
               searchedBatch: f.batchNo,
               reportId: report.id,
               reportDate: repDateStr,
@@ -920,7 +1289,7 @@ export async function getBottleToBoxTraceReport(
         if (reportProdCount === 0) {
           matrixRows.push({
             id: `${f.category}-${f.batchNo}-${report.id}-no-prod`,
-            searchedCategory: f.category,
+            searchedCategory: useCategoryOrOutput ? activeCategory : f.category,
             searchedBatch: f.batchNo,
             reportId: report.id,
             reportDate: repDateStr,
@@ -946,22 +1315,38 @@ export async function getBottleToBoxTraceReport(
   }
 
   // Compute Overall Totals
+  const isOutputMode = activeCategory === "OUTPUT"
+
   const uniqueBottleBatches = new Set(
     detailedRows.map(r => r.bottleBatchNo).filter(b => b && !b.startsWith("N/A"))
   ).size
-  const uniqueBoxBatches = new Set(
-    detailedRows.map(r => r.boxBatchNo).filter(b => b && !b.startsWith("N/A"))
-  ).size
+  const uniqueBoxBatches = isOutputMode
+    ? new Set(outputRows.map(r => r.fgBatchNo).filter(b => b && !b.startsWith("N/A"))).size
+    : new Set(detailedRows.map(r => r.boxBatchNo).filter(b => b && !b.startsWith("N/A"))).size
+
+  const uniqueSkus = isOutputMode
+    ? new Set(outputRows.map(r => r.sku).filter(s => s && s !== "N/A")).size
+    : new Set(detailedRows.map(r => r.sku).filter(s => s && s !== "N/A")).size
 
   let totalBottlePcs = 0
+  let totalMaterialBags = 0
   for (const s of summaries) {
     totalBottlePcs += s.totalPcs
+    totalMaterialBags += s.totalBags
   }
+  totalMaterialBags = Math.round(totalMaterialBags * 100) / 100
 
-  const totalBoxesProduced = summaries.reduce((acc, s) => acc + s.totalBoxesProduced, 0)
+  const totalBoxesProduced = isOutputMode
+    ? outputSummaries.reduce((acc, s) => acc + s.totalBoxesProduced, 0)
+    : summaries.reduce((acc, s) => acc + s.totalBoxesProduced, 0)
+
+  const totalDistributedBoxes = isOutputMode
+    ? outputSummaries.reduce((acc, s) => acc + s.totalDistributed, 0)
+    : 0
 
   return {
     dateMode,
+    category: activeCategory,
     year,
     week,
     isoWeekString,
@@ -975,14 +1360,19 @@ export async function getBottleToBoxTraceReport(
     batchFilters: cleanBatchFilters.length > 0 ? cleanBatchFilters : undefined,
     detailedRows,
     summaries,
+    outputRows: isOutputMode ? outputRows : undefined,
+    outputSummaries: isOutputMode ? outputSummaries : undefined,
     distributionGroups,
     matrixRows: matrixRows.length > 0 ? matrixRows : undefined,
     totals: {
-      totalRecords: detailedRows.length,
+      totalRecords: isOutputMode ? outputRows.length : detailedRows.length,
       totalBottlePcs,
+      totalMaterialBags,
       totalBoxesProduced,
       uniqueBottleBatches,
       uniqueBoxBatches,
+      totalDistributedBoxes,
+      uniqueSkus,
     },
   }
 }

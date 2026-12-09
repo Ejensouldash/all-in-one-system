@@ -1,82 +1,81 @@
+import { Suspense } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { AlertOctagon, ArrowRight, CheckCircle2, FileClock, ShieldAlert, Sparkles, Users } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { OrderProgressChart, type ProgressMetrics } from "@/components/sales-ordering/OrderProgressChart"
 import { canAccessSalesOrderingTab, firstSalesOrderingPath, getSalesOrderingAccess } from "@/lib/sales-ordering/access"
+import { ContentOnlySkeleton } from "@/components/ui/PageSkeletons"
 
-export default async function SalesOrderingDashboard() {
-  const access = await getSalesOrderingAccess()
-  if (!access) redirect("/dashboard")
-  if (!canAccessSalesOrderingTab(access, "dashboard")) redirect(firstSalesOrderingPath(access))
-  const canUseIntake = canAccessSalesOrderingTab(access, "intake")
-
-  const [customers, reviewCount, totalIntakes, approvedIntakes, salesOrders, creditCases] = await Promise.all([
+async function AsyncSalesOrderingMetrics() {
+  const [
+    customers,
+    reviewCount,
+    totalIntakes,
+    approvedIntakes,
+    salesOrders,
+    approvedSoaCount,
+    pendingSoaCount,
+    rejectedCount,
+    rejectedCases,
+  ] = await Promise.all([
     prisma.customer.count(),
     prisma.salesDocumentIntake.count({ where: { status: "NEEDS_REVIEW" } }),
     prisma.salesDocumentIntake.count(),
     prisma.salesDocumentIntake.count({ where: { status: "APPROVED_INTAKE" } }),
     prisma.salesOrder.count(),
+    prisma.creditCheckCase.count({
+      where: {
+        OR: [{ recommendation: "APPROVE" }, { finalDecision: "APPROVE_EXCEPTION" }],
+      },
+    }),
+    prisma.creditCheckCase.count({
+      where: {
+        OR: [{ status: "PENDING_SOA" }, { recommendation: null }],
+      },
+    }),
+    prisma.creditCheckCase.count({
+      where: {
+        OR: [{ recommendation: "REJECT" }, { finalDecision: "REJECT" }],
+      },
+    }),
     prisma.creditCheckCase.findMany({
+      where: {
+        OR: [{ recommendation: "REJECT" }, { finalDecision: "REJECT" }],
+      },
       orderBy: { createdAt: "desc" },
+      take: 30,
+      select: {
+        id: true,
+        poFileName: true,
+        justification: true,
+        result: true,
+        poData: true,
+      },
     }),
   ])
-
-  const rejectedCases = creditCases.filter(
-    c => c.recommendation === "REJECT" || c.finalDecision === "REJECT"
-  )
-
-  const approvedCases = creditCases.filter(
-    c => c.recommendation === "APPROVE" || c.finalDecision === "APPROVE_EXCEPTION"
-  )
-
-  const pendingSoaCases = creditCases.filter(
-    c => c.status === "PENDING_SOA" || c.recommendation === null
-  )
 
   const progressMetrics: ProgressMetrics = {
     totalIntakes,
     needsReviewCount: reviewCount,
     approvedIntakeCount: approvedIntakes,
-    approvedSoaCount: approvedCases.length,
-    pendingSoaCount: pendingSoaCases.length,
-    rejectedCount: rejectedCases.length,
+    approvedSoaCount,
+    pendingSoaCount,
+    rejectedCount,
     soCreatedCount: salesOrders,
   }
 
   const cards = [
     { label: "Customer Master", value: customers, icon: Users, tone: "bg-violet-50 text-violet-700" },
     { label: "Needs Review", value: reviewCount, icon: FileClock, tone: "bg-amber-50 text-amber-700" },
-    { label: "Approved SOA (Pass)", value: approvedCases.length, icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-700" },
-    { label: "Rejected POs (Alert)", value: rejectedCases.length, icon: AlertOctagon, tone: "bg-rose-50 text-rose-700" },
+    { label: "Approved SOA (Pass)", value: approvedSoaCount, icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-700" },
+    { label: "Rejected POs (Alert)", value: rejectedCount, icon: AlertOctagon, tone: "bg-rose-50 text-rose-700" },
   ]
 
   return (
-    <div className="space-y-8">
-      {/* Kemas Hero Banner */}
-      <section className="overflow-hidden rounded-3xl bg-slate-950 px-6 py-6 text-white shadow-xl sm:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-cyan-950/90 border border-cyan-800/50 px-3 py-1 text-xs font-black uppercase tracking-widest text-cyan-400">
-              <Sparkles className="h-3.5 w-3.5" /> Order Intake & Fulfilment Hub
-            </div>
-            <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
-              Customer Document Control & Credit Check
-            </h2>
-          </div>
-          {canUseIntake && (
-            <Link
-              href="/forms/sales-ordering/intake"
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 transition shadow-lg"
-            >
-              Open PO Upload Queue <ArrowRight className="h-4 w-4" />
-            </Link>
-          )}
-        </div>
-      </section>
-
+    <>
       {/* REJECTION WARNING BANNER (MINIMIZED & COLLAPSIBLE) */}
-      {rejectedCases.length > 0 && (
+      {rejectedCount > 0 && (
         <details className="group rounded-3xl border-2 border-rose-300 bg-rose-50 shadow-sm animate-in fade-in duration-300 open:pb-6">
           <summary className="flex cursor-pointer select-none items-center gap-4 p-5 md:p-6 outline-none transition-colors hover:bg-rose-100/50">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
@@ -84,10 +83,10 @@ export default async function SalesOrderingDashboard() {
             </div>
             <div className="flex-1">
               <h3 className="text-sm font-black text-rose-950 sm:text-base">
-                Warning: There are {rejectedCases.length} PO records that were REJECTED
+                Warning: There are {rejectedCount} PO records that were REJECTED
               </h3>
               <p className="mt-0.5 text-xs font-bold text-rose-800 hidden sm:block">
-                Click to view full list and notify customer.
+                Click to view recent rejected list and notify customer.
               </p>
             </div>
             <div className="text-rose-600 text-sm font-bold opacity-70 group-open:hidden shrink-0">View List &darr;</div>
@@ -130,6 +129,43 @@ export default async function SalesOrderingDashboard() {
 
       {/* WORKFLOW PROGRESS & PERFORMANCE CHART */}
       <OrderProgressChart metrics={progressMetrics} />
+    </>
+  )
+}
+
+export default async function SalesOrderingDashboard() {
+  const access = await getSalesOrderingAccess()
+  if (!access) redirect("/dashboard")
+  if (!canAccessSalesOrderingTab(access, "dashboard")) redirect(firstSalesOrderingPath(access))
+  const canUseIntake = canAccessSalesOrderingTab(access, "intake")
+
+  return (
+    <div className="space-y-8">
+      {/* Kemas Hero Banner */}
+      <section className="overflow-hidden rounded-3xl bg-slate-950 px-6 py-6 text-white shadow-xl sm:px-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-cyan-950/90 border border-cyan-800/50 px-3 py-1 text-xs font-black uppercase tracking-widest text-cyan-400">
+              <Sparkles className="h-3.5 w-3.5" /> Order Intake & Fulfilment Hub
+            </div>
+            <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
+              Customer Document Control & Credit Check
+            </h2>
+          </div>
+          {canUseIntake && (
+            <Link
+              href="/forms/sales-ordering/intake"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 transition shadow-lg active:scale-[0.98]"
+            >
+              Open PO Upload Queue <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
+      </section>
+
+      <Suspense fallback={<ContentOnlySkeleton withKpis kpiCount={4} />}>
+        <AsyncSalesOrderingMetrics />
+      </Suspense>
     </div>
   )
 }

@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache"
 import { AssetStatus, AssetType } from "@prisma/client"
 import type { Prisma } from "@prisma/client"
 import { uploadMaintenanceItemPhoto } from "@/lib/maintenance-r2"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { getAccessInfo, canAccessAssets } from "@/lib/access"
+import { resolveAssetStatusForCondition } from "@/lib/asset-conditions"
 import { MAX_BLANK_QR_BATCH_SIZE } from "@/lib/asset-constants"
 
 async function lockAssetTagSequence(tx: Prisma.TransactionClient) {
@@ -71,7 +72,7 @@ export async function generateAssetTag(departmentId: string | null, assetType: s
 
 export async function createBlankAssetQrs(departmentId: string, quantity: number) {
   const access = await getAccessInfo()
-  if (!access || !hasAnyModule(access, ["ASSETS"])) {
+  if (!access || !canAccessAssets(access)) {
     return { success: false as const, error: "Unauthorized" }
   }
 
@@ -134,6 +135,11 @@ export async function createBlankAssetQrs(departmentId: string, quantity: number
 }
 
 export async function uploadAssetPhotoAction(formData: FormData): Promise<{ success: boolean; url?: string; error?: string }> {
+  const access = await getAccessInfo()
+  if (!access || !canAccessAssets(access)) {
+    return { success: false, error: "Unauthorized" }
+  }
+
   try {
     const file = formData.get("photo") as File
     if (!file) {
@@ -151,11 +157,15 @@ export async function uploadAssetPhotoAction(formData: FormData): Promise<{ succ
 }
 
 export async function createAsset(data: any) {
+  const access = await getAccessInfo()
+  if (!access || !canAccessAssets(access)) {
+    return { success: false, error: "Unauthorized" }
+  }
+
   try {
     let status = (data.status as AssetStatus) || AssetStatus.AVAILABLE
     if (!data.status && data.condition) {
-      if (data.condition === "Bad") status = AssetStatus.MAINTENANCE
-      else if (data.condition === "Unused") status = AssetStatus.RETIRED
+      status = await resolveAssetStatusForCondition(data.condition)
     }
 
     const asset = await prisma.$transaction(async tx => {
@@ -200,12 +210,15 @@ export async function createAsset(data: any) {
 }
 
 export async function updateAsset(id: string, data: any) {
+  const access = await getAccessInfo()
+  if (!access || !canAccessAssets(access)) {
+    return { success: false, error: "Unauthorized" }
+  }
+
   try {
     let status = data.status as AssetStatus | undefined
     if (!status && data.condition) {
-      if (data.condition === "Bad") status = AssetStatus.MAINTENANCE
-      else if (data.condition === "Unused") status = AssetStatus.RETIRED
-      else if (data.condition === "Good" || data.condition === "Usable") status = AssetStatus.AVAILABLE
+      status = await resolveAssetStatusForCondition(data.condition)
     }
 
     const updateData: any = {
@@ -247,6 +260,11 @@ export async function updateAsset(id: string, data: any) {
 }
 
 export async function deleteAsset(id: string) {
+  const access = await getAccessInfo()
+  if (!access || !canAccessAssets(access)) {
+    return { success: false, error: "Unauthorized" }
+  }
+
   try {
     await prisma.asset.delete({
       where: { id }

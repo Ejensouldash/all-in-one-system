@@ -115,6 +115,39 @@ export async function getMaintenanceSummaryRecords(
       case "uv-machine-3-in-1":
         data = await prisma.productionUVMachineChecklist.findMany({ where, orderBy: { date: "desc" } })
         break
+      case "mer": {
+        const merRecords = await prisma.maintenanceMonitoringEquipment.findMany({
+          where,
+          orderBy: [{ date: "desc" }, { line: "asc" }, { shift: "asc" }],
+        })
+        const equipmentKeys = [
+          "autoScrambler",
+          "threeInOne",
+          "blower",
+          "labeling",
+          "printer",
+          "weighing",
+          "sealer",
+          "roboticArm",
+          "wrapping",
+          "airCompressor",
+          "rawWaterTankPump",
+          "rawTank",
+          "filteredTank",
+        ] as const
+        data = merRecords.map((r) => {
+          const notGoodCount = equipmentKeys.filter((k) => r[k] === "NOT_GOOD").length
+          const goodCount = equipmentKeys.length - notGoodCount
+          return {
+            ...r,
+            conditionSummary:
+              notGoodCount === 0
+                ? `${goodCount}/13 Good (√)`
+                : `${goodCount}/13 Good · ${notGoodCount} Not Good (X)`,
+          }
+        })
+        break
+      }
       case "retention-sample": {
         const sampleWhere: any = {}
         if (startDate && endDate) {
@@ -269,6 +302,13 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
         break
+      case "mer": {
+        const { conditionSummary: _ignored, ...updateData } = data
+        await prisma.maintenanceMonitoringEquipment.update({ where: { id }, data: updateData })
+        revalidatePath("/forms/maintenance/mer")
+        revalidatePath("/forms/maintenance/reports/mer")
+        break
+      }
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -391,6 +431,11 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         await prisma.productionUVMachineChecklist.delete({ where: { id } })
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+        break
+      case "mer":
+        await prisma.maintenanceMonitoringEquipment.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/mer")
+        revalidatePath("/forms/maintenance/reports/mer")
         break
       default:
         return { success: false, error: "Invalid form type" }
@@ -550,6 +595,18 @@ export async function verifyMaintenanceRecord(
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
         break
+      case "mer":
+        await prisma.maintenanceMonitoringEquipment.update({
+          where: { id },
+          data: {
+            verifiedBy,
+            verifiedSignature,
+            verifiedAt: new Date(),
+          },
+        })
+        revalidatePath("/forms/maintenance/mer")
+        revalidatePath("/forms/maintenance/reports/mer")
+        break
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -708,6 +765,14 @@ export async function batchVerifyMaintenanceRecords(
         })
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+        break
+      case "mer":
+        await prisma.maintenanceMonitoringEquipment.updateMany({
+          where: { id: { in: ids } },
+          data: { verifiedBy, verifiedSignature, verifiedAt: new Date() },
+        })
+        revalidatePath("/forms/maintenance/mer")
+        revalidatePath("/forms/maintenance/reports/mer")
         break
       default:
         return { success: false, error: "Invalid form type" }

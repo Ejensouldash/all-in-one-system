@@ -1,12 +1,24 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
-import { getBottleToBoxTraceReport } from "@/lib/analytics/batchTraceability"
+import {
+  getBottleToBoxTraceReport,
+  normalizeTraceCategory,
+  type TraceReportCategory,
+} from "@/lib/analytics/batchTraceability"
 import { buildBottleBoxTraceWorkbook } from "@/lib/excel/BottleBoxTraceWorkbook"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+const CATEGORY_FILE_SLUGS: Record<TraceReportCategory, string> = {
+  BOTTLE: "Bottle",
+  CAP: "Cap",
+  LABEL: "Label",
+  CARTON: "Carton",
+  OUTPUT: "FG_Output",
+}
 
 export async function POST(request: Request) {
   const session = await auth()
@@ -20,6 +32,10 @@ export async function POST(request: Request) {
       : body.dateMode === "CUSTOM" || (body.from && body.to)
       ? "CUSTOM"
       : "ISO_WEEK"
+
+    const category: TraceReportCategory = isBatchList
+      ? "BOTTLE"
+      : normalizeTraceCategory(body.category)
 
     const currentYear = new Date().getFullYear()
     const year = Number(body.year) || currentYear
@@ -61,6 +77,7 @@ export async function POST(request: Request) {
 
     const report = await getBottleToBoxTraceReport({
       dateMode,
+      category,
       year,
       week,
       from,
@@ -71,6 +88,7 @@ export async function POST(request: Request) {
     })
     const buffer = await buildBottleBoxTraceWorkbook(report, preparedBy, generatedAt)
 
+    const catSlug = CATEGORY_FILE_SLUGS[category] || "Batch"
     const lineSlug = line !== "ALL" ? `_${line.replace(/\s+/g, "_")}` : ""
     const batchSlug = batchNo ? `_Batch_${batchNo.replace(/[^a-zA-Z0-9_-]/g, "")}` : ""
 
@@ -78,8 +96,8 @@ export async function POST(request: Request) {
       dateMode === "BATCH_LIST"
         ? `BubblesO2_Multi_Batch_Traceability_${batchFilters.length || 1}_items${lineSlug}.xlsx`
         : dateMode === "CUSTOM"
-        ? `BubblesO2_Batch_Traceability_${from}_to_${to}${lineSlug}${batchSlug}.xlsx`
-        : `BubblesO2_Batch_Traceability_${year}_W${String(week).padStart(2, "0")}${lineSlug}${batchSlug}.xlsx`
+        ? `BubblesO2_${catSlug}_Traceability_${from}_to_${to}${lineSlug}${batchSlug}.xlsx`
+        : `BubblesO2_${catSlug}_Traceability_${year}_W${String(week).padStart(2, "0")}${lineSlug}${batchSlug}.xlsx`
 
     return new NextResponse(new Uint8Array(buffer), {
       headers: {

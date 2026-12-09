@@ -32,6 +32,7 @@ export default async function FormsPage() {
   if (modules.includes("MAINTENANCE_DASHBOARD")) redirect("/forms/maintenance/dashboard")
   if (modules.includes("GMP_REPORTS") || modules.includes("MAINTENANCE_REPORTS")) redirect("/forms/maintenance/reports")
   if (modules.includes("PRODUCTION_STOCK")) redirect("/forms/production/stock")
+  if (modules.includes("PRODUCT_HOLD_RELEASE")) redirect("/forms/production/product-hold-release")
   if (modules.includes("TRANSFER_IN_HISTORY")) redirect("/forms/production/transfer-in/history")
   if (modules.includes("DATABASE_MANAGER")) redirect("/forms/database")
   if (modules.includes("HANDOVER")) redirect("/forms/production/handover/new")

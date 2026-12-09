@@ -18,12 +18,54 @@ import {
   Layers,
 } from "lucide-react"
 import { getISOWeeksForYear, getCurrentISOWeek } from "@/lib/analytics/isoWeek"
-import type { BatchCategory, BatchFilterCriteria } from "@/lib/analytics/batchTraceability"
+import type {
+  BatchCategory,
+  BatchFilterCriteria,
+  TraceReportCategory,
+} from "@/lib/analytics/batchTraceability"
 
 interface BatchTraceModalProps {
   isOpen: boolean
   onClose: () => void
 }
+
+const TRACE_CATEGORY_OPTIONS: Array<{
+  id: TraceReportCategory
+  label: string
+  fileSlug: string
+  filterHint: string
+}> = [
+  {
+    id: "BOTTLE",
+    label: "Bottle",
+    fileSlug: "Bottle",
+    filterHint: "Filters either Bottle Usage Batch or Box Production Output Batch.",
+  },
+  {
+    id: "CAP",
+    label: "Cap",
+    fileSlug: "Cap",
+    filterHint: "Filters either Cap Usage Batch or Box Production Output Batch.",
+  },
+  {
+    id: "LABEL",
+    label: "Label",
+    fileSlug: "Label",
+    filterHint: "Filters either Label Usage Batch or Box Production Output Batch.",
+  },
+  {
+    id: "CARTON",
+    label: "Carton / Box",
+    fileSlug: "Carton",
+    filterHint: "Filters either Carton / Box Usage Batch or Box Production Output Batch.",
+  },
+  {
+    id: "OUTPUT",
+    label: "FG Output",
+    fileSlug: "FG_Output",
+    filterHint: "Filters Finished Goods (FG) Box Production Output Batch.",
+  },
+]
 
 const CATEGORY_CONFIG: Record<
   BatchCategory,
@@ -98,6 +140,7 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
   const [batchTo, setBatchTo] = useState<string>(todayStr)
 
   // Common Filters
+  const [selectedCategory, setSelectedCategory] = useState<TraceReportCategory>("BOTTLE")
   const [selectedLine, setSelectedLine] = useState<string>("ALL")
   const [batchNoFilter, setBatchNoFilter] = useState<string>("")
 
@@ -284,10 +327,12 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
         if (!customFrom || !customTo) {
           throw new Error("Please specify both From and To dates.")
         }
+        payload.category = selectedCategory
         payload.from = customFrom
         payload.to = customTo
         payload.batchNo = batchNoFilter.trim()
       } else {
+        payload.category = selectedCategory
         payload.year = selectedYear
         payload.week = selectedWeek
         payload.batchNo = batchNoFilter.trim()
@@ -309,23 +354,28 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
       const a = document.createElement("a")
       a.href = url
 
-      const fileName =
+      const catOption =
+        TRACE_CATEGORY_OPTIONS.find(o => o.id === selectedCategory) || TRACE_CATEGORY_OPTIONS[0]
+      const contentDisp = res.headers.get("Content-Disposition") || ""
+      const headerNameMatch = contentDisp.match(/filename="([^"]+)"/)
+      const fallbackFileName =
         dateMode === "BATCH_LIST"
           ? `BubblesO2_Multi_Batch_Traceability_${payload.batchFilters?.length || 1}_items.xlsx`
           : dateMode === "CUSTOM"
-          ? `BubblesO2_Batch_Traceability_${customFrom}_to_${customTo}.xlsx`
-          : `BubblesO2_Batch_Traceability_${selectedYear}_W${String(selectedWeek).padStart(2, "0")}.xlsx`
+          ? `BubblesO2_${catOption.fileSlug}_Traceability_${customFrom}_to_${customTo}.xlsx`
+          : `BubblesO2_${catOption.fileSlug}_Traceability_${selectedYear}_W${String(selectedWeek).padStart(2, "0")}.xlsx`
 
-      a.download = fileName
+      a.download = headerNameMatch?.[1] || fallbackFileName
       document.body.appendChild(a)
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
 
+      const hasBatchFilter = dateMode === "BATCH_LIST" || Boolean(batchNoFilter.trim())
       const successMsg =
         dateMode === "BATCH_LIST"
           ? "Multi-Batch Traceability Excel downloaded successfully (4 Sheets)."
-          : "Batch Traceability Excel downloaded successfully (3 Sheets)."
+          : `${catOption.label} Traceability Excel downloaded successfully (${hasBatchFilter ? "4 Sheets" : "3 Sheets"}).`
       setSuccess(successMsg)
       setTimeout(() => {
         onClose()
@@ -369,12 +419,14 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
         params.set("to", batchTo)
       }
     } else if (dateMode === "CUSTOM") {
+      params.set("category", selectedCategory)
       params.set("from", customFrom)
       params.set("to", customTo)
       if (batchNoFilter.trim()) {
         params.set("batchNo", batchNoFilter.trim())
       }
     } else {
+      params.set("category", selectedCategory)
       params.set("year", String(selectedYear))
       params.set("week", String(selectedWeek))
       if (batchNoFilter.trim()) {
@@ -405,7 +457,7 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
                 Batch Traceability &amp; DPR Export
               </h2>
               <p className="text-[11px] text-emerald-200 font-medium">
-                Bottle-to-box Excel &amp; batch print Daily Production Reports
+                Material-to-box Excel &amp; batch print Daily Production Reports
               </p>
             </div>
           </div>
@@ -837,7 +889,33 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
             </div>
           )}
 
-          {/* 2. Production Line Selector */}
+          {/* 2. Traceability Category Selector (ISO_WEEK & CUSTOM) */}
+          {dateMode !== "BATCH_LIST" && (
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Category
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {TRACE_CATEGORY_OPTIONS.map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(opt.id)}
+                    disabled={isExportingExcel}
+                    className={`text-xs font-bold py-2 px-2 rounded-lg border transition-all cursor-pointer text-center ${
+                      selectedCategory === opt.id
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                        : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Production Line Selector */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
               Production Line
@@ -865,7 +943,7 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
             </div>
           </div>
 
-          {/* 3. Batch Number Search (Optional) for ISO_WEEK & CUSTOM */}
+          {/* 4. Batch Number Search (Optional) for ISO_WEEK & CUSTOM */}
           {dateMode !== "BATCH_LIST" && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
@@ -892,7 +970,7 @@ export function BatchTraceModal({ isOpen, onClose }: BatchTraceModalProps) {
                 )}
               </div>
               <p className="text-[10px] text-slate-400 mt-1">
-                Filters either Bottle Usage Batch or Box Production Output Batch.
+                {(TRACE_CATEGORY_OPTIONS.find(o => o.id === selectedCategory) || TRACE_CATEGORY_OPTIONS[0]).filterHint}
               </p>
             </div>
           )}

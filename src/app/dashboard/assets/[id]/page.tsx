@@ -1,6 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { notFound } from "next/navigation"
+import { getAssetConditions } from "@/lib/asset-conditions"
 import { AssetDetailClient } from "./AssetDetailClient"
 
 // Cached per-request so generateMetadata and the page body share one query
@@ -31,10 +32,11 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
 
   const { id } = await params;
 
-  const [asset, departments, locations] = await Promise.all([
+  const [asset, departments, locations, conditions] = await Promise.all([
     getAsset(id),
     prisma.department.findMany({ orderBy: { name: 'asc' } }),
-    prisma.location.findMany({ orderBy: { name: 'asc' } })
+    prisma.location.findMany({ orderBy: { name: 'asc' } }),
+    getAssetConditions(),
   ])
 
   if (!asset) {
@@ -43,7 +45,12 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="p-4 md:p-8 animate-in fade-in duration-500">
-      <AssetDetailClient asset={asset} departments={departments} locations={locations} />
+      <AssetDetailClient
+        asset={asset}
+        departments={departments}
+        locations={locations}
+        conditions={conditions}
+      />
     </div>
   )
 }

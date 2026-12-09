@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useDebounce } from "use-debounce"
 import {
   Receipt,
   Plus,
@@ -62,6 +63,8 @@ export default function ProcurementInvoicesPage() {
 
   // Filter States
   const [search, setSearch] = useState("")
+  const [debouncedSearch] = useDebounce(search, 300)
+  const requestIdRef = useRef(0)
   const [selectedCompany, setSelectedCompany] = useState("ALL")
   const [selectedDepartment, setSelectedDepartment] = useState("ALL")
   const [selectedSupplierId, setSelectedSupplierId] = useState("ALL")
@@ -81,11 +84,28 @@ export default function ProcurementInvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
 
-  // Load suppliers for dropdown filter
+  // Load static/global reference data once on mount (instead of re-fetching on every filter/keystroke)
+  const refreshSummary = useCallback(async () => {
+    try {
+      const sumData = await getProcurementSummary()
+      setSummary(sumData)
+    } catch (err) {
+      console.error("Failed to load procurement summary:", err)
+    }
+  }, [])
+
   useEffect(() => {
-    getSuppliers({ activeOnly: true })
-      .then((data) => setSuppliers(data))
-      .catch((err) => console.error("Error loading suppliers for filter:", err))
+    Promise.all([
+      getSuppliers({ activeOnly: true }),
+      getProcurementUserRole(),
+      getProcurementSummary(),
+    ])
+      .then(([supData, roleData, sumData]) => {
+        setSuppliers(supData)
+        setUserRole(roleData)
+        setSummary(sumData)
+      })
+      .catch((err) => console.error("Error loading initial procurement metadata:", err))
   }, [])
 
   // Handle Date Presets
@@ -164,36 +184,35 @@ export default function ProcurementInvoicesPage() {
     quotationFilter,
   ])
 
-  const loadData = useCallback(async () => {
+  const loadInvoices = useCallback(async () => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
     try {
-      const [invData, sumData, roleData] = await Promise.all([
-        getInvoices({
-          category: activeTab !== "ALL" ? (activeTab as ProcurementInvoiceCategory) : undefined,
-          status: selectedStatus !== "ALL" ? (selectedStatus as ProcurementInvoiceStatus) : undefined,
-          company: selectedCompany !== "ALL" ? selectedCompany : undefined,
-          department: selectedDepartment !== "ALL" ? selectedDepartment : undefined,
-          supplierId: selectedSupplierId !== "ALL" ? selectedSupplierId : undefined,
-          dateType,
-          startDate: startDate || undefined,
-          endDate: endDate || undefined,
-          doReceived: doFilter !== "ALL" ? doFilter === "YES" : undefined,
-          originalInvoiceReceived: originalInvFilter !== "ALL" ? originalInvFilter === "YES" : undefined,
-          proformaInvoiceReceived: proformaFilter !== "ALL" ? proformaFilter === "YES" : undefined,
-          quotationReceived: quotationFilter !== "ALL" ? quotationFilter === "YES" : undefined,
-          search: search.trim() || undefined,
-        }),
-        getProcurementSummary(),
-        getProcurementUserRole(),
-      ])
+      const invData = await getInvoices({
+        category: activeTab !== "ALL" ? (activeTab as ProcurementInvoiceCategory) : undefined,
+        status: selectedStatus !== "ALL" ? (selectedStatus as ProcurementInvoiceStatus) : undefined,
+        company: selectedCompany !== "ALL" ? selectedCompany : undefined,
+        department: selectedDepartment !== "ALL" ? selectedDepartment : undefined,
+        supplierId: selectedSupplierId !== "ALL" ? selectedSupplierId : undefined,
+        dateType,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        doReceived: doFilter !== "ALL" ? doFilter === "YES" : undefined,
+        originalInvoiceReceived: originalInvFilter !== "ALL" ? originalInvFilter === "YES" : undefined,
+        proformaInvoiceReceived: proformaFilter !== "ALL" ? proformaFilter === "YES" : undefined,
+        quotationReceived: quotationFilter !== "ALL" ? quotationFilter === "YES" : undefined,
+        search: debouncedSearch.trim() || undefined,
+      })
 
-      setInvoices(invData)
-      setSummary(sumData)
-      setUserRole(roleData)
+      if (reqId === requestIdRef.current) {
+        setInvoices(invData)
+      }
     } catch (err) {
       console.error("Failed to load procurement invoices:", err)
     } finally {
-      setLoading(false)
+      if (reqId === requestIdRef.current) {
+        setLoading(false)
+      }
     }
   }, [
     activeTab,
@@ -208,12 +227,16 @@ export default function ProcurementInvoicesPage() {
     originalInvFilter,
     proformaFilter,
     quotationFilter,
-    search,
+    debouncedSearch,
   ])
 
+  const loadData = useCallback(async () => {
+    await Promise.all([loadInvoices(), refreshSummary()])
+  }, [loadInvoices, refreshSummary])
+
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    loadInvoices()
+  }, [loadInvoices])
 
   const handleOpenDetail = (inv: any) => {
     setSelectedInvoice(inv)
@@ -548,9 +571,35 @@ export default function ProcurementInvoicesPage() {
               </select>
             </div>
 
-            {/* 4. Document Receive Status Filter (Proforma & Quotation) */}
+            {/* 4. Document Receive Status Filters */}
             <div className="space-y-1.5 sm:col-span-2 lg:col-span-4 pt-2 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-6">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-700">DO:</span>
+                  <select
+                    value={doFilter}
+                    onChange={(e) => setDoFilter(e.target.value)}
+                    className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg text-slate-800"
+                  >
+                    <option value="ALL">All</option>
+                    <option value="YES">Received (Yes)</option>
+                    <option value="NO">Pending (No)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-700">ORI INV:</span>
+                  <select
+                    value={originalInvFilter}
+                    onChange={(e) => setOriginalInvFilter(e.target.value)}
+                    className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg text-slate-800"
+                  >
+                    <option value="ALL">All</option>
+                    <option value="YES">Received (Yes)</option>
+                    <option value="NO">Pending (No)</option>
+                  </select>
+                </div>
+
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-slate-700">Proforma:</span>
                   <select
@@ -633,6 +682,18 @@ export default function ProcurementInvoicesPage() {
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-medium border border-blue-200">
                   {dateType.replace(/([A-Z])/g, " $1")}: {startDate || "Start"} ➔ {endDate || "End"}
                   <button onClick={() => { setStartDate(""); setEndDate(""); setDatePreset("ALL"); }}><X className="w-3 h-3 hover:text-rose-500" /></button>
+                </span>
+              )}
+              {doFilter !== "ALL" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-medium border border-blue-200">
+                  DO: {doFilter}
+                  <button onClick={() => setDoFilter("ALL")}><X className="w-3 h-3 hover:text-rose-500" /></button>
+                </span>
+              )}
+              {originalInvFilter !== "ALL" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-medium border border-emerald-200">
+                  ORI INV: {originalInvFilter}
+                  <button onClick={() => setOriginalInvFilter("ALL")}><X className="w-3 h-3 hover:text-rose-500" /></button>
                 </span>
               )}
               {proformaFilter !== "ALL" && (

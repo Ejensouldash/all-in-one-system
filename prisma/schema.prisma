@@ -24,6 +24,7 @@ model User {
   createdDOs                 DistributionOrder[]         @relation("DOCreator")
   distributionTrackingEvents DistributionTrackingEvent[] @relation("DistributionTrackingActor")
   assignedEvents             Event[]                     @relation("EventAssignee")
+  eventAssignments           EventAssignee[]
   events                     Event[]                     @relation("EventCreator")
   eventInvites               EventAttendee[]
   notices                    Notice[]
@@ -76,6 +77,15 @@ model User {
   procurementInvoiceLogs      ProcurementInvoiceLog[] @relation("ProcurementInvoiceLogActor")
   createdProcurementPurchases ProcurementPurchase[]   @relation("ProcurementPurchaseCreator")
   createdProcurementPriceComparisons ProcurementPriceComparison[] @relation("ProcurementComparisonCreator")
+  warehouseMovementImports    WarehouseMovementImportBatch[] @relation("WarehouseMovementImporter")
+
+  // Business Development Integrated System Relations
+  assignedCustomerRegistrations CustomerRegistration[] @relation("CustomerRegistrationPic")
+  uploadedBdDocuments           BdCustomerDocument[]   @relation("BdDocumentUploader")
+  createdBdOrderTrackings       BdOrderTracking[]      @relation("BdOrderTrackerCreator")
+  bdAdvanceRequests             BdAdvanceRequest[]     @relation("BdAdvanceRequester")
+  bdClaimRequests               BdClaimRequest[]       @relation("BdClaimRequester")
+  preparedBdQuotations          BdQuotation[]          @relation("BdQuotationPreparer")
 
   // Corporate Department Relations
   corporateSyncRuns           CorporateSyncRun[]      @relation("CorporateSyncTrigger")
@@ -141,6 +151,18 @@ model Location {
   state  String?
   city   String?
   assets Asset[]
+}
+
+model AssetCondition {
+  id           String      @id @default(uuid())
+  name         String      @unique
+  description  String?
+  color        String      @default("emerald")
+  mapsToStatus AssetStatus @default(AVAILABLE)
+  sortOrder    Int         @default(0)
+  isDefault    Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 }
 
 model Asset {
@@ -457,8 +479,22 @@ model Event {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   assignee      User?           @relation("EventAssignee", fields: [assigneeId], references: [id])
+  assignees     EventAssignee[]
   createdBy     User            @relation("EventCreator", fields: [createdById], references: [id])
   attendees     EventAttendee[]
+}
+
+model EventAssignee {
+  id        String   @id @default(uuid())
+  eventId   String
+  userId    String
+  createdAt DateTime @default(now())
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
 }
 
 model EventAttendee {
@@ -1422,6 +1458,7 @@ model MarketingItem {
   logs         MarketingStockLog[]
   requests     MarketingMerchandiseRequest[]
   variants     MarketingItemVariant[]
+  designs      MarketingItemDesign[]
 
   @@unique([name, location])
 }
@@ -1446,6 +1483,24 @@ model MarketingItemVariant {
   requests     MarketingMerchandiseRequest[]
 
   @@index([itemId])
+}
+
+model MarketingItemDesign {
+  id          String        @id @default(uuid())
+  itemId      String
+  item        MarketingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name        String        // e.g. "Green", "Black", "White", "Limited Edition"
+  description String?       // Optional short note e.g. "King of the Mountain Edition"
+  imageUrl    String        // Primary/cover image URL
+  galleryUrls Json          @default("[]") // Additional photos: string[]
+  matchKey    String?       // Case-insensitive option/token matcher e.g. "Hijau"
+  variantIds  String[]      @default([])   // Optional explicit variant IDs
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([itemId])
+  @@index([itemId, sortOrder])
 }
 
 model MarketingStockLog {
@@ -1747,6 +1802,9 @@ model MarketingPostEventReport {
   approvedBy            String?
   approvedAt            DateTime?
   approvalSignatureUrl  String?
+  revisionRemarks       String?                   @db.Text
+  revisionRequestedBy   String?
+  revisionRequestedAt   DateTime?
 
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt
@@ -1968,6 +2026,43 @@ model MaintenancePreventiveRecord {
   verifiedSignature  String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+}
+
+model MaintenanceMonitoringEquipment {
+  id                  String    @id @default(uuid())
+  date                DateTime
+  line                String    // "LINE 1 (800ML)" | "LINE 2 (425ML)"
+  shift               String    // "AM" | "PM"
+  inspectionTime      String
+
+  // 13 Equipment statuses: "GOOD" (√) | "NOT_GOOD" (X)
+  autoScrambler       String    @default("GOOD")
+  threeInOne          String    @default("GOOD")
+  blower              String    @default("GOOD")
+  labeling            String    @default("GOOD")
+  printer             String    @default("GOOD")
+  weighing            String    @default("GOOD")
+  sealer              String    @default("GOOD")
+  roboticArm          String    @default("GOOD")
+  wrapping            String    @default("GOOD")
+  airCompressor       String    @default("GOOD")
+  rawWaterTankPump    String    @default("GOOD")
+  rawTank             String    @default("GOOD")
+  filteredTank        String    @default("GOOD")
+
+  remarks             String?   @db.Text
+
+  checkedBy           String
+  performedSignature  String?   @db.Text
+  verifiedBy          String?
+  verifiedSignature   String?   @db.Text
+  verifiedAt          DateTime?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([date, line, shift])
+  @@index([date, line])
 }
 
 model MaintenanceFiltrationBackwash {
@@ -2704,6 +2799,10 @@ model Customer {
   documentIntakes SalesDocumentIntake[]
   salesOrders     SalesOrder[]
   registrations   CustomerRegistration[]
+  bdDocuments     BdCustomerDocument[]
+  bdOrderTrackings BdOrderTracking[]
+  bdQuotations    BdQuotation[]
+  bdAdvanceRequests BdAdvanceRequest[]
 
   @@index([sageCustomerId])
   @@index([legalName])
@@ -2744,12 +2843,21 @@ model CustomerRegistration {
   createdCustomerId String?
   reviewedAt        DateTime?
   reviewedById      String?
+  assignedPicId     String?
+  assignedPicName   String?
+  onboardingStatus  String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | REJECTED
+  documentStatus    String    @default("INCOMPLETE") // COMPLETE | INCOMPLETE
+  bdRemarks         String?   @db.Text
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  createdCustomer Customer? @relation(fields: [createdCustomerId], references: [id], onDelete: SetNull)
+  createdCustomer Customer?            @relation(fields: [createdCustomerId], references: [id], onDelete: SetNull)
+  assignedPic     User?                @relation("CustomerRegistrationPic", fields: [assignedPicId], references: [id], onDelete: SetNull)
+  bdDocuments     BdCustomerDocument[]
 
   @@index([status])
+  @@index([onboardingStatus])
+  @@index([assignedPicId])
   @@index([companyName])
   @@index([idempotencyKey])
 }
@@ -2802,10 +2910,11 @@ model SalesDocumentIntake {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  matchedCustomer Customer?   @relation(fields: [matchedCustomerId], references: [id], onDelete: SetNull)
-  uploadedBy      User        @relation("SalesDocumentUploader", fields: [uploadedById], references: [id])
-  reviewedBy      User?       @relation("SalesDocumentReviewer", fields: [reviewedById], references: [id])
+  matchedCustomer Customer?         @relation(fields: [matchedCustomerId], references: [id], onDelete: SetNull)
+  uploadedBy      User              @relation("SalesDocumentUploader", fields: [uploadedById], references: [id])
+  reviewedBy      User?             @relation("SalesDocumentReviewer", fields: [reviewedById], references: [id])
   salesOrder      SalesOrder?
+  bdOrderTrackings BdOrderTracking[]
 
   @@index([status, createdAt])
   @@index([matchedCustomerId])
@@ -3590,6 +3699,610 @@ model ProcurementPriceComparison {
   @@index([company])
   @@index([department])
   @@map("procurement_price_comparisons")
+}
+
+// ---------------------------------------------------------------------------------------------
+// PRODUCT HOLD & RELEASE (FINISHED GOODS QC + AI COA LAB REPORTS)
+// Live feed from DailyReport -> ProductionOutput -> ProductionBatch (>= 2026-10-01).
+// Keyed on natural composite key (productionDate, sku, batchNo, allocationType) so editing
+// a Daily KAR report never deletes QC decisions, taste/smell checks, or COA attachments.
+// ---------------------------------------------------------------------------------------------
+
+enum ProductDecisionCategory {
+  HOLD
+  RELEASE
+  DISPOSED
+  INTERNAL
+}
+
+enum ProductLabStatus {
+  NOT_SENT
+  SENT_TO_LAB
+  PENDING_RESULT
+  RESULT_RECEIVED
+}
+
+model ProductHoldReleaseRecord {
+  id               String                  @id @default(uuid())
+  productionDate   DateTime                @db.Date
+  sku              String
+  bottleSize       String
+  batchNo          String
+  allocationType   String                  @default("STANDARD")
+  dateVerifiedText String?
+  decisionCategory ProductDecisionCategory @default(HOLD)
+  decisionLabel    String                  @default("HOLD")
+  qcCheckText      String?                 @db.Text
+  labStatus        ProductLabStatus        @default(NOT_SENT)
+  labSentDate      DateTime?               @db.Date
+  labVendorName    String?
+  labResultLabel   String?
+  updatedById      String?
+  updatedByName    String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  coaLinks ProductHoldReleaseCoaLink[]
+  audits   ProductHoldReleaseAudit[]
+
+  @@unique([productionDate, sku, batchNo, allocationType])
+  @@index([productionDate])
+  @@index([batchNo, bottleSize])
+  @@index([sku])
+}
+
+model ProductCoaDocument {
+  id                 String   @id @default(uuid())
+  fileName           String
+  r2ObjectKey        String   @unique
+  mimeType           String   @default("application/pdf")
+  fileSizeBytes      Int
+  labVendorName      String?
+  labAddress         String?  @db.Text
+  labContact         String?
+  labJobNo           String?
+  reportStage        String   @default("FINAL") // PRELIMINARY | FINAL | UNKNOWN
+  reportedDate       String?
+  sampleReceivedDate String?
+  testingPeriod      String?
+  sampleCondition    String?
+  aiModel            String?
+  aiConfidence       Float?
+  aiWarnings         Json?
+  rawAiJson          Json?
+  uploadedById       String?
+  uploadedByName     String?
+  createdAt          DateTime @default(now())
+
+  samples ProductCoaSample[]
+}
+
+model ProductCoaSample {
+  id                String   @id @default(uuid())
+  documentId        String
+  reportNo          String?
+  sampleId          String?
+  sampleMarkingRaw  String
+  batchNo           String
+  bottleSize        String
+  sampleDescription String?
+  pageRange         String?
+  testResults       Json
+  verdictLabel      String
+  verdictNotes      String?  @db.Text
+  confirmedById     String?
+  confirmedByName   String?
+  confirmedAt       DateTime @default(now())
+
+  document ProductCoaDocument          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  links    ProductHoldReleaseCoaLink[]
+
+  @@index([batchNo, bottleSize])
+  @@index([documentId])
+}
+
+model ProductHoldReleaseCoaLink {
+  id       String   @id @default(uuid())
+  recordId String
+  sampleId String
+  linkedAt DateTime @default(now())
+
+  record ProductHoldReleaseRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  sample ProductCoaSample         @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, sampleId])
+  @@index([recordId])
+  @@index([sampleId])
+}
+
+model ProductHoldReleaseAudit {
+  id        String   @id @default(uuid())
+  recordId  String
+  field     String
+  oldValue  String?  @db.Text
+  newValue  String?  @db.Text
+  note      String?  @db.Text
+  actorId   String?
+  actorName String
+  createdAt DateTime @default(now())
+
+  record ProductHoldReleaseRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId, createdAt])
+}
+
+model WarehouseMovementImportBatch {
+  id                String   @id @default(uuid())
+  fileName          String
+  fileHash          String
+  sheetName         String
+  periodMonth       Int
+  periodYear        Int
+  inRowsCount       Int      @default(0)
+  outRowsCount      Int      @default(0)
+  doCreatedCount    Int      @default(0)
+  gatePassCount     Int      @default(0)
+  openingTopupCount Int      @default(0)
+  skippedDuplicates Int      @default(0)
+  status            String   @default("COMPLETED")
+  summaryJson       Json?
+  importedById      String
+  createdAt         DateTime @default(now())
+
+  importedBy User @relation("WarehouseMovementImporter", fields: [importedById], references: [id])
+
+  @@index([fileHash])
+  @@index([periodYear, periodMonth])
+}
+
+// =============================================================================================
+// BUSINESS DEVELOPMENT (BD) INTEGRATED SYSTEM & WORKFLOW
+// Shares Customer & CustomerRegistration with Sales Ordering (zero duplication).
+// Adds: Digital Customer Master Folder, AI-Parsed PO/UBS SO/DO Tracking, Advance & Claim (TEV)
+// governed approval workflows, and Commercial Quotation Generation.
+// =============================================================================================
+
+enum BdDocumentCategory {
+  PERSONAL_DATA_SSM
+  BANK_HEADER
+  REGISTRATION
+  PURCHASE_ORDER
+  SALES_ORDER
+  DELIVERY_ORDER
+  PAYMENT_TERMS
+  TTA
+  LED
+  QUOTATION
+  ADVANCE_FORM
+  CLAIM_FORM
+  OTHER
+}
+
+enum BdOrderStatus {
+  PENDING
+  IN_PRODUCTION
+  READY_FOR_COLLECTION
+  SCHEDULED_FOR_DELIVERY
+  PARTIALLY_DELIVERED
+  FULLY_DELIVERED
+  ON_HOLD
+}
+
+enum BdAdvanceStatus {
+  DRAFT
+  PENDING_HOD
+  PENDING_COO
+  PENDING_FINANCE
+  APPROVED
+  REJECTED
+  RETURNED_FOR_AMENDMENT
+}
+
+enum BdClaimStatus {
+  DRAFT
+  PENDING_ADMIN_CHECK
+  PENDING_HOD
+  PENDING_HR
+  PENDING_ACCOUNTANT
+  PENDING_MD
+  APPROVED
+  REJECTED
+  RETURNED_FOR_AMENDMENT
+}
+
+enum BdQuotationStatus {
+  DRAFT
+  ISSUED
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+model BdCustomerDocument {
+  id              String             @id @default(uuid())
+  customerId      String?
+  registrationId  String?
+  category        BdDocumentCategory @default(OTHER)
+  title           String
+  documentNumber  String?
+  documentDate    DateTime?          @db.Date
+  paymentTerms    String?
+  fileName        String
+  r2ObjectKey     String?            @unique
+  externalUrl     String?            @db.Text
+  mimeType        String             @default("application/pdf")
+  fileSize        Int                @default(0)
+  aiExtractedJson Json?
+  aiConfidence    Float?
+  aiModel         String?
+  remarks         String?            @db.Text
+  uploadedById    String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  customer         Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  registration     CustomerRegistration? @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  uploadedBy       User                  @relation("BdDocumentUploader", fields: [uploadedById], references: [id])
+  poOrderTrackings BdOrderTracking[]     @relation("BdOrderPoDocument")
+  linkedSalesOrders BdLinkedSalesOrder[] @relation("BdLinkedSoDocument")
+  linkedDeliveryOrders BdLinkedDeliveryOrder[] @relation("BdLinkedDoDocument")
+  quotations       BdQuotation[]         @relation("BdQuotationDocument")
+
+  @@index([customerId, category])
+  @@index([registrationId])
+  @@index([documentNumber])
+  @@index([category, createdAt])
+}
+
+model BdOrderTracking {
+  id               String        @id @default(uuid())
+  customerId       String?
+  customerName     String
+  poNumber         String
+  poDate           DateTime?     @db.Date
+  salesIntakeId    String?
+  poDocumentId     String?
+  paymentTerms     String?
+  status           BdOrderStatus @default(PENDING)
+  isHistorical     Boolean       @default(false)
+  bdRemarks        String?       @db.Text
+  logisticsRemarks String?       @db.Text
+  createdById      String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer       Customer?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesIntake    SalesDocumentIntake?    @relation(fields: [salesIntakeId], references: [id], onDelete: SetNull)
+  poDocument     BdCustomerDocument?     @relation("BdOrderPoDocument", fields: [poDocumentId], references: [id], onDelete: SetNull)
+  createdBy      User                    @relation("BdOrderTrackerCreator", fields: [createdById], references: [id])
+  lines          BdOrderTrackingLine[]
+  salesOrders    BdLinkedSalesOrder[]
+  deliveryOrders BdLinkedDeliveryOrder[]
+
+  @@unique([poNumber, customerName])
+  @@index([customerId])
+  @@index([poNumber])
+  @@index([status, updatedAt])
+  @@index([salesIntakeId])
+}
+
+model BdOrderTrackingLine {
+  id             String  @id @default(uuid())
+  orderId        String
+  sku            String
+  description    String
+  uom            String  @default("CTN")
+  qtyOrdered     Float   @default(0)
+  qtyDelivered   Float   @default(0)
+  qtyBalance     Float   @default(0)
+  unitPrice      Float?
+  remarks        String?
+
+  order BdOrderTracking @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([sku])
+}
+
+model BdLinkedSalesOrder {
+  id          String    @id @default(uuid())
+  orderId     String
+  soNumber    String
+  soDate      DateTime? @db.Date
+  documentId  String?
+  status      String    @default("ISSUED")
+  totalAmount Float?
+  itemsJson   Json?
+  remarks     String?   @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  order          BdOrderTracking         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  document       BdCustomerDocument?     @relation("BdLinkedSoDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  deliveryOrders BdLinkedDeliveryOrder[]
+
+  @@index([orderId])
+  @@index([soNumber])
+}
+
+model BdLinkedDeliveryOrder {
+  id            String    @id @default(uuid())
+  orderId       String
+  linkedSoId    String?
+  doNumber      String
+  doDate        DateTime? @db.Date
+  documentId    String?
+  itemsJson     Json?     // [{ sku, description, qtyDelivered, uom }]
+  totalQty      Float     @default(0)
+  remarks       String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  order    BdOrderTracking     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  linkedSo BdLinkedSalesOrder? @relation(fields: [linkedSoId], references: [id], onDelete: SetNull)
+  document BdCustomerDocument? @relation("BdLinkedDoDocument", fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([doNumber])
+}
+
+model BdAdvanceRequest {
+  id                     String          @id @default(uuid())
+  referenceNo            String          @unique // ADV-YYYY-XXXX
+  companyEntity          String          @default("BOMSB") // BOMSB | BOSB
+  submissionMode         String          @default("INDIVIDUAL") // INDIVIDUAL | TEAM_EVENT
+  requesterId            String
+  requesterName          String
+  staffNo                String?
+  icNo                   String?
+  phone                  String?
+  position               String?
+  division               String?         @default("BUSINESS DEVELOPMENT")
+  department             String          @default("BUSINESS DEVELOPMENT")
+  deptCode               String?         @default("BUSINESS DEVELOPMENT")
+  eventName              String?
+  destination            String
+  activityDateFrom       DateTime        @db.Date
+  activityDateTo         DateTime        @db.Date
+  personLabel            String?         // e.g. "ALL BD TEAM" or staff name
+  accommodationAmount    Float           @default(0)
+  mealAllowanceTotal     Float           @default(0)
+  tollParkingAmount      Float           @default(0)
+  petrolDieselAmount     Float           @default(0)
+  sampleAllocationAmount Float           @default(0)
+  otherAmount            Float           @default(0)
+  totalAmount            Float           @default(0)
+  requiresCooApproval    Boolean         @default(false)
+  remarks                String?         @db.Text
+  status                 BdAdvanceStatus @default(PENDING_HOD)
+  rejectionReason        String?         @db.Text
+  amendmentNotes         String?         @db.Text
+
+  // Digital Sign-Off Snapshots
+  requesterSignature     String?         @db.Text
+  submittedAt            DateTime        @default(now())
+  hodApproverId          String?
+  hodApproverName        String?
+  hodSignature           String?         @db.Text
+  hodApprovedAt          DateTime?
+  cooApproverId          String?
+  cooApproverName        String?
+  cooSignature           String?         @db.Text
+  cooApprovedAt          DateTime?
+  financeProcessorId     String?
+  financeProcessorName   String?
+  financeSignature       String?         @db.Text
+  financeProcessedAt     DateTime?
+  cashReceivedBy         String?
+  cashReceivedAt         DateTime?
+
+  pdfR2Key               String?
+  customerId             String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  requester    User                   @relation("BdAdvanceRequester", fields: [requesterId], references: [id])
+  customer     Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  participants BdAdvanceParticipant[]
+  approvalLogs BdAdvanceApprovalLog[]
+  claims       BdClaimRequest[]
+
+  @@index([status, createdAt])
+  @@index([requesterId])
+  @@index([referenceNo])
+}
+
+model BdAdvanceParticipant {
+  id           String           @id @default(uuid())
+  advanceId    String
+  staffName    String
+  dailyRate    Float            @default(0)
+  daysCount    Float            @default(1)
+  amount       Float            @default(0)
+  remarks      String?
+  sortOrder    Int              @default(0)
+
+  advance BdAdvanceRequest @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+
+  @@index([advanceId, sortOrder])
+}
+
+model BdAdvanceApprovalLog {
+  id         String           @id @default(uuid())
+  advanceId  String
+  stage      String           // SUBMITTED, HOD, COO, FINANCE, AMENDED, REJECTED
+  action     String           // SUBMIT, APPROVE, REJECT, RETURN_FOR_AMENDMENT, PROCESS
+  actorId    String?
+  actorName  String
+  remarks    String?          @db.Text
+  createdAt  DateTime         @default(now())
+
+  advance BdAdvanceRequest @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+
+  @@index([advanceId, createdAt])
+}
+
+model BdClaimRequest {
+  id                  String        @id @default(uuid())
+  referenceNo         String        @unique // CLM-YYYY-XXXX
+  companyEntity       String        @default("BOMSB") // BOMSB | BOSB
+  submissionMode      String        @default("INDIVIDUAL") // INDIVIDUAL | TEAM_EVENT_TEV
+  advanceRequestId    String?
+  requesterId         String
+  requesterName       String
+  staffNo             String?
+  department          String        @default("BUSINESS DEVELOPMENT & SALES")
+  personTeamLabel     String?       // e.g. "ALL BD TEAM (9 Kakitangan)"
+  eventName           String?
+  venue               String?
+  eventDateFrom       DateTime?     @db.Date
+  eventDateTo         DateTime?     @db.Date
+  totalExpenses       Float         @default(0)
+  advanceClaimTotal   Float         @default(0)
+  balanceToClaim      Float         @default(0)
+  remarks             String?       @db.Text
+  status              BdClaimStatus @default(PENDING_ADMIN_CHECK)
+  rejectionReason     String?       @db.Text
+  amendmentNotes      String?       @db.Text
+
+  // 6-Stage Governed Digital Sign-off
+  requesterSignature  String?       @db.Text
+  submittedAt         DateTime      @default(now())
+  adminCheckerId      String?
+  adminCheckerName    String?
+  adminCheckedAt      DateTime?
+  hodApproverId       String?
+  hodApproverName     String?
+  hodSignature        String?       @db.Text
+  hodApprovedAt       DateTime?
+  hrReviewerId        String?
+  hrReviewerName      String?
+  hrSignature         String?       @db.Text
+  hrReviewedAt        DateTime?
+  accountantId        String?
+  accountantName      String?
+  accountantSignature String?       @db.Text
+  accountantApprovedAt DateTime?
+  mdApproverId        String?
+  mdApproverName      String?
+  mdSignature         String?       @db.Text
+  mdApprovedAt        DateTime?
+
+  pdfR2Key            String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  requester      User                 @relation("BdClaimRequester", fields: [requesterId], references: [id])
+  advanceRequest BdAdvanceRequest?    @relation(fields: [advanceRequestId], references: [id], onDelete: SetNull)
+  items          BdClaimLineItem[]
+  receipts       BdClaimReceipt[]
+  approvalLogs   BdClaimApprovalLog[]
+
+  @@index([status, createdAt])
+  @@index([requesterId])
+  @@index([advanceRequestId])
+  @@index([referenceNo])
+}
+
+model BdClaimLineItem {
+  id                    String         @id @default(uuid())
+  claimId               String
+  expenseDate           DateTime?      @db.Date
+  category              String         // ENTERTAINMENT | MILEAGE | HOTEL | SITE_ALLOWANCE | MEAL_ALLOWANCE | TELEPHONE | PURCHASE_OF_ITEMS | OTHERS_TOLL_PARKING_TAXI
+  description           String
+  staffName             String?        // For TEAM_EVENT_TEV rows
+  timeWindowNote        String?        // e.g. "(27/11 - 12:30 PM - 10:00 PM)"
+  amount                Float          @default(0)
+  advanceDeductedAmount Float          @default(0)
+  sortOrder             Int            @default(0)
+
+  claim BdClaimRequest @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, sortOrder])
+}
+
+model BdClaimReceipt {
+  id             String         @id @default(uuid())
+  claimId        String
+  category       String         @default("GENERAL")
+  fileName       String
+  r2ObjectKey    String         @unique
+  mimeType       String
+  fileSize       Int            @default(0)
+  isTngStatement Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+
+  claim BdClaimRequest @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+}
+
+model BdClaimApprovalLog {
+  id        String         @id @default(uuid())
+  claimId   String
+  stage     String         // SUBMITTED, ADMIN_CHECK, HOD, HR, ACCOUNTANT, MD, AMENDED, REJECTED
+  action    String         // SUBMIT, CHECK_COMPLETE, APPROVE, REJECT, RETURN_FOR_AMENDMENT
+  actorId   String?
+  actorName String
+  remarks   String?        @db.Text
+  createdAt DateTime       @default(now())
+
+  claim BdClaimRequest @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt])
+}
+
+model BdQuotation {
+  id            String            @id @default(uuid())
+  quotationNo   String            @unique // QTN-YYYYMM-XXXX
+  companyEntity String            @default("BOMSB") // BOMSB | BOSB
+  customerId    String
+  attentionTo   String?
+  quotationDate DateTime          @db.Date
+  validUntil    DateTime?         @db.Date
+  paymentTerms  String            @default("30 DAYS")
+  deliveryTerms String?
+  currency      String            @default("MYR")
+  subtotal      Float             @default(0)
+  discountTotal Float             @default(0)
+  taxTotal      Float             @default(0)
+  grandTotal    Float             @default(0)
+  notes         String?           @db.Text
+  status        BdQuotationStatus @default(ISSUED)
+  preparedById  String
+  preparedByName String
+  preparedSig   String?           @db.Text
+  documentId    String?
+  pdfR2Key      String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  customer   Customer            @relation(fields: [customerId], references: [id])
+  preparedBy User                @relation("BdQuotationPreparer", fields: [preparedById], references: [id])
+  document   BdCustomerDocument? @relation("BdQuotationDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  items      BdQuotationItem[]
+
+  @@index([customerId, createdAt])
+  @@index([status])
+  @@index([quotationNo])
+}
+
+model BdQuotationItem {
+  id          String      @id @default(uuid())
+  quotationId String
+  sku         String?
+  description String
+  uom         String      @default("CTN")
+  quantity    Float       @default(1)
+  unitPrice   Float       @default(0)
+  discount    Float       @default(0)
+  tax         Float       @default(0)
+  lineTotal   Float       @default(0)
+  sortOrder   Int         @default(0)
+
+  quotation BdQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId, sortOrder])
 }
 
 // ==========================================

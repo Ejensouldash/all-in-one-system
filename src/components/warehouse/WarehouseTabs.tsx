@@ -1,8 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Package, Truck, AlertOctagon, ClipboardCheck, ShieldCheck, FileBarChart } from "lucide-react"
+import { LayoutDashboard, Package, Truck, AlertOctagon, ClipboardCheck, ShieldCheck, FileBarChart, FileSpreadsheet } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 /**
  * `fullWarehouse` is false for production staff holding only RAW_MATERIAL_WITHDRAWAL. They get the
@@ -20,14 +21,16 @@ export function WarehouseTabs({
   security?: boolean
   reports?: boolean
 }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   return (
     <div className="mb-8 border-b border-gray-200 overflow-x-auto">
       <div className="flex space-x-8 min-w-max px-2">
         {fullWarehouse && (
           <>
-            <Link
+            <NavLink
               href={"/forms/warehouse/overview" as any}
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
                 pathname === "/forms/warehouse/overview"
@@ -37,9 +40,9 @@ export function WarehouseTabs({
             >
               <LayoutDashboard className="w-5 h-5 mr-2" />
               Dashboard
-            </Link>
+            </NavLink>
 
-            <Link
+            <NavLink
               href="/forms/warehouse/dashboard"
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
                 pathname === "/forms/warehouse/dashboard"
@@ -49,9 +52,9 @@ export function WarehouseTabs({
             >
               <Package className="w-5 h-5 mr-2" />
               Inventory & Transfers
-            </Link>
+            </NavLink>
 
-            <Link
+            <NavLink
               href="/forms/warehouse/distribution"
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
                 pathname.startsWith("/forms/warehouse/distribution")
@@ -61,9 +64,9 @@ export function WarehouseTabs({
             >
               <Truck className="w-5 h-5 mr-2" />
               Distribution (DO)
-            </Link>
+            </NavLink>
 
-            <Link
+            <NavLink
               href="/forms/warehouse/quarantine"
               className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
                 pathname.startsWith("/forms/warehouse/quarantine")
@@ -73,12 +76,24 @@ export function WarehouseTabs({
             >
               <AlertOctagon className="w-5 h-5 mr-2" />
               Quarantine / Returns
-            </Link>
+            </NavLink>
+
+            <NavLink
+              href="/forms/warehouse/import"
+              className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
+                pathname.startsWith("/forms/warehouse/import")
+                  ? "border-indigo-500 text-indigo-700"
+                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+              }`}
+            >
+              <FileSpreadsheet className="w-5 h-5 mr-2" />
+              Excel AI Import
+            </NavLink>
           </>
         )}
 
         {gatePass && (
-          <Link
+          <NavLink
             href="/forms/warehouse/gatepass"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               pathname.startsWith("/forms/warehouse/gatepass") && !pathname.startsWith("/forms/warehouse/gatepass/security")
@@ -88,11 +103,11 @@ export function WarehouseTabs({
           >
             <ClipboardCheck className="w-5 h-5 mr-2" />
             Gatepass Planning
-          </Link>
+          </NavLink>
         )}
 
         {security && (
-          <Link
+          <NavLink
             href="/forms/warehouse/gatepass/security"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               pathname.startsWith("/forms/warehouse/gatepass/security")
@@ -102,10 +117,10 @@ export function WarehouseTabs({
           >
             <ShieldCheck className="w-5 h-5 mr-2" />
             Security Gate
-          </Link>
+          </NavLink>
         )}
 
-        {reports && <Link
+        {reports && <NavLink
           href="/forms/warehouse/reports"
           className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
             pathname.startsWith("/forms/warehouse/reports")
@@ -115,7 +130,7 @@ export function WarehouseTabs({
         >
           <FileBarChart className="w-5 h-5 mr-2" />
           {fullWarehouse ? "Reports" : "Daily Raw Material"}
-        </Link>}
+        </NavLink>}
       </div>
     </div>
   )

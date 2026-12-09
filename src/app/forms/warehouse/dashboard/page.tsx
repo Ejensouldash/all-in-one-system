@@ -15,7 +15,14 @@ async function AsyncWarehouseContent() {
     prisma.productionHandover.findMany({
       where: { status: "PENDING" },
       orderBy: { createdAt: "asc" },
-      include: { dailyReport: true, items: true, productionStaff: true }
+      select: {
+        id: true,
+        handoverNumber: true,
+        date: true,
+        createdAt: true,
+        productionStaff: { select: { name: true } },
+        items: { select: { netToWarehousePcs: true } },
+      }
     }),
     prisma.inventoryBatch.findMany({
       where: { availableBalance: { gt: 0 } },

@@ -1,19 +1,33 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
+import { getAccessInfo, canAccessEvents } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import { createGoogleEvent, deleteGoogleEvent } from "@/lib/google-calendar"
 
+function isMissingEventAssigneeTableError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null
+  if (e?.code === "P2021") return true
+  const msg = String(e?.message || "")
+  return msg.includes("EventAssignee") && (msg.includes("does not exist") || msg.includes("relation"))
+}
+
 export async function createEvent(formData: FormData) {
-  const session = await auth()
-  if (session?.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized" }
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) return { success: false, error: "Unauthorized" }
 
   const title = formData.get("title") as string
   const description = formData.get("description") as string
   const startDateStr = formData.get("startDateTime") as string
   const endDateStr = formData.get("endDateTime") as string
-  const assigneeId = formData.get("assigneeId") as string
+  const multiAssigneeIds = (formData.getAll("assigneeIds") as string[])
+    .map((id) => id?.trim())
+    .filter(Boolean)
+  const fallbackAssigneeId = (formData.get("assigneeId") as string)?.trim()
+  const assigneeIds = Array.from(
+    new Set(multiAssigneeIds.length > 0 ? multiAssigneeIds : fallbackAssigneeId ? [fallbackAssigneeId] : [])
+  )
+  const primaryAssigneeId = assigneeIds[0] || null
   const attendeeIds = formData.getAll("attendeeIds") as string[]
 
   if (!title || !startDateStr || !endDateStr) {
@@ -33,13 +47,18 @@ export async function createEvent(formData: FormData) {
     let attendeeEmails: string[] = []
     
     // Add creator's email if they have one
-    const creator = await prisma.user.findUnique({ where: { id: session.user.id } })
+    const creator = await prisma.user.findUnique({ where: { id: access.userId } })
     if (creator?.googleEmail) attendeeEmails.push(creator.googleEmail)
     
-    // Add assignee's email if assigned
-    if (assigneeId) {
-      const assignee = await prisma.user.findUnique({ where: { id: assigneeId } })
-      if (assignee?.googleEmail) attendeeEmails.push(assignee.googleEmail)
+    // Add assignees' emails if assigned
+    if (assigneeIds.length > 0) {
+      const assigneesData = await prisma.user.findMany({
+        where: { id: { in: assigneeIds } },
+        select: { googleEmail: true }
+      })
+      assigneesData.forEach(user => {
+        if (user.googleEmail) attendeeEmails.push(user.googleEmail)
+      })
     }
 
     // Add additional attendees from form
@@ -63,20 +82,41 @@ export async function createEvent(formData: FormData) {
     })
 
     // 2. Save to database
-    await prisma.event.create({
-      data: {
-        title,
-        description,
-        startDateTime,
-        endDateTime,
-        assigneeId: assigneeId || null,
-        createdById: session.user.id,
-        googleEventId: googleEventId,
-        attendees: {
-          create: attendeeIds.map(id => ({ userId: id }))
+    try {
+      await prisma.event.create({
+        data: {
+          title,
+          description,
+          startDateTime,
+          endDateTime,
+          assigneeId: primaryAssigneeId,
+          createdById: access.userId,
+          googleEventId: googleEventId,
+          assignees: assigneeIds.length > 0
+            ? { create: assigneeIds.map(userId => ({ userId })) }
+            : undefined,
+          attendees: {
+            create: attendeeIds.map(id => ({ userId: id }))
+          }
         }
-      }
-    })
+      })
+    } catch (createErr: unknown) {
+      if (!isMissingEventAssigneeTableError(createErr)) throw createErr
+      await prisma.event.create({
+        data: {
+          title,
+          description,
+          startDateTime,
+          endDateTime,
+          assigneeId: primaryAssigneeId,
+          createdById: access.userId,
+          googleEventId: googleEventId,
+          attendees: {
+            create: attendeeIds.map(id => ({ userId: id }))
+          }
+        }
+      })
+    }
     
     revalidatePath("/calendar")
     revalidatePath("/dashboard")
@@ -87,8 +127,8 @@ export async function createEvent(formData: FormData) {
 }
 
 export async function deleteEvent(id: string) {
-  const session = await auth()
-  if (session?.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized" }
+  const access = await getAccessInfo()
+  if (!access || !canAccessEvents(access)) return { success: false, error: "Unauthorized" }
 
   try {
     const event = await prisma.event.findUnique({ where: { id } })

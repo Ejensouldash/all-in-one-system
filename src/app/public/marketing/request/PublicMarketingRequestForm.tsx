@@ -28,8 +28,18 @@ import {
   Sparkles,
   ArrowRight,
   ArrowLeft,
-  Info
+  Info,
+  ZoomIn,
+  Image as ImageIcon,
 } from "lucide-react"
+import {
+  findDesignForVariant,
+  getDesignImages,
+  getEffectiveItemCoverUrl,
+  getVariantsForDesign,
+  type MarketingItemDesignDTO,
+} from "@/lib/marketing/design-matching"
+import { MerchandiseDesignLightbox } from "@/components/marketing/MerchandiseDesignLightbox"
 
 // Exact department list specified by user
 const DEPARTMENTS = [
@@ -91,6 +101,12 @@ export function PublicMarketingRequestForm({ onBack }: { onBack?: () => void } =
     pickupDate: string
   } | null>(null)
   const [copiedBatch, setCopiedBatch] = useState(false)
+  const [lightboxState, setLightboxState] = useState<{
+    title: string
+    subtitle?: string | null
+    images: string[]
+    initialIndex?: number
+  } | null>(null)
 
   // Today's date for datepicker min attribute
   const todayStr = new Date().toISOString().split("T")[0]
@@ -801,6 +817,129 @@ export function PublicMarketingRequestForm({ onBack }: { onBack?: () => void } =
                       </div>
                     </div>
 
+                    {/* Merchandise Design Visual Reference */}
+                    {isMerchandise && selectedItem && (() => {
+                      const matchedDesign = selectedVariant
+                        ? findDesignForVariant(selectedVariant, selectedItem.designs)
+                        : null
+                      const previewDesign = matchedDesign || selectedItem.designs?.[0] || null
+                      const previewUrl =
+                        previewDesign?.imageUrl || getEffectiveItemCoverUrl(selectedItem)
+                      const previewImages = previewDesign
+                        ? getDesignImages(previewDesign)
+                        : previewUrl
+                        ? [previewUrl]
+                        : []
+                      const allDesigns = selectedItem.designs || []
+
+                      if (!previewUrl && allDesigns.length === 0) return null
+
+                      return (
+                        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                          {previewUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxState({
+                                  title: previewDesign
+                                    ? `${selectedItem.name} — ${previewDesign.name}`
+                                    : selectedItem.name,
+                                  subtitle: previewDesign?.description || null,
+                                  images: previewImages,
+                                  initialIndex: 0,
+                                })
+                              }
+                              className="relative w-full sm:w-36 aspect-[16/10] bg-slate-50 rounded-lg border border-slate-200 p-1 overflow-hidden shrink-0 group cursor-zoom-in"
+                              title="Click to zoom design image"
+                            >
+                              <img
+                                src={previewUrl}
+                                alt={previewDesign?.name || selectedItem.name}
+                                className="w-full h-full object-contain"
+                              />
+                              <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[9px] font-bold">
+                                <ZoomIn className="w-2.5 h-2.5" />
+                                <span>{previewImages.length > 1 ? `${previewImages.length} photos` : "Zoom"}</span>
+                              </span>
+                            </button>
+                          )}
+
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
+                                <ImageIcon className="w-3 h-3" />
+                                <span>
+                                  {previewDesign
+                                    ? `Design: ${previewDesign.name}`
+                                    : "Reference Photo"}
+                                </span>
+                              </span>
+                              {previewImages.length > 1 && (
+                                <span className="text-[10px] text-slate-400 font-medium">
+                                  Click image to view all {previewImages.length} photos
+                                </span>
+                              )}
+                            </div>
+
+                            {previewDesign?.description && (
+                              <p className="text-[11px] text-slate-600 leading-snug">
+                                {previewDesign.description}
+                              </p>
+                            )}
+
+                            {allDesigns.length > 1 && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase mr-0.5">
+                                  Designs:
+                                </span>
+                                {allDesigns.map((d: MarketingItemDesignDTO) => {
+                                  const isActive = previewDesign?.id === d.id
+                                  return (
+                                    <button
+                                      key={d.id}
+                                      type="button"
+                                      onClick={() => {
+                                        if (selectedItem.hasVariants && selectedItem.variants) {
+                                          const matchingVars = getVariantsForDesign(
+                                            selectedItem.variants,
+                                            d
+                                          )
+                                          const preferredVar =
+                                            matchingVars.find((v) => v.quantity > 0) ||
+                                            matchingVars[0]
+                                          if (preferredVar) {
+                                            handleRowVariantChange(
+                                              index,
+                                              preferredVar.id,
+                                              preferredVar.variantName
+                                            )
+                                            return
+                                          }
+                                        }
+                                        setLightboxState({
+                                          title: `${selectedItem.name} — ${d.name}`,
+                                          subtitle: d.description || null,
+                                          images: getDesignImages(d),
+                                          initialIndex: 0,
+                                        })
+                                      }}
+                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                                        isActive
+                                          ? "bg-indigo-600 text-white border-indigo-600"
+                                          : "bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50"
+                                      }`}
+                                    >
+                                      {d.name}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })()}
+
                     {/* Stock status indicator pill */}
                     {selectedItem && (
                       <div className="flex flex-wrap items-center justify-between text-[11px] pt-1 gap-2">
@@ -866,6 +1005,15 @@ export function PublicMarketingRequestForm({ onBack }: { onBack?: () => void } =
         </div>
       </form>
     </div>
+
+    <MerchandiseDesignLightbox
+      isOpen={Boolean(lightboxState)}
+      onClose={() => setLightboxState(null)}
+      title={lightboxState?.title || ""}
+      subtitle={lightboxState?.subtitle}
+      images={lightboxState?.images || []}
+      initialIndex={lightboxState?.initialIndex || 0}
+    />
     </div>
   )
 }

@@ -1,0 +1,213 @@
+import { NextResponse } from "next/server"
+import ExcelJS from "exceljs"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
+import { LAB_STATUS_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
+
+export const runtime = "nodejs"
+
+const SHEET_DEFS = [
+  { id: "800MLX20", name: "800MLX20" },
+  { id: "800MLX12", name: "800MLX12" },
+  { id: "425MLX24", name: "425MLX24" },
+  { id: "425MLX6", name: "425MLX6" },
+] as const
+
+const HEADERS = [
+  "WEEK",
+  "DAY",
+  "DATE",
+  "SKU",
+  "BATCH NUMBER",
+  "QUANTITY",
+  "DATE VERIFIED",
+  "DECISION",
+  "QC CHECK (TASTE,SMELL)",
+  "LAB TEST STATUS",
+  "LAB RESULT",
+]
+
+function getDecisionFillArgb(category: string): string | null {
+  if (category === "HOLD") return "FFFFFF00" // Yellow
+  if (category === "RELEASE") return "FF92D050" // Green
+  if (category === "DISPOSED") return "FFFF0000" // Red
+  return null
+}
+
+function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHoldReleaseRow[]) {
+  const ws = wb.addWorksheet(sheetName, {
+    views: [{ state: "frozen", ySplit: 3 }],
+  })
+
+  ws.columns = [
+    { width: 3 },  // A spacer
+    { width: 9 },  // B WEEK
+    { width: 13 }, // C DAY
+    { width: 14 }, // D DATE
+    { width: 13 }, // E SKU
+    { width: 16 }, // F BATCH NUMBER
+    { width: 12 }, // G QUANTITY
+    { width: 20 }, // H DATE VERIFIED
+    { width: 30 }, // I DECISION
+    { width: 34 }, // J QC CHECK (TASTE,SMELL)
+    { width: 18 }, // K LAB TEST STATUS
+    { width: 22 }, // L LAB RESULT
+  ]
+
+  // Header on Row 3 (Columns B..L) matching original spreadsheet layout
+  const headerRow = ws.getRow(3)
+  headerRow.height = 26
+  HEADERS.forEach((title, idx) => {
+    const cell = headerRow.getCell(idx + 2)
+    cell.value = title
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF000000" } }
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF9BC2E6" } }
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true }
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF000000" } },
+      bottom: { style: "thin", color: { argb: "FF000000" } },
+      left: { style: "thin", color: { argb: "FF000000" } },
+      right: { style: "thin", color: { argb: "FF000000" } },
+    }
+  })
+
+  let currentRowNum = 4
+  let prevWeek: number | null = null
+  let dateGroupStartRow: number | null = null
+  let prevDateIso: string | null = null
+
+  const flushDateMerge = (endRowNum: number) => {
+    if (dateGroupStartRow !== null && endRowNum > dateGroupStartRow) {
+      ws.mergeCells(dateGroupStartRow, 2, endRowNum, 2) // WEEK
+      ws.mergeCells(dateGroupStartRow, 3, endRowNum, 3) // DAY
+      ws.mergeCells(dateGroupStartRow, 4, endRowNum, 4) // DATE
+    }
+  }
+
+  for (const row of rows) {
+    // Blue horizontal separator between different weeks
+    if (prevWeek !== null && row.week !== prevWeek) {
+      flushDateMerge(currentRowNum - 1)
+      dateGroupStartRow = null
+      prevDateIso = null
+
+      const sepRow = ws.getRow(currentRowNum)
+      sepRow.height = 14
+      ws.mergeCells(currentRowNum, 2, currentRowNum, 12)
+      for (let col = 2; col <= 12; col++) {
+        const c = sepRow.getCell(col)
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF00B0F0" } }
+        c.border = {
+          top: { style: "thin", color: { argb: "FF000000" } },
+          bottom: { style: "thin", color: { argb: "FF000000" } },
+          left: { style: "thin", color: { argb: "FF000000" } },
+          right: { style: "thin", color: { argb: "FF000000" } },
+        }
+      }
+      currentRowNum += 1
+    }
+
+    if (prevDateIso !== row.productionDate) {
+      flushDateMerge(currentRowNum - 1)
+      dateGroupStartRow = currentRowNum
+      prevDateIso = row.productionDate
+    }
+
+    const r = ws.getRow(currentRowNum)
+    r.height = 20
+
+    const latestCoa = row.coaAttachments[0]
+    const labResultText = row.labResultLabel
+      ? latestCoa && latestCoa.reportStage === "PRELIMINARY"
+        ? `${row.labResultLabel} (PRELIM)`
+        : row.labResultLabel
+      : ""
+
+    const values = [
+      row.week,
+      row.dayName,
+      row.dateDisplay,
+      row.sku,
+      row.batchNo,
+      row.quantity,
+      row.dateVerifiedText,
+      row.decisionLabel,
+      row.qcCheckText,
+      LAB_STATUS_LABELS[row.labStatus],
+      labResultText,
+    ]
+
+    values.forEach((val, idx) => {
+      const col = idx + 2
+      const cell = r.getCell(col)
+      cell.value = val
+      cell.font = { name: "Calibri", size: 10 }
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: col === 2 || col === 3 || col === 4 || col === 5 || col === 9 ? "center" : col === 7 ? "right" : "left",
+        wrapText: true,
+      }
+      cell.border = {
+        top: { style: "thin", color: { argb: "FF000000" } },
+        bottom: { style: "thin", color: { argb: "FF000000" } },
+        left: { style: "thin", color: { argb: "FF000000" } },
+        right: { style: "thin", color: { argb: "FF000000" } },
+      }
+
+      // Color DECISION cell (Col 9 = I)
+      if (col === 9) {
+        const argb = getDecisionFillArgb(row.decisionCategory)
+        if (argb) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb } }
+          cell.font = {
+            name: "Calibri",
+            size: 10,
+            bold: true,
+            color: { argb: row.decisionCategory === "DISPOSED" ? "FFFFFFFF" : "FF000000" },
+          }
+        }
+      }
+    })
+
+    prevWeek = row.week
+    currentRowNum += 1
+  }
+
+  flushDateMerge(currentRowNum - 1)
+}
+
+export async function GET() {
+  const access = await getAccessInfo()
+  if (!access || !hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])) {
+    return NextResponse.json({ error: "Access denied." }, { status: 403 })
+  }
+
+  try {
+    const data = await getProductHoldReleaseData({ sheet: "ALL", sort: "asc" })
+    const wb = new ExcelJS.Workbook()
+    wb.creator = "BubblesO2 AIO System"
+    wb.created = new Date()
+
+    for (const def of SHEET_DEFS) {
+      const sheetRows = data.allRows.filter((r) => r.sheetGroup === def.id)
+      buildWorksheet(wb, def.name, sheetRows)
+    }
+
+    const buffer = await wb.xlsx.writeBuffer()
+    const today = new Date().toISOString().slice(0, 10)
+
+    return new Response(Buffer.from(buffer), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="Product-HOLD-and-RELEASE-${today}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    })
+  } catch (error) {
+    console.error("GET /api/production/product-hold-release/export error:", error)
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to export Excel workbook." },
+      { status: 500 },
+    )
+  }
+}

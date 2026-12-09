@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 
-const PRODUCTION_MODULES = ["FORMS", "HANDOVER", "PRODUCTION_STOCK", "TRANSFER_IN_HISTORY"]
+const PRODUCTION_MODULES = ["FORMS", "HANDOVER", "PRODUCTION_STOCK", "PRODUCT_HOLD_RELEASE", "TRANSFER_IN_HISTORY"]
 
 export default async function ProductionLayout({ children }: { children: React.ReactNode }) {
   const access = await getAccessInfo()

@@ -1,11 +1,14 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ClipboardList, LayoutDashboard, Database, History, FileSpreadsheet, AlertTriangle } from "lucide-react"
+import { NavLink } from "@/components/navigation/NavLink"
+import { useNavigationFeedback } from "@/components/navigation/NavigationProvider"
 
 export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDatabaseAccess?: boolean }) {
-  const pathname = usePathname()
+  const rawPathname = usePathname() || ""
+  const { pendingPath } = useNavigationFeedback()
+  const pathname = pendingPath ?? rawPathname
 
   // Match root forms, transfer-in, and daily report
   const isHome = pathname === "/forms/production" || 
@@ -16,7 +19,7 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
   return (
     <div className="mb-8 border-b border-gray-200 overflow-x-auto">
       <div className="flex space-x-8 min-w-max px-2">
-        <Link 
+        <NavLink 
           href="/forms/production"
           className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
             isHome
@@ -26,9 +29,9 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
         >
           <ClipboardList className="w-5 h-5 mr-2" />
           Forms Home
-        </Link>
+        </NavLink>
 
-        <Link 
+        <NavLink 
           href="/forms/production/stock"
           className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
             pathname.startsWith("/forms/production/stock")
@@ -38,9 +41,9 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
         >
           <History className="w-5 h-5 mr-2" />
           Production Stock
-        </Link>
+        </NavLink>
         
-        <Link
+        <NavLink
           href="/forms/dashboard"
           className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
             pathname.startsWith("/forms/dashboard")
@@ -50,9 +53,9 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
         >
           <LayoutDashboard className="w-5 h-5 mr-2" />
           Analytics
-        </Link>
+        </NavLink>
 
-        <Link 
+        <NavLink 
           href="/forms/production/hold-items"
           className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
             pathname.startsWith("/forms/production/hold-items")
@@ -62,10 +65,10 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
         >
           <AlertTriangle className="w-5 h-5 mr-2" />
           Quarantine (Hold)
-        </Link>
+        </NavLink>
 
         {role === "SUPERADMIN" && (
-          <Link 
+          <NavLink 
             href="/dashboard/export"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               pathname.startsWith("/dashboard/export")
@@ -75,11 +78,11 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
           >
             <FileSpreadsheet className="w-5 h-5 mr-2" />
             Sage X3 Export
-          </Link>
+          </NavLink>
         )}
 
         {(role === "SUPERADMIN" || hasDatabaseAccess) && (
-          <Link 
+          <NavLink 
             href="/forms/database"
             className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
               pathname.startsWith("/forms/database")
@@ -89,7 +92,7 @@ export function FormsTabs({ role, hasDatabaseAccess }: { role: string, hasDataba
           >
             <Database className="w-5 h-5 mr-2" />
             Database
-          </Link>
+          </NavLink>
         )}
       </div>
     </div>

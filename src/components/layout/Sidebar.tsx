@@ -115,6 +115,14 @@ const staffLinks: NavLink[] = [
     ],
   },
   {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+    ],
+  },
+  {
     name: "Facilities Maintenance",
     icon: Wrench,
     subLinks: [
@@ -128,7 +136,7 @@ const staffLinks: NavLink[] = [
     name: "GMP & Quality",
     icon: ClipboardCheck,
     subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -140,7 +148,7 @@ const staffLinks: NavLink[] = [
       { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
       { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
       { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
+      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
       { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
       { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
@@ -189,7 +197,7 @@ const staffLinks: NavLink[] = [
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
   { name: "PMC (Preventive Maintenance Calendar)", href: "/reminders", icon: CalendarClock, module: "REMINDERS" },
-  { name: "Assets", href: "/dashboard/assets", icon: Package, modules: ["ASSETS", "ASSETS_SETTINGS"] },
+  { name: "Assets", href: "/dashboard/assets", icon: Package, module: "ASSETS" },
   { name: "Settings", href: "/settings", icon: Settings },
 ]
 
@@ -208,6 +216,14 @@ const adminLinks: NavLink[] = [
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
+    ],
+  },
+  {
+    name: "Corporate",
+    icon: Building2,
+    subLinks: [
+      { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
     ],
   },
   {

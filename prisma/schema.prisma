@@ -86,6 +86,9 @@ model User {
   bdAdvanceRequests             BdAdvanceRequest[]     @relation("BdAdvanceRequester")
   bdClaimRequests               BdClaimRequest[]       @relation("BdClaimRequester")
   preparedBdQuotations          BdQuotation[]          @relation("BdQuotationPreparer")
+
+  // Corporate Department Relations
+  corporateSyncRuns           CorporateSyncRun[]      @relation("CorporateSyncTrigger")
 }
 
 model Branch {
@@ -4300,4 +4303,176 @@ model BdQuotationItem {
   quotation BdQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 
   @@index([quotationId, sortOrder])
+}
+
+// ==========================================
+// CORPORATE DEPARTMENT — EXECUTIVE DIRECTORY
+// ==========================================
+
+enum CorporateExtractionMode {
+  AUTO_HYBRID
+  DIRECT_URL
+  WEB_SEARCH
+  MANUAL_ONLY
+}
+
+enum CorporateSourceRole {
+  MANAGEMENT_TEAM
+  STAFF_DIRECTORY
+  ORG_CHART
+  GENERAL
+}
+
+enum ExecutiveSeniority {
+  BOARD
+  C_SUITE
+  SENIOR_MANAGEMENT
+  DIRECTOR_HEAD
+  OFFICER
+}
+
+enum ExecutiveStatus {
+  ACTIVE
+  NEEDS_VERIFICATION
+  INACTIVE
+}
+
+enum CorporateSyncStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+  BLOCKED
+}
+
+enum ExecutiveChangeType {
+  ADDED
+  TITLE_CHANGED
+  CONTACT_CHANGED
+  DIVISION_CHANGED
+  MISSING_FROM_SOURCE
+  REACTIVATED
+}
+
+model CorporateOrganization {
+  id                    String                  @id @default(uuid())
+  code                  String                  @unique
+  name                  String
+  shortName             String
+  category              String                  @default("GOVERNMENT_AGENCY")
+  officialDomain        String?
+  extractionMode        CorporateExtractionMode @default(AUTO_HYBRID)
+  includeOnlyExecutives Boolean                 @default(true)
+  customInstructions    String?
+  isActive              Boolean                 @default(true)
+  lastSyncedAt          DateTime?
+  lastSyncStatus        CorporateSyncStatus?
+  lastSyncMessage       String?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  sourceUrls            CorporateSourceUrl[]
+  executives            CorporateExecutive[]
+  syncRuns              CorporateSyncRun[]
+  changes               CorporateExecutiveChange[]
+
+  @@index([isActive])
+  @@index([category])
+  @@map("corporate_organizations")
+}
+
+model CorporateSourceUrl {
+  id             String                @id @default(uuid())
+  organizationId String
+  organization   CorporateOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  url            String
+  role           CorporateSourceRole   @default(MANAGEMENT_TEAM)
+  adapterKey     String?
+  isActive       Boolean               @default(true)
+  lastHttpStatus Int?
+  lastFetchedAt  DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([organizationId])
+  @@map("corporate_source_urls")
+}
+
+model CorporateExecutive {
+  id             String                @id @default(uuid())
+  organizationId String
+  organization   CorporateOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salutation     String?
+  fullName       String
+  normalizedName String
+  designation    String
+  division       String?
+  seniority      ExecutiveSeniority    @default(SENIOR_MANAGEMENT)
+  email          String?
+  phone          String?
+  officeLocation String?
+  sourceUrl      String?
+  confidence     String                @default("HIGH") // HIGH, MEDIUM, LOW
+  status         ExecutiveStatus       @default(ACTIVE)
+  manuallyEdited Boolean               @default(false)
+  notes          String?
+  firstSeenAt    DateTime              @default(now())
+  lastSeenAt     DateTime              @default(now())
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  changes        CorporateExecutiveChange[]
+
+  @@unique([organizationId, normalizedName])
+  @@index([organizationId])
+  @@index([status])
+  @@index([seniority])
+  @@map("corporate_executives")
+}
+
+model CorporateSyncRun {
+  id             String                @id @default(uuid())
+  organizationId String
+  organization   CorporateOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggeredById  String?
+  triggeredBy    User?                 @relation("CorporateSyncTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+  status         CorporateSyncStatus   @default(RUNNING)
+  methodUsed     String?
+  addedCount     Int                   @default(0)
+  updatedCount   Int                   @default(0)
+  unchangedCount Int                   @default(0)
+  flaggedCount   Int                   @default(0)
+  durationMs     Int?
+  errorMessage   String?
+  warnings       Json                  @default("[]")
+  startedAt      DateTime              @default(now())
+  completedAt    DateTime?
+
+  changes        CorporateExecutiveChange[]
+
+  @@index([organizationId])
+  @@index([startedAt])
+  @@map("corporate_sync_runs")
+}
+
+model CorporateExecutiveChange {
+  id             String                @id @default(uuid())
+  syncRunId      String?
+  syncRun        CorporateSyncRun?     @relation(fields: [syncRunId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   CorporateOrganization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  executiveId    String?
+  executive      CorporateExecutive?   @relation(fields: [executiveId], references: [id], onDelete: SetNull)
+  executiveName  String
+  changeType     ExecutiveChangeType
+  fieldName      String?
+  oldValue       String?
+  newValue       String?
+  createdAt      DateTime              @default(now())
+
+  @@index([organizationId])
+  @@index([syncRunId])
+  @@index([executiveId])
+  @@index([createdAt])
+  @@map("corporate_executive_changes")
 }

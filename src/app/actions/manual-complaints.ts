@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccessInfo, canViewCustomerCare, canManageCustomerCare } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import { ManualComplaintPriority, ManualComplaintStatus } from "@prisma/client"
+import { toBdUpper, toBdUpperOrNull } from "@/lib/business-development/text"
 
 export type CreateManualComplaintInput = {
   customerName: string
@@ -73,9 +74,9 @@ export async function createManualComplaint(input: CreateManualComplaintInput) {
     return { success: false, error: "Unauthorized: Customer Care Management access required" }
   }
 
-  const cleanName = input.customerName?.trim()
-  const cleanNumber = input.customerNumber?.trim()
-  const cleanComplaint = input.mainComplaint?.trim()
+  const cleanName = toBdUpper(input.customerName)
+  const cleanNumber = toBdUpper(input.customerNumber)
+  const cleanComplaint = toBdUpper(input.mainComplaint)
 
   if (!cleanName || !cleanNumber || !cleanComplaint) {
     return { success: false, error: "Customer Name, Customer Number, and Main Complaint are required." }
@@ -95,7 +96,7 @@ export async function createManualComplaint(input: CreateManualComplaintInput) {
         priority: input.priority || ManualComplaintPriority.YELLOW,
         status: input.status || ManualComplaintStatus.OPEN,
         picHandling: input.picHandling?.trim() || "Zara - Customer Careline",
-        resolutionNotes: input.resolutionNotes?.trim() || null,
+        resolutionNotes: toBdUpperOrNull(input.resolutionNotes),
         createdById: session?.user?.id || null,
         resolvedAt: input.status === ManualComplaintStatus.CLOSED ? new Date() : null,
       },
@@ -218,8 +219,8 @@ export async function updateManualComplaint(
         priority: data.priority !== undefined ? data.priority : existing.priority,
         picHandling: data.picHandling !== undefined ? data.picHandling : existing.picHandling,
         customerPlatform: data.customerPlatform !== undefined ? data.customerPlatform : existing.customerPlatform,
-        resolutionNotes: data.resolutionNotes !== undefined ? data.resolutionNotes : existing.resolutionNotes,
-        mainComplaint: data.mainComplaint !== undefined ? data.mainComplaint : existing.mainComplaint,
+        resolutionNotes: data.resolutionNotes !== undefined ? toBdUpper(data.resolutionNotes) : existing.resolutionNotes,
+        mainComplaint: data.mainComplaint !== undefined ? toBdUpper(data.mainComplaint) : existing.mainComplaint,
         customerSocials: data.customerSocials !== undefined ? data.customerSocials : existing.customerSocials,
         resolvedAt: isNowClosing && !wasClosed ? new Date() : !isNowClosing ? null : existing.resolvedAt,
       },

@@ -13,9 +13,14 @@ export const BD_MODULES = {
   approverHr: "BD_APPROVER_HR",
   approverFinance: "BD_APPROVER_FINANCE",
   approverMd: "BD_APPROVER_MD",
+  carManage: "BD_CAR_MANAGE",
 } as const
 
-export const ALL_BD_MODULES: string[] = Object.values(BD_MODULES)
+/**
+ * Modules that open the BD dashboard. Car admins are left out on purpose: the dashboard shows claim and
+ * advance amounts, and looking after car keys does not need those.
+ */
+export const ALL_BD_MODULES: string[] = Object.values(BD_MODULES).filter((id) => id !== "BD_CAR_MANAGE")
 
 export const BD_APPROVER_MODULES: string[] = [
   BD_MODULES.adminCheck,
@@ -123,6 +128,10 @@ export function canAccessBdClaims(access: AccessInfo | null): boolean {
       BD_MODULES.approverMd,
     ])
   )
+}
+
+export function canManageBdCars(access: AccessInfo | null): boolean {
+  return hasBdRole(access, "carManage")
 }
 
 export function hasBdRole(access: AccessInfo | null, moduleKey: keyof typeof BD_MODULES): boolean {

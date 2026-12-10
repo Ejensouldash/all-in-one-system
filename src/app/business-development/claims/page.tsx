@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
+import { formatMalaysiaDate, formatMalaysiaDateTime } from "@/lib/dateTime"
 import { canAccessBdClaims, hasBdRole } from "@/lib/business-development/access"
 import { BdClaimsClient } from "./BdClaimsClient"
 
@@ -8,124 +9,170 @@ export const metadata = {
   title: "Staff Claims & TEV — Business Development | Bubbles O2 AIO",
 }
 
-export default async function BdClaimsPage() {
+export default async function BdClaimsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ advance?: string | string[] }>
+}) {
   const access = await getAccessInfo()
   if (!access) redirect("/login")
   if (!canAccessBdClaims(access)) redirect("/dashboard")
 
-  const [claims, approvedAdvances] = await Promise.all([
+  const { advance } = await searchParams
+
+  const [claims, advances] = await Promise.all([
     prisma.bdClaimRequest.findMany({
       orderBy: { createdAt: "desc" },
       take: 150,
-      include: {
-        items: { orderBy: { sortOrder: "asc" } },
-        receipts: { orderBy: { createdAt: "asc" } },
-        advanceRequest: { select: { id: true, referenceNo: true, totalAmount: true, eventName: true, destination: true } },
-        approvalLogs: { orderBy: { createdAt: "asc" } },
+      // Signature images are large and never shown here, so the columns are picked one by one.
+      select: {
+        id: true,
+        referenceNo: true,
+        companyEntity: true,
+        advanceRequestId: true,
+        requesterId: true,
+        requesterName: true,
+        department: true,
+        personTeamLabel: true,
+        eventName: true,
+        venue: true,
+        eventDateFrom: true,
+        eventDateTo: true,
+        totalExpenses: true,
+        advanceClaimTotal: true,
+        balanceToClaim: true,
+        remarks: true,
+        status: true,
+        rejectionReason: true,
+        amendmentNotes: true,
+        submittedAt: true,
+        advanceRequest: { select: { referenceNo: true } },
+        items: {
+          orderBy: { sortOrder: "asc" },
+          select: { id: true, expenseDate: true, category: true, description: true, staffName: true, amount: true },
+        },
+        receipts: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, fileName: true, isTngStatement: true },
+        },
+        approvalLogs: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, action: true, actorName: true, remarks: true, createdAt: true },
+        },
       },
     }),
+    // An advance can be settled once. Those already in a claim are left out, except where that claim
+    // came back for editing and still needs its own advance in the list.
     prisma.bdAdvanceRequest.findMany({
-      where: { status: { in: ["APPROVED", "PENDING_FINANCE"] } },
+      where: {
+        status: { in: ["APPROVED", "PENDING_FINANCE"] },
+        OR: [
+          { claims: { none: { status: { not: "REJECTED" } } } },
+          { claims: { some: { status: "RETURNED_FOR_AMENDMENT" } } },
+        ],
+      },
       orderBy: { createdAt: "desc" },
-      take: 60,
-      include: { participants: { orderBy: { sortOrder: "asc" } } },
+      take: 100,
+      select: {
+        id: true,
+        referenceNo: true,
+        companyEntity: true,
+        requesterName: true,
+        department: true,
+        personLabel: true,
+        eventName: true,
+        destination: true,
+        activityDateFrom: true,
+        activityDateTo: true,
+        accommodationAmount: true,
+        accommodationNote: true,
+        tollParkingAmount: true,
+        tollParkingNote: true,
+        petrolDieselAmount: true,
+        petrolDieselNote: true,
+        mealAllowanceTotal: true,
+        sampleAllocationAmount: true,
+        otherAmount: true,
+        totalAmount: true,
+        participants: {
+          orderBy: { sortOrder: "asc" },
+          select: { staffName: true, dailyRate: true, daysCount: true, amount: true },
+        },
+        claims: { where: { status: { not: "REJECTED" } }, select: { id: true }, take: 1 },
+      },
     }),
   ])
 
-  const serializedClaims = claims.map((c) => ({
-    id: c.id,
-    referenceNo: c.referenceNo,
-    companyEntity: c.companyEntity,
-    submissionMode: c.submissionMode as "INDIVIDUAL" | "TEAM_EVENT_TEV",
-    advanceRequestId: c.advanceRequestId,
-    advanceReferenceNo: c.advanceRequest?.referenceNo || null,
-    requesterId: c.requesterId,
-    requesterName: c.requesterName,
-    department: c.department,
-    personTeamLabel: c.personTeamLabel || "",
-    eventName: c.eventName || "",
-    venue: c.venue || "",
-    eventDateFrom: c.eventDateFrom ? c.eventDateFrom.toISOString().slice(0, 10) : "",
-    eventDateTo: c.eventDateTo ? c.eventDateTo.toISOString().slice(0, 10) : "",
-    totalExpenses: c.totalExpenses,
-    advanceClaimTotal: c.advanceClaimTotal,
-    balanceToClaim: c.balanceToClaim,
-    remarks: c.remarks || "",
-    status: c.status,
-    rejectionReason: c.rejectionReason,
-    amendmentNotes: c.amendmentNotes,
-    submittedAt: c.submittedAt.toISOString().slice(0, 10),
-    adminCheckerName: c.adminCheckerName,
-    adminCheckedAt: c.adminCheckedAt ? c.adminCheckedAt.toISOString().slice(0, 10) : null,
-    hodApproverName: c.hodApproverName,
-    hodApprovedAt: c.hodApprovedAt ? c.hodApprovedAt.toISOString().slice(0, 10) : null,
-    hrReviewerName: c.hrReviewerName,
-    hrReviewedAt: c.hrReviewedAt ? c.hrReviewedAt.toISOString().slice(0, 10) : null,
-    accountantName: c.accountantName,
-    accountantApprovedAt: c.accountantApprovedAt ? c.accountantApprovedAt.toISOString().slice(0, 10) : null,
-    mdApproverName: c.mdApproverName,
-    mdApprovedAt: c.mdApprovedAt ? c.mdApprovedAt.toISOString().slice(0, 10) : null,
-    items: c.items.map((i) => ({
-      id: i.id,
-      expenseDate: i.expenseDate ? i.expenseDate.toISOString().slice(0, 10) : "",
-      category: i.category,
-      description: i.description,
-      staffName: i.staffName || "",
-      timeWindowNote: i.timeWindowNote || "",
-      amount: i.amount,
-      advanceDeductedAmount: i.advanceDeductedAmount,
-    })),
-    receipts: c.receipts.map((r) => ({
-      id: r.id,
-      category: r.category,
-      fileName: r.fileName,
-      isTngStatement: r.isTngStatement,
-    })),
-  }))
-
-  const advanceOptions = approvedAdvances.map((a) => ({
-    id: a.id,
-    referenceNo: a.referenceNo,
-    eventName: a.eventName || a.destination,
-    destination: a.destination,
-    dateFrom: a.activityDateFrom.toISOString().slice(0, 10),
-    dateTo: a.activityDateTo.toISOString().slice(0, 10),
-    totalAmount: a.totalAmount,
-    submissionMode: a.submissionMode,
-    participants: a.participants.map((p) => ({
-      staffName: p.staffName,
-      dailyRate: p.dailyRate,
-      daysCount: p.daysCount,
-      amount: p.amount,
-    })),
-  }))
+  const toDay = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : "")
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-4">
-        <p className="text-xs font-black uppercase tracking-[0.24em] text-teal-700">
-          Business Development • Admin Management
-        </p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
-          Staff Claim &amp; Travel Expenses Voucher (TEV)
-        </h1>
+    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
+      <header className="mb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Claims &amp; TEV</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Digital receipt submission (no hard copy required), automatic Advance reconciliation, and governed 6-stage route: Admin Check → HOD → HR → Accountant → DM / MD → Landscape PDF.
+          Goes to HOD, HR, Accountant, then GM / MD. Attach photos or PDFs of receipts; no hard copy needed.
         </p>
       </header>
 
       <BdClaimsClient
-        claims={serializedClaims}
-        advanceOptions={advanceOptions}
+        claims={claims.map((c) => ({
+          id: c.id,
+          referenceNo: c.referenceNo,
+          companyEntity: c.companyEntity,
+          advanceRequestId: c.advanceRequestId || "",
+          advanceReferenceNo: c.advanceRequest?.referenceNo || null,
+          requesterId: c.requesterId,
+          requesterName: c.requesterName,
+          department: c.department,
+          personTeamLabel: c.personTeamLabel || "",
+          eventName: c.eventName || "",
+          venue: c.venue || "",
+          eventDateFrom: toDay(c.eventDateFrom),
+          eventDateTo: toDay(c.eventDateTo),
+          totalExpenses: c.totalExpenses,
+          advanceClaimTotal: c.advanceClaimTotal,
+          balanceToClaim: c.balanceToClaim,
+          remarks: c.remarks || "",
+          status: c.status,
+          rejectionReason: c.rejectionReason,
+          amendmentNotes: c.amendmentNotes,
+          submittedAt: formatMalaysiaDate(c.submittedAt),
+          items: c.items.map((i) => ({
+            ...i,
+            expenseDate: toDay(i.expenseDate),
+            staffName: i.staffName || "",
+          })),
+          receipts: c.receipts,
+          logs: c.approvalLogs.map((l) => ({
+            id: l.id,
+            action: l.action,
+            actorName: l.actorName,
+            remarks: l.remarks,
+            at: formatMalaysiaDateTime(l.createdAt, false),
+          })),
+        }))}
+        advances={advances.map(({ claims: usedIn, ...a }) => ({
+          ...a,
+          eventName: a.eventName || "",
+          personLabel: a.personLabel || a.requesterName,
+          accommodationNote: a.accommodationNote || "",
+          tollParkingNote: a.tollParkingNote || "",
+          petrolDieselNote: a.petrolDieselNote || "",
+          activityDateFrom: toDay(a.activityDateFrom),
+          activityDateTo: toDay(a.activityDateTo),
+          usedInClaimId: usedIn[0]?.id || null,
+        }))}
+        startWithAdvanceId={typeof advance === "string" ? advance : null}
         currentUser={{
           id: access.userId,
-          name: access.name || "BD Staff",
+          name: access.name || "",
           department: access.unitName || "BUSINESS DEVELOPMENT & SALES",
-          isAdmin: hasBdRole(access, "adminCheck"),
+          hasSignature: Boolean(access.signatureUrl),
           isHod: hasBdRole(access, "approverHod"),
           isHr: hasBdRole(access, "approverHr"),
           isFinance: hasBdRole(access, "approverFinance"),
           isMd: hasBdRole(access, "approverMd"),
+          isAdmin: hasBdRole(access, "adminCheck"),
           isSuperAdmin: access.isSuperAdmin,
         }}
       />

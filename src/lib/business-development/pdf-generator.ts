@@ -9,6 +9,7 @@ import { getSignatureBufferFromR2 } from "@/lib/signature-storage"
 import { BdAdvancePdfDocument } from "@/lib/pdf/BdAdvancePdfDocument"
 import { BdClaimPdfDocument } from "@/lib/pdf/BdClaimPdfDocument"
 import { BdQuotationPdfDocument } from "@/lib/pdf/BdQuotationPdfDocument"
+import { isoDotDate, isoDotDateRange, isoLongDateRange } from "@/lib/pdf/bdIsoFormat"
 
 async function loadLogoDataUrl(): Promise<string | undefined> {
   try {
@@ -47,55 +48,21 @@ export async function renderBdAdvancePdfById(id: string) {
   })
   if (!adv) throw new Error("Advance Request not found")
 
-  const [logoUrl, requesterSignature, hodSignature, cooSignature] = await Promise.all([
+  const [logoUrl, requesterSignature, hodSignature] = await Promise.all([
     loadLogoDataUrl(),
     resolveSig(adv.requesterSignature, adv.requesterId),
     resolveSig(adv.hodSignature, adv.hodApproverId),
-    resolveSig(adv.cooSignature, adv.cooApproverId),
   ])
 
   const buffer = await renderToBuffer(
     React.createElement(BdAdvancePdfDocument, {
       data: {
-        referenceNo: adv.referenceNo,
-        companyEntity: adv.companyEntity,
-        submissionMode: adv.submissionMode,
-        requesterName: adv.requesterName,
-        staffNo: adv.staffNo,
-        icNo: adv.icNo,
-        phone: adv.phone,
-        position: adv.position,
-        division: adv.division,
-        department: adv.department,
-        deptCode: adv.deptCode,
-        eventName: adv.eventName,
-        destination: adv.destination,
-        activityDateFrom: fmtDate(adv.activityDateFrom),
-        activityDateTo: fmtDate(adv.activityDateTo),
-        personLabel: adv.personLabel,
-        accommodationAmount: adv.accommodationAmount,
-        mealAllowanceTotal: adv.mealAllowanceTotal,
-        tollParkingAmount: adv.tollParkingAmount,
-        petrolDieselAmount: adv.petrolDieselAmount,
-        sampleAllocationAmount: adv.sampleAllocationAmount,
-        otherAmount: adv.otherAmount,
-        totalAmount: adv.totalAmount,
-        requiresCooApproval: adv.requiresCooApproval,
-        remarks: adv.remarks,
-        status: adv.status,
-        submittedAt: fmtDate(adv.submittedAt),
+        ...adv,
+        activityDate: isoLongDateRange(adv.activityDateFrom, adv.activityDateTo),
+        requestedAt: isoDotDate(adv.submittedAt),
         requesterSignature,
-        hodApproverName: adv.hodApproverName,
         hodSignature,
-        hodApprovedAt: fmtDate(adv.hodApprovedAt),
-        cooApproverName: adv.cooApproverName,
-        cooSignature,
-        cooApprovedAt: fmtDate(adv.cooApprovedAt),
-        financeProcessorName: adv.financeProcessorName,
-        financeProcessedAt: fmtDate(adv.financeProcessedAt),
-        cashReceivedBy: adv.cashReceivedBy,
-        cashReceivedAt: fmtDate(adv.cashReceivedAt),
-        participants: adv.participants,
+        hodApprovedAt: isoDotDate(adv.hodApprovedAt),
         logoUrl,
       },
     }) as unknown as React.ReactElement<DocumentProps>,
@@ -107,11 +74,7 @@ export async function renderBdAdvancePdfById(id: string) {
 export async function renderBdClaimPdfById(id: string) {
   const claim = await prisma.bdClaimRequest.findUnique({
     where: { id },
-    include: {
-      items: { orderBy: { sortOrder: "asc" } },
-      receipts: true,
-      advanceRequest: { select: { referenceNo: true } },
-    },
+    include: { items: { orderBy: { sortOrder: "asc" } } },
   })
   if (!claim) throw new Error("Claim Request not found")
 
@@ -128,48 +91,19 @@ export async function renderBdClaimPdfById(id: string) {
   const buffer = await renderToBuffer(
     React.createElement(BdClaimPdfDocument, {
       data: {
-        referenceNo: claim.referenceNo,
-        companyEntity: claim.companyEntity,
-        submissionMode: claim.submissionMode,
-        requesterName: claim.requesterName,
-        department: claim.department,
-        personTeamLabel: claim.personTeamLabel,
-        eventName: claim.eventName,
-        venue: claim.venue,
-        eventDateFrom: fmtDate(claim.eventDateFrom),
-        eventDateTo: fmtDate(claim.eventDateTo),
-        advanceReferenceNo: claim.advanceRequest?.referenceNo || null,
-        totalExpenses: claim.totalExpenses,
-        advanceClaimTotal: claim.advanceClaimTotal,
-        balanceToClaim: claim.balanceToClaim,
-        remarks: claim.remarks,
-        status: claim.status,
-        submittedAt: fmtDate(claim.submittedAt),
+        ...claim,
+        eventPeriod: isoDotDateRange(claim.eventDateFrom, claim.eventDateTo),
+        submittedAt: isoDotDate(claim.submittedAt),
         requesterSignature,
-        adminCheckerName: claim.adminCheckerName,
-        adminCheckedAt: fmtDate(claim.adminCheckedAt),
-        hodApproverName: claim.hodApproverName,
         hodSignature,
-        hodApprovedAt: fmtDate(claim.hodApprovedAt),
-        hrReviewerName: claim.hrReviewerName,
+        hodApprovedAt: isoDotDate(claim.hodApprovedAt),
         hrSignature,
-        hrReviewedAt: fmtDate(claim.hrReviewedAt),
-        accountantName: claim.accountantName,
+        hrReviewedAt: isoDotDate(claim.hrReviewedAt),
         accountantSignature,
-        accountantApprovedAt: fmtDate(claim.accountantApprovedAt),
-        mdApproverName: claim.mdApproverName,
+        accountantApprovedAt: isoDotDate(claim.accountantApprovedAt),
         mdSignature,
-        mdApprovedAt: fmtDate(claim.mdApprovedAt),
-        items: claim.items.map((item) => ({
-          expenseDate: fmtDate(item.expenseDate),
-          category: item.category,
-          description: item.description,
-          staffName: item.staffName,
-          timeWindowNote: item.timeWindowNote,
-          amount: item.amount,
-          advanceDeductedAmount: item.advanceDeductedAmount,
-        })),
-        receiptsCount: claim.receipts.length,
+        mdApprovedAt: isoDotDate(claim.mdApprovedAt),
+        items: claim.items.map((item) => ({ ...item, expenseDate: isoDotDate(item.expenseDate) })),
         logoUrl,
       },
     }) as unknown as React.ReactElement<DocumentProps>,

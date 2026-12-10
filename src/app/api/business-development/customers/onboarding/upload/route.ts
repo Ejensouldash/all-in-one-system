@@ -13,6 +13,7 @@ import {
   generateNextRegistrationNo,
 } from "@/lib/business-development/customer-onboarding"
 import { buildBdObjectKey, uploadBdFileToR2 } from "@/lib/business-development/r2-storage"
+import { toBdUpper } from "@/lib/business-development/text"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     const requestedPicId = (formData.get("assignedPicId") as string | null)?.trim() || ""
-    const remarksInput = (formData.get("remarks") as string | null)?.trim() || ""
+    const remarksInput = toBdUpper(formData.get("remarks") as string | null)
     const skipExtract = formData.get("skipExtract") === "true"
 
     const buffer = Buffer.from(await file.arrayBuffer())
@@ -151,7 +152,7 @@ export async function POST(request: NextRequest) {
       data: {
         registrationId: registration.id,
         category: docCategory,
-        title: `New Customer PDF — ${extracted.companyName}`,
+        title: `NEW CUSTOMER PDF — ${extracted.companyName}`,
         documentNumber: registrationNo,
         paymentTerms: extracted.financial.paymentTermsRequested || null,
         fileName,

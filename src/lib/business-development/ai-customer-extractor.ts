@@ -3,6 +3,7 @@ import "server-only"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { GEMINI_MODEL, parseAiJsonResponse } from "@/lib/ai/gemini"
 import { parseCreditTermDays } from "./customer-onboarding"
+import { upperBdFields } from "./text"
 
 export const CUSTOMER_AI_PRIMARY_MODEL = "gemini-4-hydrogen"
 export const CUSTOMER_AI_FALLBACK_MODEL = "gemini-3.8-flash"
@@ -265,7 +266,7 @@ export function normalizeExtractedCustomerRegistration(
     .replace(/[_-]+/g, " ")
     .trim()
 
-  return {
+  return upperBdFields({
     documentCategory,
     companyName: str(obj.companyName) || fallbackCompanyName,
     tradingName: str(obj.tradingName),
@@ -306,7 +307,7 @@ export function normalizeExtractedCustomerRegistration(
     remarks: str(obj.remarks),
     confidence,
     warnings,
-  }
+  })
 }
 
 export async function extractNewCustomerPdfWithAi(

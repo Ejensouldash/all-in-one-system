@@ -119,12 +119,12 @@ export function ManualComplaintEditModal({
 
     const platformToSave =
       customerPlatform === "Other (Please Specify)"
-        ? customPlatform.trim() || "Other"
+        ? customPlatform.trim().toUpperCase() || "Other"
         : customerPlatform
 
     const picToSave =
       picHandling === "Other"
-        ? customPic.trim() || "Customer Care"
+        ? customPic.trim().toUpperCase() || "Customer Care"
         : picHandling
 
     setIsSaving(true)
@@ -294,6 +294,7 @@ export function ManualComplaintEditModal({
               <div className="relative">
                 <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                    data-keep-case
                   type="text"
                   value={customerSocials}
                   onChange={(e) => setCustomerSocials(e.target.value)}

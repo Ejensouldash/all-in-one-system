@@ -4,6 +4,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai"
 import { GEMINI_MODEL } from "@/lib/ai/gemini"
 import { generateGeminiJson } from "@/lib/sales-ordering/gemini-json"
 import { normalizeBdSku } from "./constants"
+import { upperBdFields } from "./text"
 
 export type BdExtractedDocument = {
   category:
@@ -140,7 +141,7 @@ export function normalizeBdExtractedDocument(raw: unknown, fallbackFileName = "D
 
   const confidence = Math.max(0, Math.min(1, num(obj.confidence) || 0.7))
 
-  return {
+  return upperBdFields({
     category,
     title: str(obj.title) || fallbackFileName.replace(/\.[^.]+$/, ""),
     customerName: str(obj.customerName),
@@ -156,7 +157,7 @@ export function normalizeBdExtractedDocument(raw: unknown, fallbackFileName = "D
     remarks: str(obj.remarks),
     confidence,
     warnings,
-  }
+  })
 }
 
 export async function extractBdDocumentWithAi(

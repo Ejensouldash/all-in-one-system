@@ -89,26 +89,49 @@ export const BD_CLAIM_CATEGORIES = [
   { id: "OTHERS_TOLL_PARKING_TAXI", label: "Others (Toll / Parking / Taxi)" },
 ] as const
 
-export const BD_ADVANCE_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
+const BD_CLOSED_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
   DRAFT: { label: "Draft", badgeClass: "bg-slate-100 text-slate-700" },
-  PENDING_HOD: { label: "Pending HOD", badgeClass: "bg-amber-50 text-amber-800" },
-  PENDING_COO: { label: "Pending COO (Sample)", badgeClass: "bg-purple-50 text-purple-800" },
-  PENDING_FINANCE: { label: "Pending Finance", badgeClass: "bg-cyan-50 text-cyan-800" },
-  APPROVED: { label: "Approved & Processed", badgeClass: "bg-emerald-50 text-emerald-700" },
+  APPROVED: { label: "Approved", badgeClass: "bg-emerald-50 text-emerald-700" },
   REJECTED: { label: "Rejected", badgeClass: "bg-rose-50 text-rose-700" },
-  RETURNED_FOR_AMENDMENT: { label: "Returned for Amendment", badgeClass: "bg-blue-50 text-blue-700" },
+  RETURNED_FOR_AMENDMENT: { label: "Returned to edit", badgeClass: "bg-blue-50 text-blue-700" },
 }
 
-export const BD_CLAIM_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
-  DRAFT: { label: "Draft", badgeClass: "bg-slate-100 text-slate-700" },
-  PENDING_ADMIN_CHECK: { label: "Pending Admin Check", badgeClass: "bg-sky-50 text-sky-800" },
-  PENDING_HOD: { label: "Pending HOD", badgeClass: "bg-amber-50 text-amber-800" },
-  PENDING_HR: { label: "Pending HR Review", badgeClass: "bg-violet-50 text-violet-800" },
-  PENDING_ACCOUNTANT: { label: "Pending Accountant", badgeClass: "bg-cyan-50 text-cyan-800" },
-  PENDING_MD: { label: "Pending DM / MD Final", badgeClass: "bg-indigo-50 text-indigo-800" },
-  APPROVED: { label: "Approved & Filed", badgeClass: "bg-emerald-50 text-emerald-700" },
-  REJECTED: { label: "Rejected", badgeClass: "bg-rose-50 text-rose-700" },
-  RETURNED_FOR_AMENDMENT: { label: "Returned for Amendment", badgeClass: "bg-blue-50 text-blue-700" },
+export type BdStage = { status: string; label: string }
+
+/** Advance: HOD → COO (only when samples are bought) → Finance. */
+export function bdAdvanceStages(requiresCooApproval: boolean): BdStage[] {
+  return [
+    { status: "PENDING_HOD", label: "HOD" },
+    ...(requiresCooApproval ? [{ status: "PENDING_COO", label: "COO" }] : []),
+    { status: "PENDING_FINANCE", label: "Finance" },
+  ]
+}
+
+/** Claim / TEV: the same four signatures as the ISO form, in order. */
+export const BD_CLAIM_STAGES: BdStage[] = [
+  { status: "PENDING_HOD", label: "HOD" },
+  { status: "PENDING_HR", label: "HR" },
+  { status: "PENDING_ACCOUNTANT", label: "Accountant" },
+  { status: "PENDING_MD", label: "GM / MD" },
+]
+
+/** One status line for a request, e.g. "Waiting for HOD · 1 of 4". */
+export function describeBdStatus(rawStatus: string, stages: BdStage[]): { label: string; badgeClass: string } {
+  // Claims filed before the Admin Check stage was dropped are waiting for HOD.
+  const status = rawStatus === "PENDING_ADMIN_CHECK" ? "PENDING_HOD" : rawStatus
+  const index = stages.findIndex((stage) => stage.status === status)
+  if (index >= 0) {
+    return {
+      label: `Waiting for ${stages[index].label} · ${index + 1} of ${stages.length}`,
+      badgeClass: "bg-amber-50 text-amber-800",
+    }
+  }
+  return (
+    BD_CLOSED_STATUS_META[status] || {
+      label: status.replace(/_/g, " "),
+      badgeClass: "bg-slate-100 text-slate-700",
+    }
+  )
 }
 
 /**

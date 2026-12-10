@@ -96,7 +96,7 @@ export async function POST(
       where: { id: doc.id },
       data: {
         category: docCategory,
-        title: `New Customer PDF — ${extracted.companyName}`,
+        title: `NEW CUSTOMER PDF — ${extracted.companyName}`,
         paymentTerms: extracted.financial.paymentTermsRequested || null,
         aiExtractedJson: extracted as unknown as Prisma.InputJsonValue,
         aiConfidence: extracted.confidence,

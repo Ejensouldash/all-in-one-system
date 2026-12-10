@@ -18,6 +18,7 @@ import {
   Video,
   Truck,
   Receipt,
+  Car,
   Wallet,
 } from "lucide-react"
 
@@ -96,8 +97,8 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       },
       {
         id: "BD_ADMIN_CHECK",
-        name: "BD Admin Completeness Check",
-        description: "Perform first-stage completeness verification on staff claims and coordinate filing/routing (separate from approval).",
+        name: "BD Admin",
+        description: "View all claims and advances, add receipts for staff, and manage customer filing and PO records. Not an approval step.",
         icon: ClipboardCheck,
       },
       {
@@ -129,6 +130,12 @@ const MODULE_CATEGORIES: CategoryDef[] = [
         name: "BD Approver — DM / GM / MD Final Approval",
         description: "Grant final Management / Managing Director approval on Staff Claims / TEV and trigger final PDF auto-filing.",
         icon: Crown,
+      },
+      {
+        id: "BD_CAR_MANAGE",
+        name: "Car Requests",
+        description: "Approve car requests, confirm returned keys, and manage the car list. Does not show claims or advances.",
+        icon: Car,
       },
       {
         id: "CUSTOMER_CARE_VIEW",

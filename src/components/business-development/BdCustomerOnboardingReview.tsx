@@ -616,6 +616,7 @@ export function BdCustomerOnboardingReview({
                 disabled={isLocked}
               />
               <FieldInput
+                keepCase
                 label="Invoice / Company Email"
                 value={form.emailInvoice}
                 onChange={(v) => updateField("emailInvoice", v)}
@@ -755,6 +756,7 @@ export function BdCustomerOnboardingReview({
                       }
                     />
                     <FieldInput
+                      keepCase
                       label="Email"
                       value={c.email}
                       disabled={isLocked}
@@ -1202,12 +1204,15 @@ function FieldInput({
   onChange,
   disabled,
   className = "",
+  keepCase,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   className?: string
+  /** Emails are the one thing BD does not store in capitals. */
+  keepCase?: boolean
 }) {
   return (
     <div className={className}>
@@ -1216,6 +1221,7 @@ function FieldInput({
       </label>
       <input
         type="text"
+        data-keep-case={keepCase || undefined}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}

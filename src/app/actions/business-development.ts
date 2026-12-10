@@ -14,10 +14,12 @@ import {
   hasBdRole,
 } from "@/lib/business-development/access"
 import {
+  BD_CLAIM_CATEGORIES,
   computeClaimReconciliation,
   normalizeBdSku,
 } from "@/lib/business-development/constants"
 import { recalculateBdOrderTracking } from "@/lib/business-development/filing-linker"
+import { joinNames, toBdUpper, toBdUpperOrNull } from "@/lib/business-development/text"
 import { notifyBdApprovalStage } from "@/lib/business-development/notifications"
 import { buildBdObjectKey, uploadBdFileToR2 } from "@/lib/business-development/r2-storage"
 import {
@@ -49,7 +51,7 @@ export async function updateCustomerRegistrationTracking(input: {
     return { success: false, error: "You do not have permission to update customer registrations." }
   }
 
-  let resolvedPicName = input.assignedPicName?.trim() || null
+  let resolvedPicName = toBdUpperOrNull(input.assignedPicName)
   if (input.assignedPicId) {
     const picUser = await prisma.user.findUnique({
       where: { id: input.assignedPicId },
@@ -65,7 +67,7 @@ export async function updateCustomerRegistrationTracking(input: {
       assignedPicName: resolvedPicName,
       ...(input.onboardingStatus ? { onboardingStatus: input.onboardingStatus } : {}),
       ...(input.documentStatus ? { documentStatus: input.documentStatus } : {}),
-      ...(input.bdRemarks !== undefined ? { bdRemarks: input.bdRemarks } : {}),
+      ...(input.bdRemarks !== undefined ? { bdRemarks: toBdUpperOrNull(input.bdRemarks) } : {}),
     },
   })
 
@@ -93,10 +95,10 @@ export async function assignBdDocumentMetadata(input: {
     data: {
       ...(input.customerId !== undefined ? { customerId: input.customerId || null } : {}),
       ...(input.category ? { category: input.category } : {}),
-      ...(input.title ? { title: input.title.trim() } : {}),
-      ...(input.documentNumber !== undefined ? { documentNumber: input.documentNumber?.trim() || null } : {}),
-      ...(input.paymentTerms !== undefined ? { paymentTerms: input.paymentTerms?.trim() || null } : {}),
-      ...(input.remarks !== undefined ? { remarks: input.remarks?.trim() || null } : {}),
+      ...(input.title ? { title: toBdUpper(input.title) } : {}),
+      ...(input.documentNumber !== undefined ? { documentNumber: toBdUpperOrNull(input.documentNumber) } : {}),
+      ...(input.paymentTerms !== undefined ? { paymentTerms: toBdUpperOrNull(input.paymentTerms) } : {}),
+      ...(input.remarks !== undefined ? { remarks: toBdUpperOrNull(input.remarks) } : {}),
     },
   })
 
@@ -138,10 +140,10 @@ export async function createManualBdOrderTracking(input: {
     return { success: false, error: "You do not have permission to create PO Tracking records." }
   }
 
-  const poNumber = input.poNumber.trim()
+  const poNumber = toBdUpper(input.poNumber)
   if (!poNumber) return { success: false, error: "PO Number is required." }
 
-  let customerName = input.customerName.trim()
+  let customerName = toBdUpper(input.customerName)
   if (input.customerId) {
     const cust = await prisma.customer.findUnique({
       where: { id: input.customerId },
@@ -157,8 +159,8 @@ export async function createManualBdOrderTracking(input: {
       const qty = Math.max(0, Number(l.qtyOrdered) || 0)
       return {
         sku: normalizeBdSku(l.sku, l.description),
-        description: (l.description || l.sku).trim(),
-        uom: l.uom || "CTN",
+        description: toBdUpper(l.description || l.sku),
+        uom: toBdUpper(l.uom) || "CTN",
         qtyOrdered: qty,
         qtyDelivered: 0,
         qtyBalance: qty,
@@ -172,16 +174,16 @@ export async function createManualBdOrderTracking(input: {
       customerName,
       poNumber,
       poDate: parseDateOrNull(input.poDate),
-      paymentTerms: input.paymentTerms?.trim() || null,
+      paymentTerms: toBdUpperOrNull(input.paymentTerms),
       status: input.status || "PENDING",
       isHistorical: true,
-      bdRemarks: input.bdRemarks?.trim() || null,
+      bdRemarks: toBdUpperOrNull(input.bdRemarks),
       createdById: access.userId,
       lines: validLines.length ? { create: validLines } : undefined,
       salesOrders: input.soNumber?.trim()
         ? {
             create: {
-              soNumber: input.soNumber.trim(),
+              soNumber: toBdUpper(input.soNumber),
               soDate: parseDateOrNull(input.soDate),
             },
           }
@@ -206,9 +208,9 @@ export async function updateBdOrderTrackingStatus(input: {
 
   const canManageStatus = canManageBdOrderTracking(access)
   const updateData: Record<string, unknown> = {}
-  if (input.bdRemarks !== undefined) updateData.bdRemarks = input.bdRemarks?.trim() || null
+  if (input.bdRemarks !== undefined) updateData.bdRemarks = toBdUpperOrNull(input.bdRemarks)
   if (canManageStatus && input.logisticsRemarks !== undefined) {
-    updateData.logisticsRemarks = input.logisticsRemarks?.trim() || null
+    updateData.logisticsRemarks = toBdUpperOrNull(input.logisticsRemarks)
   }
   if (canManageStatus && input.status) {
     updateData.status = input.status
@@ -252,15 +254,15 @@ export async function addManualDeliveryToOrder(input: {
     return { success: false, error: "You do not have permission to log Delivery Orders." }
   }
 
-  const doNumber = input.doNumber.trim()
+  const doNumber = toBdUpper(input.doNumber)
   if (!doNumber) return { success: false, error: "DO Number is required." }
 
   const normalizedItems = input.items
     .filter((i) => Number(i.qtyDelivered) > 0)
     .map((i) => ({
       sku: normalizeBdSku(i.sku, i.description),
-      description: i.description || i.sku,
-      uom: i.uom || "CTN",
+      description: toBdUpper(i.description || i.sku),
+      uom: toBdUpper(i.uom) || "CTN",
       qtyDelivered: Math.max(0, Number(i.qtyDelivered) || 0),
     }))
 
@@ -274,7 +276,7 @@ export async function addManualDeliveryToOrder(input: {
       doDate: parseDateOrNull(input.doDate),
       itemsJson: normalizedItems as unknown as object,
       totalQty,
-      remarks: input.remarks?.trim() || null,
+      remarks: toBdUpperOrNull(input.remarks),
     },
   })
 
@@ -389,23 +391,21 @@ async function generateAdvanceRefNo(): Promise<string> {
 export async function createOrResubmitBdAdvance(input: {
   id?: string
   companyEntity?: string
-  submissionMode: "INDIVIDUAL" | "TEAM_EVENT"
   staffNo?: string
   icNo?: string
   phone?: string
   position?: string
-  division?: string
   department?: string
-  deptCode?: string
   eventName?: string
   destination: string
   activityDateFrom: string
   activityDateTo: string
-  personLabel?: string
   accommodationAmount?: number
-  mealAllowanceTotal?: number
+  accommodationNote?: string
   tollParkingAmount?: number
+  tollParkingNote?: string
   petrolDieselAmount?: number
+  petrolDieselNote?: string
   sampleAllocationAmount?: number
   otherAmount?: number
   remarks?: string
@@ -414,7 +414,6 @@ export async function createOrResubmitBdAdvance(input: {
     staffName: string
     dailyRate: number
     daysCount: number
-    remarks?: string
   }>
 }) {
   const access = await getAccessInfo()
@@ -425,36 +424,32 @@ export async function createOrResubmitBdAdvance(input: {
   const dateFrom = parseDateOrNull(input.activityDateFrom)
   const dateTo = parseDateOrNull(input.activityDateTo) || dateFrom
   if (!dateFrom || !dateTo) return { success: false, error: "Invalid activity dates." }
-  if (!input.destination?.trim()) return { success: false, error: "Destination / venue is required." }
+  if (dateTo < dateFrom) return { success: false, error: "Date To cannot be earlier than Date From." }
+  if (!input.destination?.trim()) return { success: false, error: "Place is required." }
 
-  const participants =
-    input.submissionMode === "TEAM_EVENT" && input.participants?.length
-      ? input.participants
-          .filter((p) => p.staffName.trim())
-          .map((p, idx) => {
-            const rate = Math.max(0, Number(p.dailyRate) || 0)
-            const days = Math.max(0, Number(p.daysCount) || 0)
-            return {
-              staffName: p.staffName.trim(),
-              dailyRate: rate,
-              daysCount: days,
-              amount: Number((rate * days).toFixed(2)),
-              remarks: p.remarks?.trim() || null,
-              sortOrder: idx,
-            }
-          })
-      : []
+  const money = (value?: number) => Number(Math.max(0, Number(value) || 0).toFixed(2))
 
-  const mealAllowanceTotal =
-    participants.length > 0
-      ? Number(participants.reduce((s, p) => s + p.amount, 0).toFixed(2))
-      : Math.max(0, Number(input.mealAllowanceTotal) || 0)
+  const participants = (input.participants || [])
+    .filter((p) => p.staffName.trim())
+    .map((p, idx) => {
+      const rate = money(p.dailyRate)
+      const days = Math.max(0, Number(p.daysCount) || 0)
+      return {
+        staffName: toBdUpper(p.staffName),
+        dailyRate: rate,
+        daysCount: days,
+        amount: Number((rate * days).toFixed(2)),
+        sortOrder: idx,
+      }
+    })
+  if (participants.length === 0) return { success: false, error: "Please enter at least one staff name." }
 
-  const accommodationAmount = Math.max(0, Number(input.accommodationAmount) || 0)
-  const tollParkingAmount = Math.max(0, Number(input.tollParkingAmount) || 0)
-  const petrolDieselAmount = Math.max(0, Number(input.petrolDieselAmount) || 0)
-  const sampleAllocationAmount = Math.max(0, Number(input.sampleAllocationAmount) || 0)
-  const otherAmount = Math.max(0, Number(input.otherAmount) || 0)
+  const mealAllowanceTotal = Number(participants.reduce((sum, p) => sum + p.amount, 0).toFixed(2))
+  const accommodationAmount = money(input.accommodationAmount)
+  const tollParkingAmount = money(input.tollParkingAmount)
+  const petrolDieselAmount = money(input.petrolDieselAmount)
+  const sampleAllocationAmount = money(input.sampleAllocationAmount)
+  const otherAmount = money(input.otherAmount)
   const totalAmount = Number(
     (
       accommodationAmount +
@@ -471,52 +466,77 @@ export async function createOrResubmitBdAdvance(input: {
   }
 
   const requiresCooApproval = sampleAllocationAmount > 0
+  const fields = {
+    companyEntity: input.companyEntity === "BOSB" ? "BOSB" : "BOMSB",
+    submissionMode: participants.length > 1 ? "TEAM_EVENT" : "INDIVIDUAL",
+    staffNo: toBdUpperOrNull(input.staffNo),
+    icNo: toBdUpperOrNull(input.icNo),
+    phone: toBdUpperOrNull(input.phone),
+    position: toBdUpperOrNull(input.position),
+    division: "BUSINESS DEVELOPMENT",
+    department: toBdUpper(input.department) || toBdUpper(access.unitName) || "BUSINESS DEVELOPMENT",
+    deptCode: "BUSINESS DEVELOPMENT",
+    eventName: toBdUpperOrNull(input.eventName),
+    destination: toBdUpper(input.destination),
+    activityDateFrom: dateFrom,
+    activityDateTo: dateTo,
+    personLabel: joinNames(participants.map((p) => p.staffName)),
+    accommodationAmount,
+    accommodationNote: toBdUpperOrNull(input.accommodationNote),
+    mealAllowanceTotal,
+    tollParkingAmount,
+    tollParkingNote: toBdUpperOrNull(input.tollParkingNote),
+    petrolDieselAmount,
+    petrolDieselNote: toBdUpperOrNull(input.petrolDieselNote),
+    sampleAllocationAmount,
+    otherAmount,
+    totalAmount,
+    requiresCooApproval,
+    remarks: toBdUpperOrNull(input.remarks),
+    customerId: input.customerId || null,
+    status: "PENDING_HOD" as const,
+  }
 
   let recordId = input.id
   let referenceNo = ""
 
   if (recordId) {
-    const existing = await prisma.bdAdvanceRequest.findUnique({ where: { id: recordId } })
+    const existing = await prisma.bdAdvanceRequest.findUnique({
+      where: { id: recordId },
+      select: { referenceNo: true, requesterId: true, status: true, requesterSignature: true },
+    })
     if (!existing) return { success: false, error: "Advance request not found." }
     if (existing.requesterId !== access.userId && !access.isSuperAdmin) {
       return { success: false, error: "Only the original requestor can amend this request." }
+    }
+    if (existing.status !== "RETURNED_FOR_AMENDMENT") {
+      return { success: false, error: "Only a request that was returned for amendment can be edited." }
     }
     referenceNo = existing.referenceNo
     await prisma.$transaction([
       prisma.bdAdvanceParticipant.deleteMany({ where: { advanceId: recordId } }),
       prisma.bdAdvanceRequest.update({
-        where: { id: recordId },
+        where: { id: recordId, status: "RETURNED_FOR_AMENDMENT" },
         data: {
-          companyEntity: input.companyEntity || "BOMSB",
-          submissionMode: input.submissionMode,
-          staffNo: input.staffNo?.trim() || null,
-          icNo: input.icNo?.trim() || null,
-          phone: input.phone?.trim() || null,
-          position: input.position?.trim() || null,
-          division: input.division?.trim() || "BUSINESS DEVELOPMENT",
-          department: input.department?.trim() || "BUSINESS DEVELOPMENT",
-          deptCode: input.deptCode?.trim() || "BUSINESS DEVELOPMENT",
-          eventName: input.eventName?.trim() || null,
-          destination: input.destination.trim(),
-          activityDateFrom: dateFrom,
-          activityDateTo: dateTo,
-          personLabel:
-            input.personLabel?.trim() ||
-            (input.submissionMode === "TEAM_EVENT" ? `ALL BD TEAM (${participants.length} Staff)` : access.name || "Staff"),
-          accommodationAmount,
-          mealAllowanceTotal,
-          tollParkingAmount,
-          petrolDieselAmount,
-          sampleAllocationAmount,
-          otherAmount,
-          totalAmount,
-          requiresCooApproval,
-          remarks: input.remarks?.trim() || null,
-          customerId: input.customerId || null,
-          status: "PENDING_HOD",
+          ...fields,
+          submittedAt: new Date(),
           amendmentNotes: null,
-          requesterSignature: access.signatureUrl || existing.requesterSignature,
-          participants: participants.length ? { create: participants } : undefined,
+          requesterSignature:
+            (existing.requesterId === access.userId && access.signatureUrl) || existing.requesterSignature,
+          // The figures may have changed, so nobody's earlier sign-off carries over.
+          hodApproverId: null,
+          hodApproverName: null,
+          hodSignature: null,
+          hodApprovedAt: null,
+          cooApproverId: null,
+          cooApproverName: null,
+          cooSignature: null,
+          cooApprovedAt: null,
+          financeProcessorId: null,
+          financeProcessorName: null,
+          financeSignature: null,
+          financeProcessedAt: null,
+          participants: { create: participants },
           approvalLogs: {
             create: {
               stage: "AMENDED",
@@ -533,38 +553,12 @@ export async function createOrResubmitBdAdvance(input: {
     referenceNo = await generateAdvanceRefNo()
     const created = await prisma.bdAdvanceRequest.create({
       data: {
+        ...fields,
         referenceNo,
-        companyEntity: input.companyEntity || "BOMSB",
-        submissionMode: input.submissionMode,
         requesterId: access.userId,
-        requesterName: access.name || "BD Staff",
-        staffNo: input.staffNo?.trim() || null,
-        icNo: input.icNo?.trim() || null,
-        phone: input.phone?.trim() || null,
-        position: input.position?.trim() || null,
-        division: input.division?.trim() || "BUSINESS DEVELOPMENT",
-        department: input.department?.trim() || access.unitName || "BUSINESS DEVELOPMENT",
-        deptCode: input.deptCode?.trim() || "BUSINESS DEVELOPMENT",
-        eventName: input.eventName?.trim() || null,
-        destination: input.destination.trim(),
-        activityDateFrom: dateFrom,
-        activityDateTo: dateTo,
-        personLabel:
-          input.personLabel?.trim() ||
-          (input.submissionMode === "TEAM_EVENT" ? `ALL BD TEAM (${participants.length} Staff)` : access.name || "Staff"),
-        accommodationAmount,
-        mealAllowanceTotal,
-        tollParkingAmount,
-        petrolDieselAmount,
-        sampleAllocationAmount,
-        otherAmount,
-        totalAmount,
-        requiresCooApproval,
-        remarks: input.remarks?.trim() || null,
-        customerId: input.customerId || null,
-        status: "PENDING_HOD",
+        requesterName: toBdUpper(access.name) || "BD STAFF",
         requesterSignature: access.signatureUrl,
-        participants: participants.length ? { create: participants } : undefined,
+        participants: { create: participants },
         approvalLogs: {
           create: {
             stage: "SUBMITTED",
@@ -610,21 +604,23 @@ export async function actOnBdAdvance(input: {
   })
   if (!adv) return { success: false, error: "Advance Request not found." }
 
-  const note = input.remarks?.trim() || null
+  const note = toBdUpperOrNull(input.remarks)
   const actorName = access.name || "Approver"
 
   if (input.action === "REJECT" || input.action === "RETURN_FOR_AMENDMENT") {
+    const isPending = ["PENDING_HOD", "PENDING_COO", "PENDING_FINANCE"].includes(adv.status)
     const allowedReject =
-      (adv.status === "PENDING_HOD" && hasBdRole(access, "approverHod")) ||
-      (adv.status === "PENDING_COO" && hasBdRole(access, "approverCoo")) ||
-      (adv.status === "PENDING_FINANCE" && hasBdRole(access, "approverFinance")) ||
-      hasBdRole(access, "adminCheck")
+      isPending &&
+      ((adv.status === "PENDING_HOD" && hasBdRole(access, "approverHod")) ||
+        (adv.status === "PENDING_COO" && hasBdRole(access, "approverCoo")) ||
+        (adv.status === "PENDING_FINANCE" && hasBdRole(access, "approverFinance")) ||
+        hasBdRole(access, "adminCheck"))
 
     if (!allowedReject) return { success: false, error: "You do not have approval authority for this stage." }
     if (!note) return { success: false, error: "Please provide remarks or a reason." }
 
     await prisma.bdAdvanceRequest.update({
-      where: { id: adv.id },
+      where: { id: adv.id, status: adv.status },
       data: {
         status: input.action === "REJECT" ? "REJECTED" : "RETURNED_FOR_AMENDMENT",
         rejectionReason: input.action === "REJECT" ? note : adv.rejectionReason,
@@ -666,7 +662,7 @@ export async function actOnBdAdvance(input: {
     }
     const nextStatus = adv.requiresCooApproval ? "PENDING_COO" : "PENDING_FINANCE"
     await prisma.bdAdvanceRequest.update({
-      where: { id: adv.id },
+      where: { id: adv.id, status: adv.status },
       data: {
         status: nextStatus,
         hodApproverId: access.userId,
@@ -706,7 +702,7 @@ export async function actOnBdAdvance(input: {
       return { success: false, error: "Requires BD Approver — COO permission." }
     }
     await prisma.bdAdvanceRequest.update({
-      where: { id: adv.id },
+      where: { id: adv.id, status: adv.status },
       data: {
         status: "PENDING_FINANCE",
         cooApproverId: access.userId,
@@ -741,7 +737,7 @@ export async function actOnBdAdvance(input: {
     }
 
     await prisma.bdAdvanceRequest.update({
-      where: { id: adv.id },
+      where: { id: adv.id, status: adv.status },
       data: {
         status: "APPROVED",
         financeProcessorId: access.userId,
@@ -808,7 +804,7 @@ export async function actOnBdAdvance(input: {
 }
 
 // =========================================================================
-// 4. CLAIM / TEV WORKFLOW (ADMIN CHECK -> HOD -> HR -> ACCOUNTANT -> MD)
+// 4. CLAIM / TEV WORKFLOW (HOD -> HR -> ACCOUNTANT -> MD, as signed on the ISO form)
 // =========================================================================
 
 async function generateClaimRefNo(): Promise<string> {
@@ -828,9 +824,7 @@ async function generateClaimRefNo(): Promise<string> {
 export async function createOrResubmitBdClaim(input: {
   id?: string
   companyEntity?: string
-  submissionMode: "INDIVIDUAL" | "TEAM_EVENT_TEV"
   advanceRequestId?: string | null
-  staffNo?: string
   department?: string
   personTeamLabel?: string
   eventName?: string
@@ -844,9 +838,7 @@ export async function createOrResubmitBdClaim(input: {
     category: string
     description: string
     staffName?: string
-    timeWindowNote?: string
     amount: number
-    advanceDeductedAmount?: number
   }>
 }) {
   const access = await getAccessInfo()
@@ -854,80 +846,131 @@ export async function createOrResubmitBdClaim(input: {
     return { success: false, error: "You do not have permission to submit Claim / TEV requests." }
   }
 
-  const validItems = (input.items || [])
-    .filter((i) => (i.description?.trim() || i.staffName?.trim()) && Number(i.amount) > 0)
-    .map((i, idx) => ({
-      expenseDate: parseDateOrNull(i.expenseDate),
-      category: i.category || "MEAL_ALLOWANCE",
-      description: (i.description || i.staffName || "Expense").trim(),
-      staffName: i.staffName?.trim() || null,
-      timeWindowNote: i.timeWindowNote?.trim() || null,
-      amount: Number((Number(i.amount) || 0).toFixed(2)),
-      advanceDeductedAmount: Number((Number(i.advanceDeductedAmount) || 0).toFixed(2)),
-      sortOrder: idx,
-    }))
+  const items = (input.items || [])
+    .filter((i) => Number(i.amount) > 0)
+    .map((i, idx) => {
+      const category = BD_CLAIM_CATEGORIES.find((c) => c.id === i.category)
+      return {
+        expenseDate: parseDateOrNull(i.expenseDate),
+        category: category?.id || "OTHERS_TOLL_PARKING_TAXI",
+        description: toBdUpper(i.description) || toBdUpper(category?.label) || "OTHERS",
+        staffName: toBdUpperOrNull(i.staffName),
+        amount: Number(Number(i.amount).toFixed(2)),
+        sortOrder: idx,
+      }
+    })
 
-  if (validItems.length === 0) {
-    return { success: false, error: "Please enter at least one expense line item." }
+  if (items.length === 0) {
+    return { success: false, error: "Please enter at least one expense with an amount." }
   }
 
-  let advanceTotal = Number(input.advanceClaimTotal) || 0
-  if (input.submissionMode === "TEAM_EVENT_TEV") {
-    const summedRowAdv = validItems.reduce((s, r) => s + r.advanceDeductedAmount, 0)
-    if (summedRowAdv > 0) advanceTotal = summedRowAdv
-  } else if (advanceTotal === 0 && input.advanceRequestId) {
-    const linkedAdv = await prisma.bdAdvanceRequest.findUnique({
+  const eventDateFrom = parseDateOrNull(input.eventDateFrom)
+  const eventDateTo = parseDateOrNull(input.eventDateTo)
+  if (eventDateFrom && eventDateTo && eventDateTo < eventDateFrom) {
+    return { success: false, error: "Date To cannot be earlier than Date From." }
+  }
+
+  // A linked advance decides the deduction itself; the typed amount is only for advances kept on paper.
+  let advanceTotal = Math.max(0, Number(input.advanceClaimTotal) || 0)
+  if (input.advanceRequestId) {
+    const linkedAdvance = await prisma.bdAdvanceRequest.findUnique({
       where: { id: input.advanceRequestId },
-      select: { totalAmount: true },
+      select: {
+        totalAmount: true,
+        status: true,
+        claims: {
+          where: { status: { not: "REJECTED" }, ...(input.id ? { id: { not: input.id } } : {}) },
+          select: { referenceNo: true },
+          take: 1,
+        },
+      },
     })
-    if (linkedAdv) advanceTotal = linkedAdv.totalAmount
+    if (!linkedAdvance || !["APPROVED", "PENDING_FINANCE"].includes(linkedAdvance.status)) {
+      return { success: false, error: "The linked advance has not been approved yet." }
+    }
+    if (linkedAdvance.claims[0]) {
+      return { success: false, error: `This advance is already used in ${linkedAdvance.claims[0].referenceNo}.` }
+    }
+    advanceTotal = linkedAdvance.totalAmount
   }
 
   const { totalExpenses, advanceClaimTotal, balanceToClaim } = computeClaimReconciliation(
-    validItems.map((i) => i.amount),
+    items.map((i) => i.amount),
     advanceTotal,
   )
+
+  const fields = {
+    companyEntity: input.companyEntity === "BOSB" ? "BOSB" : "BOMSB",
+    submissionMode:
+      new Set(items.map((i) => i.staffName).filter(Boolean)).size > 1 ? "TEAM_EVENT_TEV" : "INDIVIDUAL",
+    advanceRequestId: input.advanceRequestId || null,
+    department: toBdUpper(input.department) || toBdUpper(access.unitName) || "BUSINESS DEVELOPMENT & SALES",
+    personTeamLabel: toBdUpper(input.personTeamLabel) || toBdUpper(access.name) || "BD STAFF",
+    eventName: toBdUpperOrNull(input.eventName),
+    venue: toBdUpperOrNull(input.venue),
+    eventDateFrom,
+    eventDateTo,
+    totalExpenses,
+    advanceClaimTotal,
+    balanceToClaim,
+    remarks: toBdUpperOrNull(input.remarks),
+    status: "PENDING_HOD" as const,
+  }
 
   let claimId = input.id
   let referenceNo = ""
 
   if (claimId) {
-    const existing = await prisma.bdClaimRequest.findUnique({ where: { id: claimId } })
+    const existing = await prisma.bdClaimRequest.findUnique({
+      where: { id: claimId },
+      select: { referenceNo: true, requesterId: true, status: true, requesterSignature: true },
+    })
     if (!existing) return { success: false, error: "Claim record not found." }
     if (existing.requesterId !== access.userId && !access.isSuperAdmin) {
       return { success: false, error: "Only the original requestor can amend this claim." }
+    }
+    if (existing.status !== "RETURNED_FOR_AMENDMENT") {
+      return { success: false, error: "Only a claim that was returned for amendment can be edited." }
     }
     referenceNo = existing.referenceNo
     await prisma.$transaction([
       prisma.bdClaimLineItem.deleteMany({ where: { claimId } }),
       prisma.bdClaimRequest.update({
-        where: { id: claimId },
+        where: { id: claimId, status: "RETURNED_FOR_AMENDMENT" },
         data: {
-          companyEntity: input.companyEntity || "BOMSB",
-          submissionMode: input.submissionMode,
-          advanceRequestId: input.advanceRequestId || null,
-          staffNo: input.staffNo?.trim() || null,
-          department: input.department?.trim() || "BUSINESS DEVELOPMENT & SALES",
-          personTeamLabel: input.personTeamLabel?.trim() || access.name || "BD Staff",
-          eventName: input.eventName?.trim() || null,
-          venue: input.venue?.trim() || null,
-          eventDateFrom: parseDateOrNull(input.eventDateFrom),
-          eventDateTo: parseDateOrNull(input.eventDateTo),
-          totalExpenses,
-          advanceClaimTotal,
-          balanceToClaim,
-          remarks: input.remarks?.trim() || null,
-          status: "PENDING_ADMIN_CHECK",
+          ...fields,
+          submittedAt: new Date(),
           amendmentNotes: null,
-          requesterSignature: access.signatureUrl || existing.requesterSignature,
-          items: { create: validItems },
+          requesterSignature:
+            (existing.requesterId === access.userId && access.signatureUrl) || existing.requesterSignature,
+          // The figures may have changed, so nobody's earlier sign-off carries over.
+          adminCheckerId: null,
+          adminCheckerName: null,
+          adminCheckedAt: null,
+          hodApproverId: null,
+          hodApproverName: null,
+          hodSignature: null,
+          hodApprovedAt: null,
+          hrReviewerId: null,
+          hrReviewerName: null,
+          hrSignature: null,
+          hrReviewedAt: null,
+          accountantId: null,
+          accountantName: null,
+          accountantSignature: null,
+          accountantApprovedAt: null,
+          mdApproverId: null,
+          mdApproverName: null,
+          mdSignature: null,
+          mdApprovedAt: null,
+          items: { create: items },
           approvalLogs: {
             create: {
               stage: "AMENDED",
               action: "RESUBMIT",
               actorId: access.userId,
               actorName: access.name || "Staff",
-              remarks: "Amended and resubmitted for BD Admin completeness check",
+              remarks: "Amended and resubmitted for HOD approval",
             },
           },
         },
@@ -937,33 +980,19 @@ export async function createOrResubmitBdClaim(input: {
     referenceNo = await generateClaimRefNo()
     const created = await prisma.bdClaimRequest.create({
       data: {
+        ...fields,
         referenceNo,
-        companyEntity: input.companyEntity || "BOMSB",
-        submissionMode: input.submissionMode,
-        advanceRequestId: input.advanceRequestId || null,
         requesterId: access.userId,
-        requesterName: access.name || "BD Staff",
-        staffNo: input.staffNo?.trim() || null,
-        department: input.department?.trim() || access.unitName || "BUSINESS DEVELOPMENT & SALES",
-        personTeamLabel: input.personTeamLabel?.trim() || access.name || "BD Staff",
-        eventName: input.eventName?.trim() || null,
-        venue: input.venue?.trim() || null,
-        eventDateFrom: parseDateOrNull(input.eventDateFrom),
-        eventDateTo: parseDateOrNull(input.eventDateTo),
-        totalExpenses,
-        advanceClaimTotal,
-        balanceToClaim,
-        remarks: input.remarks?.trim() || null,
-        status: "PENDING_ADMIN_CHECK",
+        requesterName: toBdUpper(access.name) || "BD STAFF",
         requesterSignature: access.signatureUrl,
-        items: { create: validItems },
+        items: { create: items },
         approvalLogs: {
           create: {
             stage: "SUBMITTED",
             action: "SUBMIT",
             actorId: access.userId,
             actorName: access.name || "Staff",
-            remarks: "Submitted digitally for BD Admin completeness check",
+            remarks: "Submitted for HOD approval",
           },
         },
       },
@@ -972,16 +1001,17 @@ export async function createOrResubmitBdClaim(input: {
   }
 
   await notifyBdApprovalStage({
-    targetModule: BD_MODULES.adminCheck,
+    targetModule: BD_MODULES.approverHod,
     recordType: "CLAIM",
     referenceNo,
     requesterName: access.name || "BD Staff",
-    stageLabel: "Pending BD Admin Completeness Check",
+    stageLabel: "Pending HOD Approval",
     amountRm: balanceToClaim,
-    summaryText: `${input.eventName || "Expense Claim"} — Total RM ${totalExpenses.toFixed(2)}, Advance RM ${advanceClaimTotal.toFixed(2)}, Balance RM ${balanceToClaim.toFixed(2)}`,
+    summaryText: `${fields.eventName || "Expense Claim"} — Total RM ${totalExpenses.toFixed(2)}, Advance RM ${advanceClaimTotal.toFixed(2)}, Balance RM ${balanceToClaim.toFixed(2)}`,
   })
 
   revalidatePath("/business-development/claims")
+  revalidatePath("/business-development/advances")
   revalidatePath("/business-development")
   return { success: true, id: claimId, referenceNo }
 }
@@ -1000,11 +1030,12 @@ export async function actOnBdClaim(input: {
   })
   if (!claim) return { success: false, error: "Claim / TEV record not found." }
 
-  const note = input.remarks?.trim() || null
+  const note = toBdUpperOrNull(input.remarks)
   const actorName = access.name || "Reviewer"
 
   const stageRoleMap: Record<string, keyof typeof BD_MODULES> = {
-    PENDING_ADMIN_CHECK: "adminCheck",
+    // Claims filed before the Admin Check stage was dropped go straight to HOD.
+    PENDING_ADMIN_CHECK: "approverHod",
     PENDING_HOD: "approverHod",
     PENDING_HR: "approverHr",
     PENDING_ACCOUNTANT: "approverFinance",
@@ -1020,7 +1051,7 @@ export async function actOnBdClaim(input: {
     if (!note) return { success: false, error: "Please provide remarks or a reason." }
 
     await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
+      where: { id: claim.id, status: claim.status },
       data: {
         status: input.action === "REJECT" ? "REJECTED" : "RETURNED_FOR_AMENDMENT",
         rejectionReason: input.action === "REJECT" ? note : claim.rejectionReason,
@@ -1056,38 +1087,9 @@ export async function actOnBdClaim(input: {
   }
 
   // Forward transitions
-  if (claim.status === "PENDING_ADMIN_CHECK") {
+  if (claim.status === "PENDING_ADMIN_CHECK" || claim.status === "PENDING_HOD") {
     await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
-      data: {
-        status: "PENDING_HOD",
-        adminCheckerId: access.userId,
-        adminCheckerName: actorName,
-        adminCheckedAt: new Date(),
-        approvalLogs: {
-          create: {
-            stage: "ADMIN_CHECK",
-            action: "CHECK_COMPLETE",
-            actorId: access.userId,
-            actorName,
-            remarks: note || "Completeness verified (receipts & details complete); routed to HOD",
-          },
-        },
-      },
-    })
-    await notifyBdApprovalStage({
-      targetModule: BD_MODULES.approverHod,
-      recordType: "CLAIM",
-      referenceNo: claim.referenceNo,
-      requesterName: claim.requesterName,
-      stageLabel: "Pending HOD Approval",
-      amountRm: claim.balanceToClaim,
-      summaryText: claim.eventName || "Staff Claim / TEV",
-      actionNote: note,
-    })
-  } else if (claim.status === "PENDING_HOD") {
-    await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
+      where: { id: claim.id, status: claim.status },
       data: {
         status: "PENDING_HR",
         hodApproverId: access.userId,
@@ -1117,7 +1119,7 @@ export async function actOnBdClaim(input: {
     })
   } else if (claim.status === "PENDING_HR") {
     await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
+      where: { id: claim.id, status: claim.status },
       data: {
         status: "PENDING_ACCOUNTANT",
         hrReviewerId: access.userId,
@@ -1147,7 +1149,7 @@ export async function actOnBdClaim(input: {
     })
   } else if (claim.status === "PENDING_ACCOUNTANT") {
     await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
+      where: { id: claim.id, status: claim.status },
       data: {
         status: "PENDING_MD",
         accountantId: access.userId,
@@ -1177,7 +1179,7 @@ export async function actOnBdClaim(input: {
     })
   } else if (claim.status === "PENDING_MD") {
     await prisma.bdClaimRequest.update({
-      where: { id: claim.id },
+      where: { id: claim.id, status: claim.status },
       data: {
         status: "APPROVED",
         mdApproverId: access.userId,
@@ -1283,9 +1285,9 @@ export async function createBdQuotation(input: {
       const tax = Math.max(0, Number(i.tax) || 0)
       const lineTotal = Number((qty * unitPrice - discount + tax).toFixed(2))
       return {
-        sku: i.sku?.trim() || null,
-        description: i.description.trim(),
-        uom: i.uom?.trim() || "CTN",
+        sku: toBdUpperOrNull(i.sku),
+        description: toBdUpper(i.description),
+        uom: toBdUpper(i.uom) || "CTN",
         quantity: qty,
         unitPrice,
         discount,
@@ -1311,16 +1313,16 @@ export async function createBdQuotation(input: {
       quotationNo,
       companyEntity: input.companyEntity || "BOMSB",
       customerId: customer.id,
-      attentionTo: input.attentionTo?.trim() || null,
+      attentionTo: toBdUpperOrNull(input.attentionTo),
       quotationDate: qDate,
       validUntil: parseDateOrNull(input.validUntil),
-      paymentTerms: input.paymentTerms?.trim() || customer.creditTermsRaw || "30 DAYS",
-      deliveryTerms: input.deliveryTerms?.trim() || null,
+      paymentTerms: toBdUpper(input.paymentTerms) || customer.creditTermsRaw || "30 DAYS",
+      deliveryTerms: toBdUpperOrNull(input.deliveryTerms),
       subtotal,
       discountTotal,
       taxTotal,
       grandTotal,
-      notes: input.notes?.trim() || null,
+      notes: toBdUpperOrNull(input.notes),
       status: "ISSUED",
       preparedById: access.userId,
       preparedByName: access.name || "BD Executive",

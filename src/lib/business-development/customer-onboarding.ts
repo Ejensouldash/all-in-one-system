@@ -2,6 +2,7 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { toBdUpper, upperBdFields } from "./text"
 
 export type DuplicateCustomerMatch = {
   id: string
@@ -228,6 +229,7 @@ export async function approveCustomerRegistrationIntoMaster(params: {
   if (!registration) {
     throw new Error("Registration application not found.")
   }
+  const overrides = params.overrides && upperBdFields(params.overrides)
   if (registration.status === "APPROVED" || registration.createdCustomerId) {
     throw new Error("This application has already been approved. Customer Master record already exists.")
   }
@@ -244,11 +246,11 @@ export async function approveCustomerRegistrationIntoMaster(params: {
       : {}
 
   const creditTermsRaw =
-    params.overrides?.creditTermsRaw?.trim() ||
+    overrides?.creditTermsRaw?.trim() ||
     (typeof financial.paymentTermsRequested === "string" ? financial.paymentTermsRequested.trim() : "") ||
     null
 
-  const explicitDays = params.overrides?.creditTermDays
+  const explicitDays = overrides?.creditTermDays
   const parsedDays =
     typeof explicitDays === "number" && Number.isFinite(explicitDays)
       ? explicitDays
@@ -257,30 +259,30 @@ export async function approveCustomerRegistrationIntoMaster(params: {
         : parseCreditTermDays(creditTermsRaw)
 
   const tradingName =
-    params.overrides?.tradingName?.trim() ||
+    overrides?.tradingName?.trim() ||
     (typeof financial.tradingName === "string" ? financial.tradingName.trim() : "") ||
     null
 
   const pic =
-    params.overrides?.pic?.trim() ||
+    overrides?.pic?.trim() ||
     (typeof financial.primaryPic === "string" ? financial.primaryPic.trim() : "") ||
     (typeof primaryContact.name === "string" ? primaryContact.name.trim() : "") ||
     null
 
   const zone =
-    params.overrides?.zone?.trim() ||
+    overrides?.zone?.trim() ||
     (typeof financial.zone === "string" ? financial.zone.trim() : "") ||
     null
 
   const sageCustomerId =
-    params.overrides?.sageCustomerId?.trim() ||
+    overrides?.sageCustomerId?.trim() ||
     (typeof financial.sageCustomerId === "string" ? financial.sageCustomerId.trim() : "") ||
     null
 
-  const billingAddress = registration.businessAddress || registration.registeredAddress || null
+  const billingAddress = toBdUpper(registration.businessAddress || registration.registeredAddress) || null
   const deliveryAddress =
-    params.overrides?.deliveryAddress?.trim() ||
-    (typeof financial.deliveryAddress === "string" ? financial.deliveryAddress.trim() : "") ||
+    overrides?.deliveryAddress?.trim() ||
+    (typeof financial.deliveryAddress === "string" ? toBdUpper(financial.deliveryAddress) : "") ||
     null
 
   const addressesToCreate: Prisma.CustomerAddressCreateWithoutCustomerInput[] = []
@@ -311,9 +313,9 @@ export async function approveCustomerRegistrationIntoMaster(params: {
     data: {
       customerCode,
       sageCustomerId,
-      legalName: registration.companyName,
-      tradingName,
-      pic,
+      legalName: toBdUpper(registration.companyName),
+      tradingName: tradingName && toBdUpper(tradingName),
+      pic: pic && toBdUpper(pic),
       companyRegistrationNo: registration.companyRegNoNew || registration.companyRegNoOld || null,
       tinNo: registration.tinNo || null,
       sstNo: registration.sstNo || null,

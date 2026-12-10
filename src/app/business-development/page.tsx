@@ -20,6 +20,7 @@ import {
   canViewBdDashboard,
   hasBdRole,
 } from "@/lib/business-development/access"
+import { BD_CLAIM_STAGES, bdAdvanceStages, describeBdStatus } from "@/lib/business-development/constants"
 
 export const metadata = {
   title: "BD Management Dashboard — Business Development | Bubbles O2 AIO",
@@ -92,6 +93,16 @@ export default async function BdDashboardPage() {
       where: { status: { in: ["PENDING_HOD", "PENDING_COO", "PENDING_FINANCE"] } },
       orderBy: { createdAt: "desc" },
       take: 20,
+      select: {
+        id: true,
+        referenceNo: true,
+        requesterName: true,
+        eventName: true,
+        destination: true,
+        totalAmount: true,
+        status: true,
+        requiresCooApproval: true,
+      },
     }),
     prisma.bdClaimRequest.findMany({
       where: {
@@ -107,6 +118,14 @@ export default async function BdDashboardPage() {
       },
       orderBy: { createdAt: "desc" },
       take: 20,
+      select: {
+        id: true,
+        referenceNo: true,
+        requesterName: true,
+        eventName: true,
+        balanceToClaim: true,
+        status: true,
+      },
     }),
   ])
 
@@ -119,8 +138,7 @@ export default async function BdDashboardPage() {
 
   const myPendingClaims = actionableClaims.filter(
     (c) =>
-      (c.status === "PENDING_ADMIN_CHECK" && hasBdRole(access, "adminCheck")) ||
-      (c.status === "PENDING_HOD" && hasBdRole(access, "approverHod")) ||
+      ((c.status === "PENDING_HOD" || c.status === "PENDING_ADMIN_CHECK") && hasBdRole(access, "approverHod")) ||
       (c.status === "PENDING_HR" && hasBdRole(access, "approverHr")) ||
       (c.status === "PENDING_ACCOUNTANT" && hasBdRole(access, "approverFinance")) ||
       (c.status === "PENDING_MD" && hasBdRole(access, "approverMd")),
@@ -290,7 +308,7 @@ export default async function BdDashboardPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-black text-slate-950">RM {a.totalAmount.toFixed(2)}</p>
-                  <p className="text-[10px] font-bold text-teal-700">{a.status.replace(/_/g, " ")} →</p>
+                  <p className="text-[10px] font-bold text-teal-700">{describeBdStatus(a.status, bdAdvanceStages(a.requiresCooApproval)).label} →</p>
                 </div>
               </Link>
             ))}
@@ -312,7 +330,7 @@ export default async function BdDashboardPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-black text-emerald-700">Bal: RM {c.balanceToClaim.toFixed(2)}</p>
-                  <p className="text-[10px] font-bold text-teal-700">{c.status.replace(/_/g, " ")} →</p>
+                  <p className="text-[10px] font-bold text-teal-700">{describeBdStatus(c.status, BD_CLAIM_STAGES).label} →</p>
                 </div>
               </Link>
             ))}

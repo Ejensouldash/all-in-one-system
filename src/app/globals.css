@@ -18,6 +18,15 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Business Development records are kept in capitals. The server does the conversion on save; this only
+   makes the typing look the same. Emails, links and anything marked data-keep-case stay as typed. */
+.bd-uppercase :is(textarea, input:not([type]), input[type="text"], input[type="search"], input[type="tel"]):not([data-keep-case]) {
+  text-transform: uppercase;
+}
+.bd-uppercase :is(textarea, input)::placeholder {
+  text-transform: none;
+}
+
 /* Eliminate 300ms mobile tap delay on interactive navigation controls */
 a, button {
   touch-action: manipulation;

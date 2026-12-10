@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canApproveBdCustomerRegistration } from "@/lib/business-development/access"
+import { toBdUpper } from "@/lib/business-development/text"
 
 export const runtime = "nodejs"
 
@@ -31,7 +32,7 @@ export async function POST(
     }
 
     const body = (await request.json().catch(() => ({}))) as { reason?: string }
-    const reason = (body.reason || "").trim()
+    const reason = toBdUpper(body.reason)
     if (!reason) {
       return NextResponse.json({ error: "Rejection reason is required." }, { status: 400 })
     }

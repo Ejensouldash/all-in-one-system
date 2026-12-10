@@ -136,7 +136,7 @@ const staffLinks: NavLink[] = [
     name: "GMP & Quality",
     icon: ClipboardCheck,
     subLinks: [
-      { name: "GMP Checklists", href: "/forms/maintenance?_cache=bust", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
+      { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -148,7 +148,7 @@ const staffLinks: NavLink[] = [
       { name: "Forms", href: "/marketing/forms", module: "MARKETING_FORMS" },
       { name: "Asset", href: "/marketing/assets", module: "MARKETING_ASSETS" },
       { name: "Merchandise", href: "/marketing/inventory", module: "MARKETING_INVENTORY" },
-      { name: "Events", href: "/marketing/events", module: "MARKETING_FORMS" },
+      { name: "Events", href: "/marketing/events", modules: ["MARKETING_FORMS", "MARKETING_EVENTS"] },
       { name: "Video & Design", href: "/marketing/video-design", module: "MARKETING_VIDEO_DESIGN" },
       { name: "Notifications", href: "/marketing/notifications", module: "MARKETING_FORMS" },
     ],
@@ -197,7 +197,7 @@ const staffLinks: NavLink[] = [
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
   { name: "PMC (Preventive Maintenance Calendar)", href: "/reminders", icon: CalendarClock, module: "REMINDERS" },
-  { name: "Assets", href: "/dashboard/assets", icon: Package, module: "ASSETS" },
+  { name: "Assets", href: "/dashboard/assets", icon: Package, modules: ["ASSETS", "ASSETS_SETTINGS"] },
   { name: "Settings", href: "/settings", icon: Settings },
 ]
 

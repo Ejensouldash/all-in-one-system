@@ -17,8 +17,10 @@ import {
   Loader2,
   ArrowRight,
   FolderKanban,
+  Eye,
 } from "lucide-react"
 import { BdSmartUploadPanel } from "@/components/business-development/BdSmartUploadPanel"
+import { BdNewCustomerUploadPanel } from "@/components/business-development/BdNewCustomerUploadPanel"
 import {
   assignBdDocumentMetadata,
   updateCustomerRegistrationTracking,
@@ -83,15 +85,17 @@ export function BdCustomersClient({
   registrations,
   unmatchedDocs,
   staffOptions,
+  initialTab = "FOLDERS",
 }: {
   customers: CustomerSummary[]
   registrations: RegistrationRow[]
   unmatchedDocs: UnmatchedDoc[]
   staffOptions: StaffOption[]
+  initialTab?: "FOLDERS" | "ONBOARDING" | "UNMATCHED"
 }) {
   const router = useRouter()
-  const [tab, setTab] = useState<"FOLDERS" | "ONBOARDING" | "UNMATCHED">("FOLDERS")
-  const [showUploader, setShowUploader] = useState(false)
+  const [tab, setTab] = useState<"FOLDERS" | "ONBOARDING" | "UNMATCHED">(initialTab)
+  const [uploaderMode, setUploaderMode] = useState<"NONE" | "SMART_DOC" | "NEW_CUSTOMER">("NONE")
   const [query, setQuery] = useState("")
   const [regStatusFilter, setRegStatusFilter] = useState("ALL")
   const [editingRegId, setEditingRegId] = useState<string | null>(null)
@@ -229,16 +233,41 @@ export function BdCustomersClient({
           </button>
         </div>
 
-        <button
-          onClick={() => setShowUploader((v) => !v)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:from-teal-500 hover:to-cyan-500"
-        >
-          <Sparkles className="h-4 w-4" />
-          {showUploader ? "Hide AI Upload" : "AI Smart Upload (SSM / Bank / TTA / LED / PO / SO)"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() =>
+              setUploaderMode((m) => (m === "NEW_CUSTOMER" ? "NONE" : "NEW_CUSTOMER"))
+            }
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black shadow-sm transition ${
+              uploaderMode === "NEW_CUSTOMER"
+                ? "bg-slate-900 text-white"
+                : "bg-slate-950 text-white hover:bg-cyan-700"
+            }`}
+          >
+            <UserPlus className="h-4 w-4" />
+            {uploaderMode === "NEW_CUSTOMER" ? "Hide New Customer PDF" : "+ New Customer (PDF)"}
+          </button>
+
+          <button
+            onClick={() =>
+              setUploaderMode((m) => (m === "SMART_DOC" ? "NONE" : "SMART_DOC"))
+            }
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 py-2.5 text-xs font-black text-white shadow-sm transition hover:from-teal-500 hover:to-cyan-500"
+          >
+            <Sparkles className="h-4 w-4" />
+            {uploaderMode === "SMART_DOC" ? "Hide AI Upload" : "AI Smart Upload (SSM / Bank / TTA / LED / PO / SO)"}
+          </button>
+        </div>
       </div>
 
-      {showUploader && (
+      {uploaderMode === "NEW_CUSTOMER" && (
+        <BdNewCustomerUploadPanel
+          staffOptions={staffOptions}
+          onCompleted={() => router.refresh()}
+        />
+      )}
+
+      {uploaderMode === "SMART_DOC" && (
         <BdSmartUploadPanel
           customers={customers.map((c) => ({
             id: c.id,
@@ -364,16 +393,26 @@ export function BdCustomersClient({
       {/* TAB 2: NEW CUSTOMER ONBOARDING TRACKER */}
       {tab === "ONBOARDING" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-xs text-cyan-900">
+          <div className="flex flex-col gap-2 rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-xs text-cyan-900 sm:flex-row sm:items-center sm:justify-between">
             <span>
-              Customer registrations submitted via the <strong>Google Form Webhook</strong> appear here automatically and are shared with Sales Ordering.
+              New customers uploaded via <strong>PDF AI Extraction</strong> or submitted via the <strong>Google Form Webhook</strong> appear here and are shared with Sales Ordering.
             </span>
-            <Link
-              href="/forms/sales-ordering/customers"
-              className="shrink-0 font-black text-cyan-800 underline hover:text-cyan-950"
-            >
-              Approve into Master (SOD) →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setUploaderMode("NEW_CUSTOMER")}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-3 py-1.5 font-black text-white hover:bg-cyan-700"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Upload New Customer PDF
+              </button>
+              <Link
+                href="/forms/sales-ordering/customers"
+                className="font-black text-cyan-800 underline hover:text-cyan-950"
+              >
+                Master List (SOD) →
+              </Link>
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -507,12 +546,21 @@ export function BdCustomersClient({
                               </button>
                             </div>
                           ) : (
-                            <button
-                              onClick={() => startEditReg(r)}
-                              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-slate-100"
-                            >
-                              Assign PIC / Update
-                            </button>
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <Link
+                                href={`/business-development/customers/onboarding/${r.id}`}
+                                className="inline-flex items-center gap-1 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-black text-cyan-900 hover:bg-cyan-100"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Review
+                              </Link>
+                              <button
+                                onClick={() => startEditReg(r)}
+                                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-800 hover:bg-slate-100"
+                              >
+                                Assign PIC / Update
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>

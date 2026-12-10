@@ -1,12 +1,31 @@
 import "server-only"
 
 import { GoogleGenerativeAI } from "@google/generative-ai"
-import { parseAiJsonResponse, runGeminiRequest } from "@/lib/ai/gemini"
+import { GEMINI_MODEL, parseAiJsonResponse } from "@/lib/ai/gemini"
 import { parseCreditTermDays } from "./customer-onboarding"
 
 export const CUSTOMER_AI_PRIMARY_MODEL = "gemini-4-hydrogen"
 export const CUSTOMER_AI_FALLBACK_MODEL = "gemini-3.8-flash"
-const CUSTOMER_AI_MODELS = [CUSTOMER_AI_PRIMARY_MODEL, CUSTOMER_AI_FALLBACK_MODEL] as const
+const CUSTOMER_AI_MODELS = Array.from(
+  new Set([CUSTOMER_AI_PRIMARY_MODEL, CUSTOMER_AI_FALLBACK_MODEL, GEMINI_MODEL]),
+)
+
+const PASS1_TIMEOUT_MS = 25_000
+const PASS2_TIMEOUT_MS = 15_000
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms)
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 export type ExtractedContactItem = {
   department: string
@@ -324,35 +343,49 @@ export async function extractNewCustomerPdfWithAi(
         },
       })
 
-      const primaryRaw = await runGeminiRequest(
-        async () => {
-          const result = await model.generateContent([
+      const pass1Start = Date.now()
+      const primaryRaw = await withTimeout(
+        model
+          .generateContent([
             { inlineData: { mimeType: "application/pdf", data: base64Pdf } },
             {
               text: `Pass 1: Extract all new customer registration, SSM, company, contact, and banking details from "${fileName}" using the exact required JSON schema.`,
             },
           ])
-          return parseAiJsonResponse<unknown>(result.response.text())
-        },
-        undefined,
-        modelName,
+          .then((result) => parseAiJsonResponse<unknown>(result.response.text())),
+        PASS1_TIMEOUT_MS,
+        `Gemini (${modelName}) Pass 1`,
       )
+      const pass1Elapsed = Date.now() - pass1Start
 
       const primary = normalizeExtractedCustomerRegistration(primaryRaw, fileName)
 
+      // Skip second verification pass if Pass 1 already took >= 15s to prevent gateway timeouts
+      if (pass1Elapsed >= 15_000) {
+        return {
+          data: {
+            ...primary,
+            warnings: [
+              ...primary.warnings,
+              "Single-pass extraction completed; please verify extracted numbers and spelling before approving.",
+            ],
+          },
+          model: modelName,
+        }
+      }
+
       try {
-        const verifiedRaw = await runGeminiRequest(
-          async () => {
-            const verifyResult = await model.generateContent([
+        const verifiedRaw = await withTimeout(
+          model
+            .generateContent([
               { inlineData: { mimeType: "application/pdf", data: base64Pdf } },
               {
                 text: `Pass 2: Independently verify this draft JSON against the PDF. Fix any spelling mistakes, transposed digits in SSM/TIN/SST/bank account numbers, or missed addresses/contacts that are visibly present in the PDF. Return the complete JSON schema only. Draft JSON:\n${JSON.stringify(primary)}`,
               },
             ])
-            return parseAiJsonResponse<unknown>(verifyResult.response.text())
-          },
-          undefined,
-          modelName,
+            .then((verifyResult) => parseAiJsonResponse<unknown>(verifyResult.response.text())),
+          PASS2_TIMEOUT_MS,
+          `Gemini (${modelName}) Pass 2`,
         )
         return {
           data: normalizeExtractedCustomerRegistration(verifiedRaw, fileName),

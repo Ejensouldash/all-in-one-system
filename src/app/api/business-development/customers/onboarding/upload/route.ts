@@ -15,7 +15,7 @@ import {
 import { buildBdObjectKey, uploadBdFileToR2 } from "@/lib/business-development/r2-storage"
 
 export const runtime = "nodejs"
-export const maxDuration = 60
+export const maxDuration = 300
 
 const MAX_PDF_SIZE = 20 * 1024 * 1024
 
@@ -46,33 +46,36 @@ export async function POST(request: NextRequest) {
 
     const requestedPicId = (formData.get("assignedPicId") as string | null)?.trim() || ""
     const remarksInput = (formData.get("remarks") as string | null)?.trim() || ""
+    const skipExtract = formData.get("skipExtract") === "true"
 
     const buffer = Buffer.from(await file.arrayBuffer())
     const r2Key = buildBdObjectKey("filing", "onboarding", fileName)
     await uploadBdFileToR2(r2Key, buffer, "application/pdf")
 
     let extracted = normalizeExtractedCustomerRegistration({}, fileName)
-    let aiModel = "manual-fallback"
-    try {
-      const aiResult = await extractNewCustomerPdfWithAi(buffer, fileName)
-      extracted = aiResult.data
-      aiModel = aiResult.model
-    } catch (aiErr) {
-      console.warn("[BD Customer Onboarding PDF] AI fallback:", aiErr)
-      extracted = normalizeExtractedCustomerRegistration(
-        {
-          documentCategory: "REGISTRATION",
-          confidence: 0,
-          warnings: [
-            geminiUserMessage(
-              aiErr,
-              "AI could not read this PDF automatically; please complete the customer details manually.",
-            ),
-          ],
-        },
-        fileName,
-      )
-      aiModel = "fallback-error"
+    let aiModel = skipExtract ? "pending-ai" : "manual-fallback"
+    if (!skipExtract) {
+      try {
+        const aiResult = await extractNewCustomerPdfWithAi(buffer, fileName)
+        extracted = aiResult.data
+        aiModel = aiResult.model
+      } catch (aiErr) {
+        console.warn("[BD Customer Onboarding PDF] AI fallback:", aiErr)
+        extracted = normalizeExtractedCustomerRegistration(
+          {
+            documentCategory: "REGISTRATION",
+            confidence: 0,
+            warnings: [
+              geminiUserMessage(
+                aiErr,
+                "AI could not read this PDF automatically; please complete the customer details manually.",
+              ),
+            ],
+          },
+          fileName,
+        )
+        aiModel = "fallback-error"
+      }
     }
 
     const registrationNo = await generateNextRegistrationNo()

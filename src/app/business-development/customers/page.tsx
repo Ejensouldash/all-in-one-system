@@ -8,10 +8,20 @@ export const metadata = {
   title: "Customer Filing & Onboarding — Business Development | Bubbles O2 AIO",
 }
 
-export default async function BdCustomersPage() {
+export default async function BdCustomersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>
+}) {
   const access = await getAccessInfo()
   if (!access) redirect("/login")
   if (!canAccessBdCustomers(access)) redirect("/dashboard")
+
+  const resolvedParams = searchParams ? await searchParams : {}
+  const initialTab =
+    resolvedParams.tab === "ONBOARDING" || resolvedParams.tab === "UNMATCHED"
+      ? resolvedParams.tab
+      : "FOLDERS"
 
   const [customers, registrations, unmatchedDocs, staffUsers] = await Promise.all([
     prisma.customer.findMany({
@@ -36,6 +46,7 @@ export default async function BdCustomersPage() {
       include: {
         createdCustomer: { select: { id: true, customerCode: true, legalName: true } },
         assignedPic: { select: { id: true, name: true } },
+        bdDocuments: { select: { id: true } },
       },
     }),
     prisma.bdCustomerDocument.findMany({
@@ -90,7 +101,10 @@ export default async function BdCustomersPage() {
     bdRemarks: r.bdRemarks || "",
     createdCustomerId: r.createdCustomerId,
     createdCustomerCode: r.createdCustomer?.customerCode || null,
-    docsCount: Array.isArray(r.supportingDocuments) ? r.supportingDocuments.length : 0,
+    docsCount: Math.max(
+      Array.isArray(r.supportingDocuments) ? r.supportingDocuments.length : 0,
+      r.bdDocuments.length,
+    ),
     createdAt: r.createdAt.toISOString().slice(0, 10),
   }))
 
@@ -129,6 +143,7 @@ export default async function BdCustomersPage() {
         registrations={serializedRegistrations}
         unmatchedDocs={serializedUnmatched}
         staffOptions={staffOptions}
+        initialTab={initialTab}
       />
     </main>
   )

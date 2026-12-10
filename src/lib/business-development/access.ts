@@ -129,3 +129,22 @@ export function hasBdRole(access: AccessInfo | null, moduleKey: keyof typeof BD_
   if (!access) return false
   return access.isSuperAdmin || access.modules.includes(BD_MODULES[moduleKey])
 }
+
+export function canManageBdCustomerOnboarding(access: AccessInfo | null): boolean {
+  return canAccessBdCustomers(access)
+}
+
+export function canApproveBdCustomerRegistration(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [
+      BD_MODULES.customersFiling,
+      BD_MODULES.adminCheck,
+      BD_MODULES.approverHod,
+      "SALES_ORDERING_CUSTOMERS_MANAGE",
+      "SALES_ORDERING_CUSTOMERS",
+      "SALES_ORDERING",
+    ])
+  )
+}

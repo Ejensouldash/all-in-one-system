@@ -31,12 +31,12 @@ type CustomerRegistrationData = {
   contactFax?: string | null
   emailInvoice?: string | null
   msicCode?: string | null
-  contacts?: any
-  financial?: any
-  tradeReferences?: any
-  directors?: any
-  supportingDocuments?: any
-  guarantors?: any
+  contacts?: unknown
+  financial?: Record<string, string | number | null | undefined> | null
+  tradeReferences?: unknown
+  directors?: unknown
+  supportingDocuments?: unknown
+  guarantors?: unknown
   status: string
   rejectionReason?: string | null
   createdAt: string
@@ -57,18 +57,16 @@ export function CustomerRegistrationReviewModal({
   const [activeDocUrl, setActiveDocUrl] = useState<string | null>(null)
   const [activeDriveDirectUrl, setActiveDriveDirectUrl] = useState<string | null>(null)
   const [docTitle, setDocTitle] = useState("")
-  const [iframeError, setIframeError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
   if (!isOpen || !item) return null
 
-  const supportingDocs: DocumentItem[] = Array.isArray(item.supportingDocuments) ? item.supportingDocuments : []
-  const contacts = Array.isArray(item.contacts) ? item.contacts : []
+  const supportingDocs: DocumentItem[] = Array.isArray(item.supportingDocuments) ? (item.supportingDocuments as DocumentItem[]) : []
+  const contacts = Array.isArray(item.contacts)
+    ? (item.contacts as Array<{ department?: string; name?: string; phone?: string; email?: string }>)
+    : []
   const financial = item.financial || {}
-  const tradeRefs = Array.isArray(item.tradeReferences) ? item.tradeReferences : []
-  const directors = Array.isArray(item.directors) ? item.directors : []
-  const guarantors = Array.isArray(item.guarantors) ? item.guarantors : []
 
   // Transform Google Drive URL to preview iframe URL
   const getEmbedUrl = (url?: string, fileId?: string, previewUrl?: string) => {
@@ -231,7 +229,7 @@ export function CustomerRegistrationReviewModal({
                 <User className="h-4 w-4 text-cyan-600" /> B. Contact Persons
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {contacts.map((c: any, i: number) => (
+                {contacts.map((c, i) => (
                   <div key={i} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                     <p className="font-black text-cyan-900 uppercase text-[10px]">{c.department}</p>
                     <p className="font-bold text-slate-900 text-sm mt-0.5">{c.name || "Name N/A"}</p>
@@ -296,7 +294,6 @@ export function CustomerRegistrationReviewModal({
                               setActiveDocUrl(embedUrl)
                               setActiveDriveDirectUrl(directUrl)
                               setDocTitle(doc.docType || doc.fileName || "Document Preview")
-                              setIframeError(false)
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-50 px-2.5 py-1.5 text-xs font-black text-cyan-800 hover:bg-cyan-100 transition shadow-sm"
                           >
@@ -309,9 +306,9 @@ export function CustomerRegistrationReviewModal({
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
-                          title="Open directly in Google Drive"
+                          title={directUrl.startsWith("/api/") ? "Open PDF in new tab" : "Open directly in Google Drive"}
                         >
-                          <ExternalLink className="h-3.5 w-3.5" /> Drive
+                          <ExternalLink className="h-3.5 w-3.5" /> {directUrl.startsWith("/api/") ? "Open" : "Drive"}
                         </a>
                       </div>
                     </div>
@@ -370,7 +367,7 @@ export function CustomerRegistrationReviewModal({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-slate-700 transition"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" /> Open in Google Drive
+                    <ExternalLink className="h-3.5 w-3.5" /> {activeDriveDirectUrl.startsWith("/api/") ? "Open PDF" : "Open in Google Drive"}
                   </a>
                 )}
                 <button onClick={() => setActiveDocUrl(null)} className="rounded-xl bg-slate-800 p-2 text-slate-400 hover:text-white transition">
@@ -380,15 +377,17 @@ export function CustomerRegistrationReviewModal({
             </div>
 
             <div className="relative flex-1 bg-slate-950 p-2">
-              <div className="absolute top-4 left-4 right-4 z-10 rounded-xl bg-slate-900/90 p-2.5 text-xs text-slate-300 border border-slate-800 flex items-center justify-between backdrop-blur">
-                <span className="flex items-center gap-2 text-[11px]">
-                  <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" /> If the preview is blocked by Google Drive permissions, please click **"Open in Google Drive"**.
-                </span>
-              </div>
+              {!activeDocUrl.startsWith("/api/") && (
+                <div className="absolute top-4 left-4 right-4 z-10 rounded-xl bg-slate-900/90 p-2.5 text-xs text-slate-300 border border-slate-800 flex items-center justify-between backdrop-blur">
+                  <span className="flex items-center gap-2 text-[11px]">
+                    <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" /> If the preview is blocked by Google Drive permissions, please click **&quot;Open in Google Drive&quot;**.
+                  </span>
+                </div>
+              )}
 
               <iframe
                 src={activeDocUrl}
-                className="h-full w-full rounded-2xl border border-slate-800 bg-white pt-10"
+                className={`h-full w-full rounded-2xl border border-slate-800 bg-white ${activeDocUrl.startsWith("/api/") ? "" : "pt-10"}`}
                 title={docTitle}
                 allow="autoplay"
               />

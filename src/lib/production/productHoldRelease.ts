@@ -10,6 +10,7 @@ import type {
   ProductHoldReleaseRow,
   ProductHoldReleaseRowSource,
   ProductLabStatusValue,
+  ProductQaApprovalValue,
   ProductSheetGroup,
 } from "./productHoldReleaseTypes"
 import {
@@ -31,6 +32,7 @@ export interface ProductHoldReleaseFilters {
   month?: string // YYYY-MM
   decision?: ProductDecisionCategoryValue | "ALL"
   labStatus?: ProductLabStatusValue | "ALL"
+  qaApproval?: ProductQaApprovalValue | "ALL"
   sort?: "desc" | "asc"
 }
 
@@ -257,6 +259,9 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       labSentDate: saved?.labSentDate ? formatUtcDateMeta(saved.labSentDate).dateIso : null,
       labVendorName: saved?.labVendorName ?? "",
       labResultLabel: saved?.labResultLabel ?? "",
+      qaApproval: saved?.qaApproval ?? "PENDING",
+      qaApprovedByName: saved?.qaApprovedByName ?? null,
+      qaApprovedAt: saved?.qaApprovedAt?.toISOString() ?? null,
       remarks: saved?.remarks ?? "",
       coaAttachments: mapCoaAttachments(saved),
       auditCount: saved?._count.audits ?? 0,
@@ -310,6 +315,9 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       labSentDate: rec.labSentDate ? formatUtcDateMeta(rec.labSentDate).dateIso : null,
       labVendorName: rec.labVendorName ?? "",
       labResultLabel: rec.labResultLabel ?? "",
+      qaApproval: rec.qaApproval,
+      qaApprovedByName: rec.qaApprovedByName,
+      qaApprovedAt: rec.qaApprovedAt?.toISOString() ?? null,
       remarks: rec.remarks ?? "",
       coaAttachments: mapCoaAttachments(rec),
       auditCount: rec._count.audits ?? 0,
@@ -336,6 +344,7 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
     if (filters.month && !row.productionDate.startsWith(filters.month)) return false
     if (filters.decision && filters.decision !== "ALL" && row.decisionCategory !== filters.decision) return false
     if (filters.labStatus && filters.labStatus !== "ALL" && row.labStatus !== filters.labStatus) return false
+    if (filters.qaApproval && filters.qaApproval !== "ALL" && row.qaApproval !== filters.qaApproval) return false
     if (qLower) {
       const hay = [
         row.batchNo,
@@ -412,6 +421,7 @@ export interface UpsertRowInput {
   labSentDate?: string | null
   labVendorName?: string
   labResultLabel?: string
+  qaApproval?: ProductQaApprovalValue
   remarks?: string
   source?: ProductHoldReleaseRowSource
   actorId?: string | null
@@ -473,6 +483,17 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
     input.labResultLabel !== undefined ? input.labResultLabel.trim() || null : existing?.labResultLabel ?? null
   const nextRemarks =
     input.remarks !== undefined ? input.remarks.trim() || null : existing?.remarks ?? null
+  const oldQaApproval = existing?.qaApproval ?? "PENDING"
+  const nextQaApproval = input.qaApproval ?? oldQaApproval
+  const qaFields =
+    nextQaApproval === oldQaApproval
+      ? {}
+      : {
+          qaApproval: nextQaApproval,
+          // The sign-off belongs to a Pass or Fail. Going back to Pending clears it (the audit log keeps it).
+          qaApprovedByName: nextQaApproval === "PENDING" ? null : input.actorName,
+          qaApprovedAt: nextQaApproval === "PENDING" ? null : new Date(),
+        }
   const nextSource = input.source ?? existing?.source ?? "DAILY_KAR"
 
   const auditEntries: Array<{ field: string; oldValue: string | null; newValue: string | null }> = []
@@ -508,6 +529,9 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
       newValue: nextLabResultLabel,
     })
   }
+  if (oldQaApproval !== nextQaApproval) {
+    auditEntries.push({ field: "QA_APPROVAL", oldValue: oldQaApproval, newValue: nextQaApproval })
+  }
   if ((existing?.remarks ?? null) !== nextRemarks) {
     auditEntries.push({
       field: "REMARKS",
@@ -542,6 +566,7 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,
+        ...qaFields,
         remarks: nextRemarks,
         source: nextSource,
         updatedById: input.actorId ?? null,
@@ -558,6 +583,7 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,
+        ...qaFields,
         remarks: nextRemarks,
         source: nextSource,
         updatedById: input.actorId ?? null,

@@ -102,7 +102,7 @@ export async function createManualComplaint(input: CreateManualComplaintInput) {
       },
     })
 
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return { success: true, data: newRecord }
   } catch (error: any) {
     console.error("[Manual Complaint Log] Create error:", error)
@@ -226,7 +226,7 @@ export async function updateManualComplaint(
       },
     })
 
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return { success: true, data: updated }
   } catch (error: any) {
     console.error("[Manual Complaint Log] Update error:", error)
@@ -242,7 +242,7 @@ export async function deleteManualComplaint(id: string) {
 
   try {
     await prisma.manualComplaintLog.delete({ where: { id } })
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return { success: true }
   } catch (error: any) {
     console.error("[Manual Complaint Log] Delete error:", error)

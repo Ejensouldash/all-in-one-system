@@ -24,6 +24,7 @@ import {
 import {
   DECISION_CATEGORY_LABELS,
   LAB_STATUS_LABELS,
+  QA_APPROVAL_LABELS,
   PRODUCT_SHEET_TABS,
   formatTodayDmy,
   inferDecisionCategory,
@@ -32,6 +33,7 @@ import {
   type ProductHoldReleaseKpi,
   type ProductHoldReleaseRow,
   type ProductLabStatusValue,
+  type ProductQaApprovalValue,
   type ProductSheetGroup,
 } from "@/lib/production/productHoldReleaseTypes"
 import { CoaDetailModal } from "./CoaDetailModal"
@@ -70,6 +72,12 @@ function labStatusBadgeClasses(status: ProductLabStatusValue) {
     case "RESULT_RECEIVED":
       return "bg-emerald-100 text-emerald-900 border-emerald-300"
   }
+}
+
+const QA_APPROVAL_CLASSES: Record<ProductQaApprovalValue, string> = {
+  PENDING: "bg-amber-50 text-amber-900 border-amber-300",
+  PASS: "bg-emerald-100 text-emerald-900 border-emerald-400",
+  FAIL: "bg-red-100 text-red-900 border-red-400",
 }
 
 function labResultPillClasses(label: string) {
@@ -116,6 +124,7 @@ export function ProductHoldReleaseClient({
   const [monthFilter, setMonthFilter] = useState<string>("ALL")
   const [decisionFilter, setDecisionFilter] = useState<ProductDecisionCategoryValue | "ALL">("ALL")
   const [labStatusFilter, setLabStatusFilter] = useState<ProductLabStatusValue | "ALL">("ALL")
+  const [qaFilter, setQaFilter] = useState<ProductQaApprovalValue | "ALL">("ALL")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
 
   const [refreshing, setRefreshing] = useState(false)
@@ -175,6 +184,7 @@ export function ProductHoldReleaseClient({
       if (monthFilter !== "ALL" && !row.productionDate.startsWith(monthFilter)) return false
       if (decisionFilter !== "ALL" && row.decisionCategory !== decisionFilter) return false
       if (labStatusFilter !== "ALL" && row.labStatus !== labStatusFilter) return false
+      if (qaFilter !== "ALL" && row.qaApproval !== qaFilter) return false
       if (q) {
         const hay = [
           row.batchNo,
@@ -195,7 +205,7 @@ export function ProductHoldReleaseClient({
       }
       return true
     })
-  }, [allRows, searchQuery, weekFilter, monthFilter, decisionFilter, labStatusFilter])
+  }, [allRows, searchQuery, weekFilter, monthFilter, decisionFilter, labStatusFilter, qaFilter])
 
   const sheetCounts = useMemo(() => {
     const counts: Record<ProductSheetGroup, number> = {
@@ -311,6 +321,7 @@ export function ProductHoldReleaseClient({
       labSentDate: string | null
       labVendorName: string
       labResultLabel: string
+      qaApproval: ProductQaApprovalValue
       remarks: string
     }>,
     note?: string,
@@ -348,6 +359,9 @@ export function ProductHoldReleaseClient({
                 labSentDate: rec.labSentDate ? String(rec.labSentDate).slice(0, 10) : null,
                 labVendorName: rec.labVendorName ?? "",
                 labResultLabel: rec.labResultLabel ?? "",
+                qaApproval: rec.qaApproval,
+                qaApprovedByName: rec.qaApprovedByName,
+                qaApprovedAt: rec.qaApprovedAt,
                 remarks: rec.remarks ?? "",
                 auditCount: item.auditCount + 1,
                 updatedByName: rec.updatedByName ?? item.updatedByName,
@@ -380,6 +394,9 @@ export function ProductHoldReleaseClient({
       const hasLabPass = labUpper.includes("PASS") || labUpper === "ND"
       if (!hasLabPass) {
         missing.push("Lab Result is not marked as COA PASSED / ND")
+      }
+      if (row.qaApproval !== "PASS") {
+        missing.push(`QA Approval is ${QA_APPROVAL_LABELS[row.qaApproval]}, not Pass`)
       }
       if (missing.length > 0) {
         setReleaseWarning({
@@ -442,7 +459,8 @@ export function ProductHoldReleaseClient({
     weekFilter !== "ALL" ||
     monthFilter !== "ALL" ||
     decisionFilter !== "ALL" ||
-    labStatusFilter !== "ALL"
+    labStatusFilter !== "ALL" ||
+    qaFilter !== "ALL"
 
   return (
     <div className="space-y-5">
@@ -581,7 +599,7 @@ export function ProductHoldReleaseClient({
         </div>
 
         {/* Filters Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 pt-2 border-t border-slate-100">
           <div className="relative lg:col-span-2">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -644,6 +662,19 @@ export function ProductHoldReleaseClient({
               </option>
             ))}
           </select>
+
+          <select
+            value={qaFilter}
+            onChange={(e) => setQaFilter(e.target.value as ProductQaApprovalValue | "ALL")}
+            className="px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-sky-500"
+          >
+            <option value="ALL">All QA Approvals</option>
+            {(Object.keys(QA_APPROVAL_LABELS) as ProductQaApprovalValue[]).map((k) => (
+              <option key={k} value={k}>
+                QA {QA_APPROVAL_LABELS[k]}
+              </option>
+            ))}
+          </select>
         </div>
 
         {hasActiveFilters && (
@@ -659,6 +690,7 @@ export function ProductHoldReleaseClient({
                 setMonthFilter("ALL")
                 setDecisionFilter("ALL")
                 setLabStatusFilter("ALL")
+                setQaFilter("ALL")
               }}
               className="text-sky-700 hover:text-sky-900 font-black uppercase text-[11px]"
             >
@@ -718,6 +750,7 @@ export function ProductHoldReleaseClient({
                 </th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[135px]">LAB TEST STATUS</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[160px]">LAB RESULT</th>
+                <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[125px]">QA APPROVAL</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[150px]">REMARKS</th>
                 <th className="border border-slate-500 px-1.5 py-2.5 text-center w-10" title="Audit History">
                   LOG
@@ -728,7 +761,7 @@ export function ProductHoldReleaseClient({
             <tbody>
               {tableDisplayMeta.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-16 px-6 text-center text-slate-500">
+                  <td colSpan={15} className="py-16 px-6 text-center text-slate-500">
                     <FlaskConical className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <div className="text-sm font-black text-slate-700 uppercase">
                       No Finished Goods Production Batches Found
@@ -766,7 +799,7 @@ export function ProductHoldReleaseClient({
                       {showWeekDivider && (
                         <tr>
                           <td
-                            colSpan={14}
+                            colSpan={15}
                             className="h-3.5 bg-[#00B0F0] border border-slate-500 p-0"
                             title={`Week ${row.week}`}
                           />
@@ -1261,6 +1294,31 @@ export function ProductHoldReleaseClient({
                               ) : (
                                 <span className="text-slate-300 text-[10px] italic">No COA yet</span>
                               )}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* QA APPROVAL (saves as soon as it is picked) */}
+                        <td className="border border-slate-400 px-2 py-1.5 text-center align-middle">
+                          <select
+                            aria-label={`QA approval for batch ${row.batchNo}`}
+                            value={row.qaApproval}
+                            disabled={isSaving}
+                            onChange={(e) => patchRow(row, { qaApproval: e.target.value as ProductQaApprovalValue })}
+                            className={`w-full cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-black uppercase focus:outline-none focus:ring-2 focus:ring-sky-400 disabled:cursor-wait disabled:opacity-60 ${
+                              QA_APPROVAL_CLASSES[row.qaApproval]
+                            }`}
+                          >
+                            {(Object.keys(QA_APPROVAL_LABELS) as ProductQaApprovalValue[]).map((k) => (
+                              <option key={k} value={k} className="bg-white text-slate-900">
+                                {QA_APPROVAL_LABELS[k]}
+                              </option>
+                            ))}
+                          </select>
+                          {row.qaApprovedByName && row.qaApprovedAt && (
+                            <div className="mt-0.5 text-[10px] font-medium leading-tight text-slate-500">
+                              {row.qaApprovedByName} ·{" "}
+                              {new Date(row.qaApprovedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })}
                             </div>
                           )}
                         </td>

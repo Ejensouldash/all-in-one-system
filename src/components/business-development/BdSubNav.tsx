@@ -6,7 +6,7 @@ import {
   LayoutDashboard,
   FolderKanban,
   PackageSearch,
-  FileSpreadsheet,
+  Coins,
   Wallet,
   Receipt,
 } from "lucide-react"
@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { href: "/business-development", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/business-development/customers", label: "Customer Filing", icon: FolderKanban },
   { href: "/business-development/tracking", label: "PO & SO Tracking", icon: PackageSearch },
-  { href: "/business-development/quotations", label: "Quotations", icon: FileSpreadsheet },
+  { href: "/business-development/petty-cash", label: "Petty Cash", icon: Coins },
   { href: "/business-development/advances", label: "Advance Requests", icon: Wallet },
   { href: "/business-development/claims", label: "Claims & TEV", icon: Receipt },
 ]

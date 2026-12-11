@@ -67,14 +67,17 @@ export function RequestToolbar({
   counts,
   search,
   onSearch,
+  searchPlaceholder = "Search reference, name or event",
   children,
 }: {
   tab: RequestTab
   onTab: (tab: RequestTab) => void
-  counts: Record<RequestTab, number>
+  /** A tab without a count is not shown. */
+  counts: Record<RequestTab, number | undefined>
   search: string
   onSearch: (value: string) => void
-  children: React.ReactNode
+  searchPlaceholder?: string
+  children?: React.ReactNode
 }) {
   const tabs: Array<{ id: RequestTab; label: string }> = [
     { id: "ACTION", label: "Needs my action" },
@@ -84,7 +87,7 @@ export function RequestToolbar({
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
       <div className="inline-flex self-start rounded-xl bg-slate-100 p-1">
-        {tabs.map((t) => (
+        {tabs.filter((t) => counts[t.id] !== undefined).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -96,7 +99,7 @@ export function RequestToolbar({
             {t.label}
             <span
               className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${
-                t.id === "ACTION" && counts.ACTION > 0 ? "bg-amber-100 text-amber-800" : "text-slate-400"
+                t.id === "ACTION" && counts.ACTION ? "bg-amber-100 text-amber-800" : "text-slate-400"
               }`}
             >
               {counts[t.id]}
@@ -110,7 +113,7 @@ export function RequestToolbar({
           type="search"
           value={search}
           onChange={(e) => onSearch(e.target.value)}
-          placeholder="Search reference, name or event"
+          placeholder={searchPlaceholder}
           aria-label="Search requests"
           className={`${bdInputClass} pl-9`}
         />
@@ -128,6 +131,7 @@ const ACTION_LABELS: Record<string, string> = {
   APPROVE: "Approved",
   REJECT: "Rejected",
   RETURN_FOR_AMENDMENT: "Returned to edit",
+  PAY: "Paid",
 }
 
 export type ApprovalAction = "APPROVE" | "REJECT" | "RETURN_FOR_AMENDMENT"
@@ -146,6 +150,7 @@ export function RequestRow({
   logs,
   busy,
   onAct,
+  approveLabel = "Approve",
   actions,
   children,
 }: {
@@ -157,11 +162,13 @@ export function RequestRow({
   status: string
   stages: BdStage[]
   reason?: string | null
-  pdfHref: string
+  /** Left out for requests that have no printed form. */
+  pdfHref?: string
   logs: RequestLog[]
   busy: boolean
   /** Given only when the current user is the one this request is waiting for. */
   onAct?: (action: ApprovalAction, remarks: string) => void
+  approveLabel?: string
   actions?: React.ReactNode
   children: React.ReactNode
 }) {
@@ -205,7 +212,7 @@ export function RequestRow({
                 onClick={() => onAct("APPROVE", "")}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {approveLabel}
               </button>
               <button type="button" disabled={busy} onClick={() => setAsking("RETURN_FOR_AMENDMENT")} className={bdSecondaryButtonClass}>
                 <RotateCcw className="h-4 w-4" /> Return
@@ -220,9 +227,11 @@ export function RequestRow({
               </button>
             </>
           )}
-          <a href={pdfHref} target="_blank" rel="noreferrer" className={bdSecondaryButtonClass}>
-            <FileText className="h-4 w-4" /> PDF
-          </a>
+          {pdfHref && (
+            <a href={pdfHref} target="_blank" rel="noreferrer" className={bdSecondaryButtonClass}>
+              <FileText className="h-4 w-4" /> PDF
+            </a>
+          )}
         </div>
       </div>
 

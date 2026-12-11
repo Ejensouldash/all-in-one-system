@@ -116,7 +116,7 @@ export function ComplaintIntakeForm() {
     setIsSubmitting(false)
 
     if (res.success && res.data) {
-      router.push(`/business-development/customer-care/${res.data.id}`)
+      router.push(`/corporate/customer-care/${res.data.id}`)
     } else {
       setErrorMessage(res.error || "Failed to submit complaint case.")
     }
@@ -400,7 +400,7 @@ export function ComplaintIntakeForm() {
       {/* Buttons */}
       <div className="flex items-center justify-between pt-2">
         <Link
-          href="/business-development/customer-care"
+          href="/corporate/customer-care"
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />

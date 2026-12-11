@@ -2,14 +2,13 @@
 
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
-import type { BdDocumentCategory, BdOrderStatus, BdQuotationStatus } from "@prisma/client"
+import type { BdDocumentCategory, BdOrderStatus } from "@prisma/client"
 import { getAccessInfo } from "@/lib/access"
 import {
   BD_MODULES,
   canAccessBdAdvances,
   canAccessBdClaims,
   canAccessBdCustomers,
-  canAccessBdQuotations,
   canManageBdOrderTracking,
   hasBdRole,
 } from "@/lib/business-development/access"
@@ -25,7 +24,6 @@ import { buildBdObjectKey, uploadBdFileToR2 } from "@/lib/business-development/r
 import {
   renderBdAdvancePdfById,
   renderBdClaimPdfById,
-  renderBdQuotationPdfById,
 } from "@/lib/business-development/pdf-generator"
 
 function parseDateOrNull(value?: string | null): Date | null {
@@ -1224,158 +1222,5 @@ export async function actOnBdClaim(input: {
 
   revalidatePath("/business-development/claims")
   revalidatePath("/business-development")
-  return { success: true }
-}
-
-// =========================================================================
-// 5. COMMERCIAL QUOTATION GENERATOR (AUTO-FILED TO CUSTOMER MASTER FOLDER)
-// =========================================================================
-
-async function generateQuotationNo(): Promise<string> {
-  const now = new Date()
-  const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`
-  const prefix = `QTN-${ym}-`
-  const count = await prisma.bdQuotation.count({
-    where: { quotationNo: { startsWith: prefix } },
-  })
-  for (let i = 1; i <= 20; i++) {
-    const candidate = `${prefix}${String(count + i).padStart(4, "0")}`
-    const exists = await prisma.bdQuotation.findUnique({ where: { quotationNo: candidate } })
-    if (!exists) return candidate
-  }
-  return `${prefix}${Date.now().toString().slice(-4)}`
-}
-
-export async function createBdQuotation(input: {
-  companyEntity?: string
-  customerId: string
-  attentionTo?: string
-  quotationDate: string
-  validUntil?: string
-  paymentTerms: string
-  deliveryTerms?: string
-  notes?: string
-  items: Array<{
-    sku?: string
-    description: string
-    uom?: string
-    quantity: number
-    unitPrice: number
-    discount?: number
-    tax?: number
-  }>
-}) {
-  const access = await getAccessInfo()
-  if (!access || !canAccessBdQuotations(access)) {
-    return { success: false, error: "You do not have permission to generate Quotations." }
-  }
-
-  const customer = await prisma.customer.findUnique({
-    where: { id: input.customerId },
-    select: { id: true, legalName: true, creditTermsRaw: true },
-  })
-  if (!customer) return { success: false, error: "Please select a registered customer." }
-
-  const validItems = (input.items || [])
-    .filter((i) => i.description?.trim() && Number(i.quantity) > 0)
-    .map((i, idx) => {
-      const qty = Math.max(0, Number(i.quantity) || 0)
-      const unitPrice = Math.max(0, Number(i.unitPrice) || 0)
-      const discount = Math.max(0, Number(i.discount) || 0)
-      const tax = Math.max(0, Number(i.tax) || 0)
-      const lineTotal = Number((qty * unitPrice - discount + tax).toFixed(2))
-      return {
-        sku: toBdUpperOrNull(i.sku),
-        description: toBdUpper(i.description),
-        uom: toBdUpper(i.uom) || "CTN",
-        quantity: qty,
-        unitPrice,
-        discount,
-        tax,
-        lineTotal,
-        sortOrder: idx,
-      }
-    })
-
-  if (validItems.length === 0) {
-    return { success: false, error: "Please add at least one product line item." }
-  }
-
-  const subtotal = Number(validItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0).toFixed(2))
-  const discountTotal = Number(validItems.reduce((s, i) => s + i.discount, 0).toFixed(2))
-  const taxTotal = Number(validItems.reduce((s, i) => s + i.tax, 0).toFixed(2))
-  const grandTotal = Number((subtotal - discountTotal + taxTotal).toFixed(2))
-  const quotationNo = await generateQuotationNo()
-  const qDate = parseDateOrNull(input.quotationDate) || new Date()
-
-  const qtn = await prisma.bdQuotation.create({
-    data: {
-      quotationNo,
-      companyEntity: input.companyEntity || "BOMSB",
-      customerId: customer.id,
-      attentionTo: toBdUpperOrNull(input.attentionTo),
-      quotationDate: qDate,
-      validUntil: parseDateOrNull(input.validUntil),
-      paymentTerms: toBdUpper(input.paymentTerms) || customer.creditTermsRaw || "30 DAYS",
-      deliveryTerms: toBdUpperOrNull(input.deliveryTerms),
-      subtotal,
-      discountTotal,
-      taxTotal,
-      grandTotal,
-      notes: toBdUpperOrNull(input.notes),
-      status: "ISSUED",
-      preparedById: access.userId,
-      preparedByName: access.name || "BD Executive",
-      preparedSig: access.signatureUrl,
-      items: { create: validItems },
-    },
-  })
-
-  // Auto-generate PDF & file directly into Customer Master Folder
-  try {
-    const { buffer } = await renderBdQuotationPdfById(qtn.id)
-    const r2Key = buildBdObjectKey("quotations", customer.id, `${quotationNo}.pdf`)
-    await uploadBdFileToR2(r2Key, buffer, "application/pdf")
-
-    const filedDoc = await prisma.bdCustomerDocument.create({
-      data: {
-        customerId: customer.id,
-        category: "QUOTATION",
-        title: `Quotation ${quotationNo} — ${customer.legalName}`,
-        documentNumber: quotationNo,
-        documentDate: qDate,
-        paymentTerms: qtn.paymentTerms,
-        fileName: `${quotationNo}.pdf`,
-        r2ObjectKey: r2Key,
-        mimeType: "application/pdf",
-        fileSize: buffer.length,
-        uploadedById: access.userId,
-      },
-    })
-
-    await prisma.bdQuotation.update({
-      where: { id: qtn.id },
-      data: { documentId: filedDoc.id, pdfR2Key: r2Key },
-    })
-  } catch (pdfErr) {
-    console.warn("[BD Quotation] Auto-filing PDF to R2 skipped:", pdfErr)
-  }
-
-  revalidatePath("/business-development/quotations")
-  revalidatePath(`/business-development/customers/${customer.id}`)
-  revalidatePath("/business-development")
-  return { success: true, id: qtn.id, quotationNo }
-}
-
-export async function updateBdQuotationStatus(quotationId: string, status: BdQuotationStatus) {
-  const access = await getAccessInfo()
-  if (!access || !canAccessBdQuotations(access)) {
-    return { success: false, error: "Unauthorized" }
-  }
-  await prisma.bdQuotation.update({
-    where: { id: quotationId },
-    data: { status },
-  })
-  revalidatePath("/business-development/quotations")
   return { success: true }
 }

@@ -8,6 +8,8 @@ export type ProductLabStatusValue =
   | "PENDING_RESULT"
   | "RESULT_RECEIVED"
 
+export type ProductQaApprovalValue = "PENDING" | "PASS" | "FAIL"
+
 export interface CoaTestParameter {
   parameter: string
   unit: string
@@ -191,6 +193,9 @@ export interface ProductHoldReleaseRow {
   labSentDate: string | null // YYYY-MM-DD
   labVendorName: string
   labResultLabel: string
+  qaApproval: ProductQaApprovalValue
+  qaApprovedByName: string | null // who set Pass or Fail; empty while Pending
+  qaApprovedAt: string | null
   remarks: string
   coaAttachments: CoaSampleAttachment[]
   auditCount: number
@@ -261,6 +266,12 @@ export const LAB_STATUS_LABELS: Record<ProductLabStatusValue, string> = {
   SENT_TO_LAB: "Sent to Lab",
   PENDING_RESULT: "Pending Result",
   RESULT_RECEIVED: "Result Received",
+}
+
+export const QA_APPROVAL_LABELS: Record<ProductQaApprovalValue, string> = {
+  PENDING: "Pending",
+  PASS: "Pass",
+  FAIL: "Fail",
 }
 
 export const DECISION_CATEGORY_LABELS: Record<ProductDecisionCategoryValue, string> = {

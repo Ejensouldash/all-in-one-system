@@ -92,6 +92,7 @@ export const BD_CLAIM_CATEGORIES = [
 const BD_CLOSED_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
   DRAFT: { label: "Draft", badgeClass: "bg-slate-100 text-slate-700" },
   APPROVED: { label: "Approved", badgeClass: "bg-emerald-50 text-emerald-700" },
+  PAID: { label: "Paid", badgeClass: "bg-emerald-50 text-emerald-700" },
   REJECTED: { label: "Rejected", badgeClass: "bg-rose-50 text-rose-700" },
   RETURNED_FOR_AMENDMENT: { label: "Returned to edit", badgeClass: "bg-blue-50 text-blue-700" },
 }

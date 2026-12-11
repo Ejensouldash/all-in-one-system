@@ -68,6 +68,19 @@ a, button {
   animation: pending-spinner-reveal 120ms ease-out 120ms forwards;
 }
 
+/* Water surface on the BD warehouse product cards. Half the width is two full waves, so it loops. */
+@keyframes stock-water-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stock-water {
+    animation: stock-water-drift 9s linear infinite;
+  }
+}
+
 /* ===== PRINT STYLES ===== */
 @page {
   size: A4 portrait;

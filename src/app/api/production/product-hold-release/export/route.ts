@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import ExcelJS from "exceljs"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
-import { LAB_STATUS_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
+import { LAB_STATUS_LABELS, QA_APPROVAL_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
 
 export const runtime = "nodejs"
 
@@ -26,6 +26,7 @@ const HEADERS = [
   "QC CHECK (TASTE,SMELL)",
   "LAB TEST STATUS",
   "LAB RESULT",
+  "QA APPROVAL",
   "REMARKS",
 ]
 
@@ -55,7 +56,8 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
     { width: 34 }, // K QC CHECK (TASTE,SMELL)
     { width: 18 }, // L LAB TEST STATUS
     { width: 22 }, // M LAB RESULT
-    { width: 26 }, // N REMARKS
+    { width: 16 }, // N QA APPROVAL
+    { width: 26 }, // O REMARKS
   ]
 
   // Header on Row 3 (Columns B..L) matching original spreadsheet layout
@@ -97,8 +99,8 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
 
       const sepRow = ws.getRow(currentRowNum)
       sepRow.height = 14
-      ws.mergeCells(currentRowNum, 2, currentRowNum, 14)
-      for (let col = 2; col <= 14; col++) {
+      ws.mergeCells(currentRowNum, 2, currentRowNum, HEADERS.length + 1)
+      for (let col = 2; col <= HEADERS.length + 1; col++) {
         const c = sepRow.getCell(col)
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF00B0F0" } }
         c.border = {
@@ -140,6 +142,7 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       row.qcCheckText,
       LAB_STATUS_LABELS[row.labStatus],
       labResultText,
+      QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
       row.remarks,
     ]
 
@@ -151,7 +154,7 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       cell.alignment = {
         vertical: "middle",
         horizontal:
-          col === 2 || col === 3 || col === 4 || col === 5 || col === 8 || col === 10
+          col === 2 || col === 3 || col === 4 || col === 5 || col === 8 || col === 10 || col === 14
             ? "center"
             : col === 7
             ? "right"

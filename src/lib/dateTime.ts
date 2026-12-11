@@ -75,3 +75,21 @@ export function formatMalaysiaTime(
     hour12: false,
   })
 }
+
+const DAY_MS = 86_400_000
+const MYT_OFFSET_MS = 8 * 60 * 60 * 1000 // Malaysia has no daylight saving
+
+/** Calendar day in Malaysia: "2026-12-11". */
+export function malaysiaDayKey(date: Date): string {
+  return new Date(date.getTime() + MYT_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** The moment a Malaysia calendar day starts. */
+export function malaysiaDayStart(dayKey: string): Date {
+  return new Date(Date.parse(`${dayKey}T00:00:00.000Z`) - MYT_OFFSET_MS)
+}
+
+/** Moves a day key by whole days: shiftDayKey("2026-12-01", -1) is "2026-11-30". */
+export function shiftDayKey(dayKey: string, days: number): string {
+  return new Date(Date.parse(`${dayKey}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10)
+}

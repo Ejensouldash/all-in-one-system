@@ -9,7 +9,7 @@ import {
   Wallet,
   Receipt,
   ArrowRight,
-  FileSpreadsheet,
+  Coins,
   FolderKanban,
   Clock,
   Info,
@@ -17,9 +17,14 @@ import {
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import {
+  canAccessBdPettyCash,
+  canReviewBdPettyCash,
   canViewBdDashboard,
   hasBdRole,
 } from "@/lib/business-development/access"
+import { pettyCashCategoryLabel, PETTY_CASH_STAGES } from "@/lib/business-development/petty-cash"
+import { getStockDays } from "@/lib/business-development/warehouse-snapshot"
+import { StockSnapshotCards } from "@/components/business-development/StockSnapshotCards"
 import { BD_CLAIM_STAGES, bdAdvanceStages, describeBdStatus } from "@/lib/business-development/constants"
 
 export const metadata = {
@@ -30,6 +35,14 @@ export default async function BdDashboardPage() {
   const access = await getAccessInfo()
   if (!access) redirect("/login")
   if (!canViewBdDashboard(access)) redirect("/dashboard")
+
+  const canOpenPettyCash = canAccessBdPettyCash(access)
+  // Same rule as the petty cash page: staff count their own requests, reviewers count everyone's.
+  const visiblePettyCash = canReviewBdPettyCash(access) ? {} : { requesterId: access.userId }
+  const myPettyCashStages = [
+    ...(hasBdRole(access, "approverHod") ? ["PENDING_HOD" as const] : []),
+    ...(hasBdRole(access, "approverFinance") ? ["PENDING_FINANCE" as const] : []),
+  ]
 
   const [
     totalNewCustomerRegs,
@@ -42,6 +55,9 @@ export default async function BdDashboardPage() {
     recentOrders,
     actionableAdvances,
     actionableClaims,
+    pendingPettyCashCount,
+    myPendingPettyCash,
+    stockDays,
   ] = await Promise.all([
     prisma.customerRegistration.count(),
     prisma.customerRegistration.count({
@@ -127,6 +143,18 @@ export default async function BdDashboardPage() {
         status: true,
       },
     }),
+    canOpenPettyCash
+      ? prisma.bdPettyCashRequest.count({
+          where: { ...visiblePettyCash, status: { in: ["PENDING_HOD", "PENDING_FINANCE"] } },
+        })
+      : 0,
+    prisma.bdPettyCashRequest.findMany({
+      where: { status: { in: myPettyCashStages } },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, referenceNo: true, requesterName: true, category: true, amount: true, status: true },
+    }),
+    getStockDays(),
   ])
 
   const myPendingAdvances = actionableAdvances.filter(
@@ -201,7 +229,20 @@ export default async function BdDashboardPage() {
       icon: Receipt,
       accent: "text-rose-400",
     },
+    ...(canOpenPettyCash
+      ? [
+          {
+            label: "Pending Petty Cash",
+            sub: "Awaiting HOD / payment",
+            value: pendingPettyCashCount,
+            href: "/business-development/petty-cash",
+            icon: Coins,
+            accent: "text-lime-400",
+          },
+        ]
+      : []),
   ]
+  const approvalCount = myPendingAdvances.length + myPendingClaims.length + myPendingPettyCash.length
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
@@ -213,11 +254,25 @@ export default async function BdDashboardPage() {
           BD Management Dashboard
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Live operational overview across Customer Filing, AI PO/UBS SO Tracking, Quotations, Advance Requests, and Claims/TEV.
+          Live operational overview across Customer Filing, AI PO/UBS SO Tracking, Warehouse Stock, Petty Cash, Advance Requests, and Claims/TEV.
         </p>
       </header>
 
-      {/* 7 Live Operational KPI Cards (Dark Executive Panel matching Proposal Slide 19) */}
+      <div className="mb-6">
+        <StockSnapshotCards
+          days={stockDays}
+          action={
+            <Link
+              href="/business-development/warehouse"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-teal-700 hover:underline"
+            >
+              Warehouse Dashboard <ArrowRight className="h-4 w-4" />
+            </Link>
+          }
+        />
+      </div>
+
+      {/* Live Operational KPI Cards (Dark Executive Panel matching Proposal Slide 19) */}
       <section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
           {kpiCards.map((card) => {
@@ -241,7 +296,12 @@ export default async function BdDashboardPage() {
           })}
 
           {/* SOD Clarification Card */}
-          <div className="flex flex-col justify-between rounded-2xl border border-amber-400/30 bg-amber-950/30 p-4 text-xs">
+          <div
+            className={`flex flex-col justify-between rounded-2xl border border-amber-400/30 bg-amber-950/30 p-4 text-xs ${
+              // With the petty cash card the rows are already full, so the note takes its own.
+              canOpenPettyCash ? "col-span-full" : ""
+            }`}
+          >
             <div className="flex items-center gap-1.5 font-black text-amber-300">
               <Info className="h-4 w-4" /> OUTSTANDING PO &amp; DELIVERY
             </div>
@@ -257,9 +317,11 @@ export default async function BdDashboardPage() {
             Quick Links
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link href="/business-development/quotations" className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 py-2 text-xs font-black text-slate-950 hover:bg-teal-400">
-              <FileSpreadsheet className="h-3.5 w-3.5" /> New Quotation
-            </Link>
+            {canOpenPettyCash && (
+              <Link href="/business-development/petty-cash" className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-3.5 py-2 text-xs font-black text-slate-950 hover:bg-teal-400">
+                <Coins className="h-3.5 w-3.5" /> Petty Cash
+              </Link>
+            )}
             <Link href="/business-development/advances" className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500/20 px-3.5 py-2 text-xs font-black text-teal-200 hover:bg-teal-500/30">
               <Wallet className="h-3.5 w-3.5" /> Advance Request
             </Link>
@@ -286,7 +348,7 @@ export default async function BdDashboardPage() {
               Action Required (Pending Your Approval)
             </h2>
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-900">
-              {myPendingAdvances.length + myPendingClaims.length}
+              {approvalCount}
             </span>
           </div>
 
@@ -335,7 +397,29 @@ export default async function BdDashboardPage() {
               </Link>
             ))}
 
-            {myPendingAdvances.length + myPendingClaims.length === 0 && (
+            {myPendingPettyCash.map((p) => (
+              <Link
+                key={p.id}
+                href="/business-development/petty-cash"
+                className="flex items-center justify-between py-3 hover:bg-slate-50 rounded-xl px-2 transition"
+              >
+                <div>
+                  <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-black text-teal-900">
+                    PETTY CASH
+                  </span>{" "}
+                  <span className="font-mono font-black text-slate-900">{p.referenceNo}</span>
+                  <p className="mt-0.5 text-slate-500">
+                    {p.requesterName} · {pettyCashCategoryLabel(p.category)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-black text-slate-950">RM {p.amount.toFixed(2)}</p>
+                  <p className="text-[10px] font-bold text-teal-700">{describeBdStatus(p.status, PETTY_CASH_STAGES).label} →</p>
+                </div>
+              </Link>
+            ))}
+
+            {approvalCount === 0 && (
               <p className="py-8 text-center font-semibold text-slate-400">
                 No requests currently pending your approval.
               </p>

@@ -7,6 +7,7 @@ import {
 import type {
   ProductDecisionCategoryValue,
   ProductLabStatusValue,
+  ProductQaApprovalValue,
   ProductSheetGroup,
 } from "@/lib/production/productHoldReleaseTypes"
 
@@ -20,6 +21,8 @@ const VALID_LAB_STATUSES = new Set<ProductLabStatusValue>([
   "PENDING_RESULT",
   "RESULT_RECEIVED",
 ])
+
+const VALID_QA_APPROVALS = new Set<ProductQaApprovalValue>(["PENDING", "PASS", "FAIL"])
 
 export async function GET(request: Request) {
   const access = await getAccessInfo()
@@ -45,6 +48,10 @@ export async function GET(request: Request) {
       rawLabStatus === "ALL" || VALID_LAB_STATUSES.has(rawLabStatus as ProductLabStatusValue)
         ? (rawLabStatus as ProductLabStatusValue | "ALL")
         : "ALL"
+    const rawQaApproval = (searchParams.get("qaApproval") || "ALL").toUpperCase()
+    const qaApproval = VALID_QA_APPROVALS.has(rawQaApproval as ProductQaApprovalValue)
+      ? (rawQaApproval as ProductQaApprovalValue)
+      : "ALL"
     const sort = searchParams.get("sort") === "desc" ? "desc" : "asc"
 
     const data = await getProductHoldReleaseData({
@@ -54,6 +61,7 @@ export async function GET(request: Request) {
       month,
       decision,
       labStatus,
+      qaApproval,
       sort,
     })
 
@@ -93,6 +101,9 @@ export async function PATCH(request: Request) {
     if (body.labStatus !== undefined && !VALID_LAB_STATUSES.has(body.labStatus)) {
       return NextResponse.json({ error: "Invalid lab test status." }, { status: 400 })
     }
+    if (body.qaApproval !== undefined && !VALID_QA_APPROVALS.has(body.qaApproval)) {
+      return NextResponse.json({ error: "Invalid QA approval." }, { status: 400 })
+    }
 
     const updated = await upsertProductHoldReleaseRecord({
       productionDate,
@@ -108,6 +119,7 @@ export async function PATCH(request: Request) {
       labSentDate: body.labSentDate,
       labVendorName: body.labVendorName,
       labResultLabel: body.labResultLabel,
+      qaApproval: body.qaApproval,
       remarks: body.remarks,
       note: body.note ? String(body.note) : undefined,
       actorId: access.userId,

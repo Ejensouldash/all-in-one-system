@@ -5,7 +5,9 @@ export const BD_MODULES = {
   customersFiling: "BD_CUSTOMERS_FILING",
   orderTracking: "BD_ORDER_TRACKING",
   orderUploadManage: "BD_ORDER_UPLOAD_MANAGE",
-  quotations: "BD_QUOTATIONS",
+  // Petty Cash took over the quotation generator's slot. The stored id is unchanged so everyone who had
+  // that access keeps it without an update to their user record.
+  pettyCash: "BD_QUOTATIONS",
   advanceClaimSubmit: "BD_ADVANCE_CLAIM_SUBMIT",
   adminCheck: "BD_ADMIN_CHECK",
   approverHod: "BD_APPROVER_HOD",
@@ -29,6 +31,12 @@ export const BD_APPROVER_MODULES: string[] = [
   BD_MODULES.approverHr,
   BD_MODULES.approverFinance,
   BD_MODULES.approverMd,
+]
+
+const PETTY_CASH_REVIEW_MODULES: string[] = [
+  BD_MODULES.adminCheck,
+  BD_MODULES.approverHod,
+  BD_MODULES.approverFinance,
 ]
 
 export async function getBdAccess() {
@@ -89,16 +97,15 @@ export function canManageBdOrderTracking(access: AccessInfo | null): boolean {
   )
 }
 
-export function canAccessBdQuotations(access: AccessInfo | null): boolean {
+export function canAccessBdPettyCash(access: AccessInfo | null): boolean {
   if (!access) return false
-  return (
-    access.isSuperAdmin ||
-    hasAnyModule(access, [
-      BD_MODULES.quotations,
-      BD_MODULES.adminCheck,
-      BD_MODULES.approverHod,
-    ])
-  )
+  return hasAnyModule(access, [BD_MODULES.pettyCash, ...PETTY_CASH_REVIEW_MODULES])
+}
+
+/** Sees everyone's petty cash requests. Other staff see their own. */
+export function canReviewBdPettyCash(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return hasAnyModule(access, PETTY_CASH_REVIEW_MODULES)
 }
 
 export function canAccessBdAdvances(access: AccessInfo | null): boolean {

@@ -35,6 +35,7 @@ interface ColumnMap {
   qcCheck?: number
   labStatus?: number
   labResult?: number
+  qaApproval?: number
   remarks?: number
   maxMappedCol: number
 }
@@ -409,6 +410,10 @@ function detectHeaderRow(ws: ExcelJS.Worksheet): { headerRowNum: number; cols: C
       } else if (text.includes("LAB RESULT") || text === "COA") {
         cols.labResult = c
         matchScore++
+      } else if (text.includes("QA APPROVAL")) {
+        // Found only so its values are not read as remarks. QA Approval is signed off in the app, and an
+        // older workbook must not overwrite it.
+        cols.qaApproval = c
       } else if (text.includes("REMARK") || text === "NOTES" || text === "NOTE") {
         cols.remarks = c
         matchScore++
@@ -428,6 +433,7 @@ function detectHeaderRow(ws: ExcelJS.Worksheet): { headerRowNum: number; cols: C
       cols.qcCheck,
       cols.labStatus,
       cols.labResult,
+      cols.qaApproval,
       cols.remarks,
     ].filter((v): v is number => typeof v === "number")
 

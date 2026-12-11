@@ -311,11 +311,11 @@ export function ExcelImportModal({ open, onClose, onImported }: ExcelImportModal
             </div>
             <div>
               <h2 className="text-base font-black uppercase tracking-tight">
-                Import Positive Release Excel (.xlsx)
+                Import Product Release Excel (.xlsx)
               </h2>
               <p className="text-xs text-sky-100 font-medium">
                 {step === "UPLOAD"
-                  ? "Upload your QC Positive Release workbook (multi-sheet or exported .xlsx) to sync & backfill batches."
+                  ? "Upload your QC Product Release workbook (multi-sheet or exported .xlsx) to sync & backfill batches."
                   : `Previewing ${parsed?.summary.totalResolvedRows ?? 0} resolved rows from ${parsed?.fileNames.join(", ")}`}
               </p>
             </div>
@@ -393,7 +393,7 @@ export function ExcelImportModal({ open, onClose, onImported }: ExcelImportModal
                     </div>
                     <div>
                       <div className="text-sm font-black uppercase text-slate-900">
-                        Drop Positive Release Excel File(s) Here or Click to Browse
+                        Drop Product Release Excel File(s) Here or Click to Browse
                       </div>
                       <p className="text-xs text-slate-500 font-semibold mt-1">
                         Supports .xlsx workbooks (1 or multiple files, max 20 MB each)
@@ -781,7 +781,7 @@ export function ExcelImportModal({ open, onClose, onImported }: ExcelImportModal
           {step === "UPLOAD" ? (
             <>
               <span className="text-[11px] font-semibold text-slate-500">
-                Tip: You can also re-upload files exported from Positive Release System.
+                Tip: You can also re-upload files exported from Product Release System.
               </span>
               <button
                 type="button"

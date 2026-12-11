@@ -112,6 +112,10 @@ export default async function BdClaimsPage({
         <p className="mt-1 text-sm text-slate-500">
           Goes to HOD, HR, Accountant, then GM / MD. Attach photos or PDFs of receipts; no hard copy needed.
         </p>
+        <p className="mt-3 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <strong className="font-semibold">Self Submission:</strong> each staff member submits their own claim here,
+          with receipts attached.
+        </p>
       </header>
 
       <BdClaimsClient

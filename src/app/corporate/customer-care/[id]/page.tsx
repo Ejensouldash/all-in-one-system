@@ -37,7 +37,7 @@ export default async function CustomerCareDetailPage({
       {/* Top Breadcrumb */}
       <div>
         <Link
-          href="/business-development/customer-care"
+          href="/corporate/customer-care"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

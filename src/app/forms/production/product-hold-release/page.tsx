@@ -5,7 +5,7 @@ import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
 import { ProductHoldReleaseClient } from "@/components/production/ProductHoldReleaseClient"
 
 export const metadata = {
-  title: "Positive Release System | Production",
+  title: "Product Release System | Production",
 }
 
 export default async function ProductHoldReleasePage() {
@@ -26,10 +26,10 @@ export default async function ProductHoldReleasePage() {
             <FlaskConical className="h-10 w-10 text-sky-700" />
             <div>
               <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tighter text-gray-900">
-                Positive Release System
+                Product Release System
               </h1>
               <p className="font-bold text-gray-500 uppercase tracking-widest text-xs mt-1">
-                Finished Goods • Positive Release, Hold &amp; Lab COA Ledger
+                Finished Goods • Product Release, Hold &amp; Lab COA Ledger
               </p>
             </div>
           </div>

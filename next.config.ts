@@ -28,6 +28,22 @@ const nextConfig: NextConfig = {
       static: 180,
     },
   },
+  async redirects() {
+    return [
+      // Customer Care moved from Business Development to Corporate (Dec 2026).
+      {
+        source: '/business-development/customer-care/:path*',
+        destination: '/corporate/customer-care/:path*',
+        permanent: false,
+      },
+      // Petty Cash took the place of the BD quotation generator (Dec 2026).
+      {
+        source: '/business-development/quotations',
+        destination: '/business-development/petty-cash',
+        permanent: false,
+      },
+    ]
+  },
   async headers() {
     return [
       {

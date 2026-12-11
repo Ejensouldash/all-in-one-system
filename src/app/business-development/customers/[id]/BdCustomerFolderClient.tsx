@@ -140,12 +140,6 @@ export function BdCustomerFolderClient({
               <Sparkles className="h-4 w-4" />
               {showUpload ? "Hide Uploader" : "Upload Doc to Folder (AI)"}
             </button>
-            <Link
-              href={`/business-development/quotations?customerId=${customer.id}`}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-800 hover:bg-slate-50"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-teal-600" /> New Quotation
-            </Link>
           </div>
         </div>
       </section>
@@ -322,9 +316,6 @@ export function BdCustomerFolderClient({
             <h3 className="flex items-center gap-2 text-base font-black text-slate-950">
               <FileSpreadsheet className="h-4 w-4 text-teal-600" /> Issued Quotations ({quotations.length})
             </h3>
-            <Link href="/business-development/quotations" className="text-xs font-black text-teal-700 hover:underline">
-              All Quotations →
-            </Link>
           </div>
           <div className="mt-3 divide-y divide-slate-100 text-xs">
             {quotations.map((q) => (

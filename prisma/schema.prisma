@@ -85,6 +85,7 @@ model User {
   createdBdOrderTrackings       BdOrderTracking[]      @relation("BdOrderTrackerCreator")
   bdAdvanceRequests             BdAdvanceRequest[]     @relation("BdAdvanceRequester")
   bdClaimRequests               BdClaimRequest[]       @relation("BdClaimRequester")
+  bdPettyCashRequests           BdPettyCashRequest[]   @relation("BdPettyCashRequester")
   preparedBdQuotations          BdQuotation[]          @relation("BdQuotationPreparer")
 
   // Corporate Department Relations
@@ -3834,6 +3835,12 @@ enum ProductDecisionCategory {
   INTERNAL
 }
 
+enum ProductQaApproval {
+  PENDING
+  PASS
+  FAIL
+}
+
 enum ProductLabStatus {
   NOT_SENT
   SENT_TO_LAB
@@ -3858,6 +3865,9 @@ model ProductHoldReleaseRecord {
   labSentDate      DateTime?               @db.Date
   labVendorName    String?
   labResultLabel   String?
+  qaApproval       ProductQaApproval       @default(PENDING)
+  qaApprovedByName String?
+  qaApprovedAt     DateTime?
   remarks          String?                 @db.Text
   source           String                  @default("DAILY_KAR")
   updatedById      String?
@@ -4508,6 +4518,97 @@ model BdCarBookingLog {
   booking BdCarBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@index([bookingId, createdAt])
+}
+
+// ==========================================
+// BUSINESS DEVELOPMENT - PETTY CASH
+// ==========================================
+
+enum BdPettyCashStatus {
+  PENDING_HOD
+  PENDING_FINANCE
+  PAID
+  REJECTED
+  RETURNED_FOR_AMENDMENT
+}
+
+enum BdPettyCashMethod {
+  PETTY_CASH
+  BANK_TRANSFER
+}
+
+enum BdPettyCashTransactionType {
+  TOP_UP
+  PAYMENT
+  ADJUSTMENT
+}
+
+model BdPettyCashRequest {
+  id              String            @id @default(uuid())
+  referenceNo     String            @unique // PCR-YYYYMMDD-001
+  requesterId     String
+  requesterName   String
+  department      String
+  category        String
+  description     String            @db.Text
+  expenseDate     DateTime          @db.Date
+  amount          Decimal           @db.Decimal(12, 2)
+  paymentMethod   BdPettyCashMethod @default(PETTY_CASH)
+  status          BdPettyCashStatus @default(PENDING_HOD)
+  decisionNote    String?           @db.Text // why it was rejected or returned
+  receiptFileName String
+  receiptR2Key    String            @unique
+  receiptMimeType String
+  receiptFileSize Int
+  submittedAt     DateTime          @default(now())
+  hodApproverId   String?
+  hodApproverName String?
+  hodApprovedAt   DateTime?
+  paidById        String?
+  paidByName      String?
+  paidAt          DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  requester   User                    @relation("BdPettyCashRequester", fields: [requesterId], references: [id])
+  transaction BdPettyCashTransaction?
+  logs        BdPettyCashLog[]
+
+  @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+}
+
+// The cash box ledger. Balance = sum of amount where method is PETTY_CASH, so it is never stored.
+// Money in is positive, money out is negative.
+model BdPettyCashTransaction {
+  id          String                     @id @default(uuid())
+  referenceNo String                     @unique // the PCR number for a payment, PCT-YYYYMMDD-001 otherwise
+  type        BdPettyCashTransactionType
+  method      BdPettyCashMethod          @default(PETTY_CASH)
+  amount      Decimal                    @db.Decimal(12, 2)
+  description String                     @db.Text
+  requestId   String?                    @unique // one payment per request
+  actorId     String?
+  actorName   String
+  createdAt   DateTime                   @default(now())
+
+  request BdPettyCashRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
+model BdPettyCashLog {
+  id        String   @id @default(uuid())
+  requestId String
+  action    String // SUBMIT, RESUBMIT, APPROVE, REJECT, RETURN_FOR_AMENDMENT, PAY
+  actorId   String?
+  actorName String
+  remarks   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  request BdPettyCashRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
 }
 
 // ==========================================

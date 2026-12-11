@@ -152,7 +152,7 @@ export async function createComplaintCase(input: CreateComplaintInput) {
       },
     })
 
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return { success: true, data: complaint }
   } catch (error: any) {
     console.error("[Customer Care] Failed to create complaint case:", error)
@@ -303,8 +303,8 @@ export async function updateComplaintStatus(
       data: updateData,
     })
 
-    revalidatePath("/business-development/customer-care")
-    revalidatePath(`/business-development/customer-care/${id}`)
+    revalidatePath("/corporate/customer-care")
+    revalidatePath(`/corporate/customer-care/${id}`)
     return { success: true, data: updated }
   } catch (error: any) {
     console.error("[Customer Care] Failed to update complaint status:", error)
@@ -344,7 +344,7 @@ export async function manuallyRelinkBatch(
       },
     })
 
-    revalidatePath(`/business-development/customer-care/${updated.complaintId}`)
+    revalidatePath(`/corporate/customer-care/${updated.complaintId}`)
     return { success: true, data: updated }
   } catch (error: any) {
     console.error("[Customer Care] Failed to relink batch:", error)

@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "No valid Positive Release rows could be extracted from the uploaded workbook(s). Please verify the sheet headers (DATE, SKU, BATCH NUMBER, QUANTITY).",
+            "No valid Product Release rows could be extracted from the uploaded workbook(s). Please verify the sheet headers (DATE, SKU, BATCH NUMBER, QUANTITY).",
           warnings: parsed.globalWarnings,
         },
         { status: 400 },

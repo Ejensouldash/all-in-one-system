@@ -183,7 +183,7 @@ const staffLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
-      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
+      { name: "Positive Release System", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },
@@ -289,7 +289,7 @@ const adminLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
-      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
+      { name: "Positive Release System", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },

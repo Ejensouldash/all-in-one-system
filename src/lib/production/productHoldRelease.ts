@@ -8,6 +8,7 @@ import type {
   ProductDecisionCategoryValue,
   ProductHoldReleaseKpi,
   ProductHoldReleaseRow,
+  ProductHoldReleaseRowSource,
   ProductLabStatusValue,
   ProductSheetGroup,
 } from "./productHoldReleaseTypes"
@@ -85,9 +86,6 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       },
     }),
     prisma.productHoldReleaseRecord.findMany({
-      where: {
-        productionDate: { gte: PRODUCT_HOLD_RELEASE_START_DATE },
-      },
       include: {
         coaLinks: {
           orderBy: { linkedAt: "desc" },
@@ -188,19 +186,9 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
     }
   }
 
-  const allRows: ProductHoldReleaseRow[] = []
-  const weekSet = new Set<number>()
-  const monthSet = new Set<string>()
-
-  for (const [rowKey, agg] of aggregated.entries()) {
-    weekSet.add(agg.week)
-    monthSet.add(agg.dateIso.slice(0, 7))
-
-    const saved = savedMap.get(rowKey)
-    const fallbackDecision = defaultDecisionForAllocation(agg.allocationType)
-
-    const coaAttachments: CoaSampleAttachment[] = saved
-      ? saved.coaLinks.map((link) => ({
+  const mapCoaAttachments = (rec: (typeof savedRecords)[number] | undefined): CoaSampleAttachment[] =>
+    rec
+      ? rec.coaLinks.map((link) => ({
           linkId: link.id,
           sampleId: link.sample.id,
           documentId: link.sample.document.id,
@@ -231,9 +219,23 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
         }))
       : []
 
+  const allRows: ProductHoldReleaseRow[] = []
+  const weekSet = new Set<number>()
+  const monthSet = new Set<string>()
+  const consumedSavedKeys = new Set<string>()
+
+  for (const [rowKey, agg] of aggregated.entries()) {
+    weekSet.add(agg.week)
+    monthSet.add(agg.dateIso.slice(0, 7))
+
+    const saved = savedMap.get(rowKey)
+    if (saved) consumedSavedKeys.add(rowKey)
+    const fallbackDecision = defaultDecisionForAllocation(agg.allocationType)
+
     allRows.push({
       rowKey,
       recordId: saved?.id ?? null,
+      rowSource: "DAILY_KAR",
       productionDate: agg.dateIso,
       dateDisplay: agg.dateDisplay,
       week: agg.week,
@@ -244,6 +246,7 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       batchNo: agg.batchNo,
       allocationType: agg.allocationType,
       quantity: agg.quantity,
+      totalPalletText: saved?.totalPalletText ?? "",
       hasPendingKar: agg.hasPendingKar,
       shiftSources: agg.shiftSources,
       dateVerifiedText: saved?.dateVerifiedText ?? "",
@@ -254,10 +257,64 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       labSentDate: saved?.labSentDate ? formatUtcDateMeta(saved.labSentDate).dateIso : null,
       labVendorName: saved?.labVendorName ?? "",
       labResultLabel: saved?.labResultLabel ?? "",
-      coaAttachments,
+      remarks: saved?.remarks ?? "",
+      coaAttachments: mapCoaAttachments(saved),
       auditCount: saved?._count.audits ?? 0,
       updatedByName: saved?.updatedByName ?? null,
       updatedAt: saved?.updatedAt ? saved.updatedAt.toISOString() : null,
+    })
+  }
+
+  // Hybrid mode: append standalone Excel-imported rows (e.g. historical Sept Week 39-40,
+  // split lots, or rows not present in Daily KAR) so no QC history is hidden.
+  for (const [rowKey, rec] of savedMap.entries()) {
+    if (consumedSavedKeys.has(rowKey)) continue
+    const isStandaloneExcel =
+      rec.source === "EXCEL_IMPORT" ||
+      rec.importedQuantity !== null ||
+      rec.productionDate < PRODUCT_HOLD_RELEASE_START_DATE
+    if (!isStandaloneExcel) continue
+
+    const skuInfo = normalizeProductTypeToSku(rec.sku)
+    if (!skuInfo) continue
+
+    const dateMeta = formatUtcDateMeta(rec.productionDate)
+    weekSet.add(dateMeta.week)
+    monthSet.add(dateMeta.dateIso.slice(0, 7))
+
+    const allocationType = rec.allocationType.trim().toUpperCase() || "STANDARD"
+    const fallbackDecision = defaultDecisionForAllocation(allocationType)
+
+    allRows.push({
+      rowKey,
+      recordId: rec.id,
+      rowSource: "EXCEL_IMPORT",
+      productionDate: dateMeta.dateIso,
+      dateDisplay: dateMeta.dateDisplay,
+      week: dateMeta.week,
+      dayName: dateMeta.dayName,
+      sku: skuInfo.sku,
+      bottleSize: skuInfo.bottleSize,
+      sheetGroup: skuInfo.sheetGroup,
+      batchNo: rec.batchNo.trim().toUpperCase(),
+      allocationType,
+      quantity: rec.importedQuantity ?? 0,
+      totalPalletText: rec.totalPalletText ?? "",
+      hasPendingKar: false,
+      shiftSources: [],
+      dateVerifiedText: rec.dateVerifiedText ?? "",
+      decisionCategory: (rec.decisionCategory as ProductDecisionCategoryValue) ?? fallbackDecision.decisionCategory,
+      decisionLabel: rec.decisionLabel ?? fallbackDecision.decisionLabel,
+      qcCheckText: rec.qcCheckText ?? "",
+      labStatus: (rec.labStatus as ProductLabStatusValue) ?? "NOT_SENT",
+      labSentDate: rec.labSentDate ? formatUtcDateMeta(rec.labSentDate).dateIso : null,
+      labVendorName: rec.labVendorName ?? "",
+      labResultLabel: rec.labResultLabel ?? "",
+      remarks: rec.remarks ?? "",
+      coaAttachments: mapCoaAttachments(rec),
+      auditCount: rec._count.audits ?? 0,
+      updatedByName: rec.updatedByName ?? null,
+      updatedAt: rec.updatedAt ? rec.updatedAt.toISOString() : null,
     })
   }
 
@@ -284,11 +341,13 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
         row.batchNo,
         row.sku,
         row.allocationType,
+        row.totalPalletText,
         row.decisionLabel,
         row.dateVerifiedText,
         row.qcCheckText,
         row.labResultLabel,
         row.labVendorName,
+        row.remarks,
         row.dateDisplay,
       ]
         .join(" ")
@@ -343,6 +402,8 @@ export interface UpsertRowInput {
   sku: string
   batchNo: string
   allocationType: string
+  importedQuantity?: number | null
+  totalPalletText?: string
   dateVerifiedText?: string
   decisionCategory?: ProductDecisionCategoryValue
   decisionLabel?: string
@@ -351,6 +412,8 @@ export interface UpsertRowInput {
   labSentDate?: string | null
   labVendorName?: string
   labResultLabel?: string
+  remarks?: string
+  source?: ProductHoldReleaseRowSource
   actorId?: string | null
   actorName: string
   note?: string
@@ -386,6 +449,10 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
       ? inferDecisionCategory(nextDecisionLabel)
       : ((existing?.decisionCategory as ProductDecisionCategoryValue) ?? fallback.decisionCategory)
 
+  const nextImportedQuantity =
+    input.importedQuantity !== undefined ? input.importedQuantity : existing?.importedQuantity ?? null
+  const nextTotalPallet =
+    input.totalPalletText !== undefined ? input.totalPalletText.trim() || null : existing?.totalPalletText ?? null
   const nextDateVerified =
     input.dateVerifiedText !== undefined ? input.dateVerifiedText.trim() || null : existing?.dateVerifiedText ?? null
   const nextQcCheck =
@@ -404,12 +471,22 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
     input.labVendorName !== undefined ? input.labVendorName.trim() || null : existing?.labVendorName ?? null
   const nextLabResultLabel =
     input.labResultLabel !== undefined ? input.labResultLabel.trim() || null : existing?.labResultLabel ?? null
+  const nextRemarks =
+    input.remarks !== undefined ? input.remarks.trim() || null : existing?.remarks ?? null
+  const nextSource = input.source ?? existing?.source ?? "DAILY_KAR"
 
   const auditEntries: Array<{ field: string; oldValue: string | null; newValue: string | null }> = []
 
   const oldDecisionLabel = existing?.decisionLabel ?? fallback.decisionLabel
   if (oldDecisionLabel !== nextDecisionLabel) {
     auditEntries.push({ field: "DECISION", oldValue: oldDecisionLabel, newValue: nextDecisionLabel })
+  }
+  if ((existing?.totalPalletText ?? null) !== nextTotalPallet) {
+    auditEntries.push({
+      field: "TOTAL_PALLET",
+      oldValue: existing?.totalPalletText ?? null,
+      newValue: nextTotalPallet,
+    })
   }
   if ((existing?.dateVerifiedText ?? null) !== nextDateVerified) {
     auditEntries.push({
@@ -431,6 +508,13 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
       newValue: nextLabResultLabel,
     })
   }
+  if ((existing?.remarks ?? null) !== nextRemarks) {
+    auditEntries.push({
+      field: "REMARKS",
+      oldValue: existing?.remarks ?? null,
+      newValue: nextRemarks,
+    })
+  }
 
   const record = await prisma.$transaction(async (tx) => {
     const upserted = await tx.productHoldReleaseRecord.upsert({
@@ -448,6 +532,8 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         bottleSize,
         batchNo,
         allocationType,
+        importedQuantity: nextImportedQuantity,
+        totalPalletText: nextTotalPallet,
         dateVerifiedText: nextDateVerified,
         decisionCategory: nextDecisionCategory,
         decisionLabel: nextDecisionLabel,
@@ -456,10 +542,14 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,
+        remarks: nextRemarks,
+        source: nextSource,
         updatedById: input.actorId ?? null,
         updatedByName: input.actorName,
       },
       update: {
+        importedQuantity: nextImportedQuantity,
+        totalPalletText: nextTotalPallet,
         dateVerifiedText: nextDateVerified,
         decisionCategory: nextDecisionCategory,
         decisionLabel: nextDecisionLabel,
@@ -468,6 +558,8 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,
+        remarks: nextRemarks,
+        source: nextSource,
         updatedById: input.actorId ?? null,
         updatedByName: input.actorName,
       },

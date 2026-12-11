@@ -9,7 +9,6 @@ import {
   Sparkles,
   Check,
   AlertTriangle,
-  Info,
   ShieldCheck,
 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
@@ -19,9 +18,10 @@ import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createCIP } from "./actions"
 import {
+  CIP_CHECKLIST_TEMPLATE,
+  CIP_CHEMICAL_NAMES,
   CIP_DOCUMENT_META,
-  CIP_IMPORTANT_QC_NOTES,
-  CIP_PARAMETER_FIELDS,
+  CIP_PARAMETER_INPUT_FIELDS,
   CIP_PRODUCTION_LINE_PRESETS,
   createInitialCIPChecklist,
   createInitialCIPParameters,
@@ -43,10 +43,10 @@ export function CIPForm({ userName }: { userName: string }) {
   const [cleaningStartTime, setCleaningStartTime] = useState("")
   const [cleaningEndTime, setCleaningEndTime] = useState("")
 
-  // Section B: CIP Cleaning Checklist
+  // Section B: CIP Cleaning Checklist (10 items)
   const [checklist, setChecklist] = useState<CIPChecklistItem[]>(createInitialCIPChecklist)
 
-  // Section C: Cleaning Parameters (4 detail columns)
+  // Section C: Cleaning Parameter (4 fixed chemical columns)
   const [parameters, setParameters] = useState<CIPCleaningParameters>(createInitialCIPParameters)
 
   // Section D: Final QC Verification
@@ -84,8 +84,17 @@ export function CIPForm({ userName }: { userName: string }) {
       if (v.productionLine !== undefined) setProductionLine(v.productionLine)
       if (v.cleaningStartTime !== undefined) setCleaningStartTime(v.cleaningStartTime)
       if (v.cleaningEndTime !== undefined) setCleaningEndTime(v.cleaningEndTime)
-      if (Array.isArray(v.checklist) && v.checklist.length > 0) setChecklist(v.checklist)
-      if (v.parameters) setParameters(v.parameters)
+      if (Array.isArray(v.checklist) && v.checklist.length === CIP_CHECKLIST_TEMPLATE.length) {
+        setChecklist(v.checklist)
+      }
+      if (v.parameters) {
+        setParameters({
+          chemicalNames: [...CIP_CHEMICAL_NAMES] as [string, string, string, string],
+          chemicalConcentrations: v.parameters.chemicalConcentrations || ["", "", "", ""],
+          waterTemperatures: v.parameters.waterTemperatures || ["", "", "", ""],
+          circulationTimes: v.parameters.circulationTimes || ["", "", "", ""],
+        })
+      }
       if (Array.isArray(v.qcVerification) && v.qcVerification.length > 0) {
         setQcVerification(v.qcVerification)
       }
@@ -104,7 +113,7 @@ export function CIPForm({ userName }: { userName: string }) {
   }
 
   function updateParameterCell(
-    field: keyof CIPCleaningParameters,
+    field: Exclude<keyof CIPCleaningParameters, "chemicalNames">,
     colIndex: number,
     value: string
   ) {
@@ -118,7 +127,6 @@ export function CIPForm({ userName }: { userName: string }) {
   function updateQcItem(index: number, patch: Partial<CIPQcVerificationItem>) {
     setQcVerification((prev) => {
       const updated = prev.map((item, i) => (i === index ? { ...item, ...patch } : item))
-      // If any QC check becomes FAIL and overall was PASS, switch overall to FAIL
       if (patch.status === "FAIL" && overallQcResult === "PASS") {
         setOverallQcResult("FAIL")
       }
@@ -145,7 +153,7 @@ export function CIPForm({ userName }: { userName: string }) {
     }
     if (overallQcResult === "PASS" && !allQcPassed) {
       setError(
-        "Release Rule: All 4 Final QC Verification checks must be marked PASS before selecting PASS – APPROVED FOR PRODUCTION."
+        "All 4 Final QC Verification checks must be marked PASS before selecting PASS – APPROVED FOR PRODUCTION."
       )
       return
     }
@@ -168,7 +176,10 @@ export function CIPForm({ userName }: { userName: string }) {
       cleaningStartTime,
       cleaningEndTime,
       checklist,
-      parameters,
+      parameters: {
+        ...parameters,
+        chemicalNames: [...CIP_CHEMICAL_NAMES] as [string, string, string, string],
+      },
       qcVerification,
       overallQcResult,
       cleanedBy,
@@ -195,7 +206,7 @@ export function CIPForm({ userName }: { userName: string }) {
           Submission Successful
         </h2>
         <p className="text-gray-500 mb-8 font-medium">
-          The CIP Cleaning Record ({CIP_DOCUMENT_META.recNo}) has been securely recorded. Production Supervisor, Final QC Verification, and QA/QC approvals can be signed from the CIP Report page.
+          The CIP Cleaning Record ({CIP_DOCUMENT_META.recNo}) has been securely recorded. Production Supervisor and QA/QC approvals can be signed from the CIP Report or GMP Summary page.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
@@ -241,7 +252,7 @@ export function CIPForm({ userName }: { userName: string }) {
                 CIP Cleaning Record
               </h1>
               <p className="text-slate-400 font-medium">
-                Cleaning-in-Place (CIP) checklist, chemical parameters, final QC verification &amp; release sign-off.
+                Cleaning-in-Place (CIP) 10-step checklist, chemical parameters (Regime 2, Process, Sanitizer OX, SF Sanitizer), final QC verification &amp; approval.
               </p>
             </div>
           </div>
@@ -431,14 +442,14 @@ export function CIPForm({ userName }: { userName: string }) {
             </div>
           </section>
 
-          {/* SECTION C: CLEANING PARAMETERS */}
+          {/* SECTION C: CLEANING PARAMETER */}
           <section className="space-y-4">
             <div className="pb-2 border-b-2 border-gray-100">
               <h2 className="text-lg font-black uppercase tracking-widest text-gray-800">
-                C. Cleaning Parameters
+                C. Cleaning Parameter
               </h2>
               <p className="text-xs text-gray-500 font-medium">
-                Record up to 4 chemical / circulation stage entries matching the official CIP form.
+                Enter concentration, water temperature, and circulation time for each chemical stage.
               </p>
             </div>
 
@@ -458,7 +469,25 @@ export function CIPForm({ userName }: { userName: string }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                  {CIP_PARAMETER_FIELDS.map((field) => (
+                  {/* Fixed Chemical Names Row */}
+                  <tr className="bg-cyan-50/40">
+                    <td className="px-4 py-3 font-bold text-slate-800 bg-slate-50/70 border-r border-gray-200">
+                      Cleaning Chemical Name
+                    </td>
+                    {CIP_CHEMICAL_NAMES.map((chemName, colIdx) => (
+                      <td
+                        key={chemName}
+                        className={`px-4 py-3 text-center font-black text-slate-900 ${
+                          colIdx < 3 ? "border-r border-gray-200" : ""
+                        }`}
+                      >
+                        {chemName}
+                      </td>
+                    ))}
+                  </tr>
+
+                  {/* Editable Parameter Rows */}
+                  {CIP_PARAMETER_INPUT_FIELDS.map((field) => (
                     <tr key={field.key} className="hover:bg-slate-50/40">
                       <td className="px-4 py-3 font-bold text-slate-800 bg-slate-50/50 border-r border-gray-200">
                         {field.label}
@@ -472,8 +501,8 @@ export function CIPForm({ userName }: { userName: string }) {
                             type="text"
                             value={parameters[field.key][colIdx]}
                             onChange={(e) => updateParameterCell(field.key, colIdx, e.target.value)}
-                            placeholder={colIdx === 0 ? field.placeholder : `Stage ${colIdx + 1}`}
-                            className="w-full px-3 py-2 rounded-lg border border-transparent hover:border-gray-200 focus:border-cyan-500 focus:bg-cyan-50/30 outline-none text-sm font-medium text-slate-800 transition-colors"
+                            placeholder={field.placeholder}
+                            className="w-full px-3 py-2 rounded-lg border border-transparent hover:border-gray-200 focus:border-cyan-500 focus:bg-cyan-50/30 outline-none text-sm font-medium text-slate-800 text-center transition-colors"
                           />
                         </td>
                       ))}
@@ -491,7 +520,7 @@ export function CIPForm({ userName }: { userName: string }) {
                 D. Final QC Verification
               </h2>
               <p className="text-xs text-gray-500 font-medium">
-                Fill now if QC verification is completed, or leave blank for QC to complete and sign from the CIP Report page.
+                Fill now if QC verification is completed, or leave blank for QA/QC to complete during approval on the CIP Report page.
               </p>
             </div>
 
@@ -503,9 +532,9 @@ export function CIPForm({ userName }: { userName: string }) {
                       No.
                     </th>
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 w-48">
-                      QC Inspection
+                      Inspection Parameter
                     </th>
-                    <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 w-56">
+                    <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 w-64">
                       Acceptance Criteria
                     </th>
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600">
@@ -561,21 +590,6 @@ export function CIPForm({ userName }: { userName: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
-
-            {/* Important QC Requirements Callout */}
-            <div className="rounded-2xl bg-amber-50/70 border border-amber-200 p-5 space-y-2">
-              <div className="flex items-center gap-2 text-amber-900 font-black text-xs uppercase tracking-wider">
-                <Info className="w-4 h-4 text-amber-700" />
-                Important QC Requirements
-              </div>
-              <ul className="space-y-1.5 text-xs text-amber-950/90 list-disc pl-5">
-                {CIP_IMPORTANT_QC_NOTES.map((note) => (
-                  <li key={note.label}>
-                    <span className="font-black">{note.label}:</span> {note.text}
-                  </li>
-                ))}
-              </ul>
             </div>
           </section>
 
@@ -691,8 +705,7 @@ export function CIPForm({ userName }: { userName: string }) {
             </div>
 
             <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3.5 font-medium">
-              Note: <span className="font-bold text-slate-700">Checked By (Production Supervisor)</span>,{" "}
-              <span className="font-bold text-slate-700">Final QC Verification</span>, and{" "}
+              Note: <span className="font-bold text-slate-700">Checked By (Production Supervisor)</span> and{" "}
               <span className="font-bold text-slate-700">Approved By (QA/QC)</span> sign-offs can be completed on the{" "}
               <span className="font-bold text-slate-700">CIP Report</span> or{" "}
               <span className="font-bold text-slate-700">GMP Summary</span> page after submission.

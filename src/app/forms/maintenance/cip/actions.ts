@@ -12,12 +12,13 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
-import type {
-  CIPChecklistItem,
-  CIPCleaningParameters,
-  CIPOverallQcResult,
-  CIPQcStatus,
-  CIPQcVerificationItem,
+import {
+  CIP_CHEMICAL_NAMES,
+  type CIPChecklistItem,
+  type CIPCleaningParameters,
+  type CIPOverallQcResult,
+  type CIPQcStatus,
+  type CIPQcVerificationItem,
 } from "./types"
 
 function validateQcReleaseRule(
@@ -33,13 +34,16 @@ function validateQcReleaseRule(
   return null
 }
 
-function normalizeFourTuple(arr?: string[]): [string, string, string, string] {
+function normalizeFourTuple(
+  arr?: string[],
+  defaults?: readonly [string, string, string, string]
+): [string, string, string, string] {
   const safe = Array.isArray(arr) ? arr : []
   return [
-    String(safe[0] ?? "").trim(),
-    String(safe[1] ?? "").trim(),
-    String(safe[2] ?? "").trim(),
-    String(safe[3] ?? "").trim(),
+    String(safe[0] ?? "").trim() || defaults?.[0] || "",
+    String(safe[1] ?? "").trim() || defaults?.[1] || "",
+    String(safe[2] ?? "").trim() || defaults?.[2] || "",
+    String(safe[3] ?? "").trim() || defaults?.[3] || "",
   ]
 }
 
@@ -92,7 +96,7 @@ export async function createCIP(data: {
     )
 
     const sanitizedParams: CIPCleaningParameters = {
-      chemicalNames: normalizeFourTuple(data.parameters?.chemicalNames),
+      chemicalNames: normalizeFourTuple(data.parameters?.chemicalNames, CIP_CHEMICAL_NAMES),
       chemicalConcentrations: normalizeFourTuple(data.parameters?.chemicalConcentrations),
       waterTemperatures: normalizeFourTuple(data.parameters?.waterTemperatures),
       circulationTimes: normalizeFourTuple(data.parameters?.circulationTimes),
@@ -105,7 +109,7 @@ export async function createCIP(data: {
       inspection: String(item.inspection || "").trim(),
       criteria: String(item.criteria || "").trim(),
       actualResult: String(item.actualResult || "").trim(),
-      status: item.status === "PASS" || item.status === "FAIL" ? item.status : "",
+      status: (item.status === "PASS" || item.status === "FAIL" ? item.status : "") as CIPQcStatus,
     }))
 
     const overallQcResult: CIPOverallQcResult | null =
@@ -181,7 +185,7 @@ export async function getCIPRecords(month: number, year: number) {
 
 export async function signCIPStage(input: {
   id: string
-  stage: "CHECKED" | "QC_VERIFICATION" | "APPROVED"
+  stage: "CHECKED" | "APPROVED"
   signerName: string
   signature: string
   qcVerification?: CIPQcVerificationItem[]
@@ -197,7 +201,10 @@ export async function signCIPStage(input: {
     const canSignWorkflow = canApprove || canAccessGmpForms(access)
 
     if (input.stage === "APPROVED" && !canApprove) {
-      return { success: false, error: "Forbidden: GMP Reports or Summary access required for QA/QC approval." }
+      return {
+        success: false,
+        error: "Forbidden: GMP Reports or Summary access required for QA/QC approval.",
+      }
     }
     if (!canSignWorkflow) {
       return { success: false, error: "Forbidden: GMP access required." }
@@ -215,7 +222,7 @@ export async function signCIPStage(input: {
     }
 
     const now = new Date()
-    let updateData: Record<string, unknown> = {}
+    let updateData: Prisma.MaintenanceCIPUpdateInput = {}
 
     if (input.stage === "CHECKED") {
       updateData = {
@@ -223,7 +230,7 @@ export async function signCIPStage(input: {
         checkedSignature: signature,
         checkedDate: now,
       }
-    } else if (input.stage === "QC_VERIFICATION") {
+    } else if (input.stage === "APPROVED") {
       const nextQc: CIPQcVerificationItem[] = Array.isArray(input.qcVerification)
         ? input.qcVerification.map((item, idx) => ({
             no: Number(item.no) || idx + 1,
@@ -245,28 +252,10 @@ export async function signCIPStage(input: {
       }
 
       updateData = {
-        qcVerification: nextQc,
-        overallQcResult: nextOverall,
-        qcVerifiedBy: signerName,
-        qcVerifiedSignature: signature,
-        qcVerifiedDate: now,
-      }
-    } else if (input.stage === "APPROVED") {
-      const currentQc = Array.isArray(existing.qcVerification)
-        ? (existing.qcVerification as unknown as CIPQcVerificationItem[])
-        : []
-      const nextOverall =
-        input.overallQcResult === "PASS" || input.overallQcResult === "FAIL"
-          ? input.overallQcResult
-          : (existing.overallQcResult as CIPOverallQcResult | null)
-
-      const releaseRuleError = validateQcReleaseRule(currentQc, nextOverall)
-      if (releaseRuleError) {
-        return { success: false, error: releaseRuleError }
-      }
-
-      updateData = {
-        ...(input.overallQcResult ? { overallQcResult: nextOverall } : {}),
+        ...(Array.isArray(input.qcVerification)
+          ? { qcVerification: nextQc as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(input.overallQcResult !== undefined ? { overallQcResult: nextOverall } : {}),
         verifiedBy: signerName,
         verifiedSignature: signature,
         verifiedAt: now,
@@ -275,7 +264,7 @@ export async function signCIPStage(input: {
 
     const updated = await prisma.maintenanceCIP.update({
       where: { id: input.id },
-      data: updateData as Prisma.MaintenanceCIPUpdateInput,
+      data: updateData,
     })
 
     revalidatePath("/forms/maintenance/reports/cip")

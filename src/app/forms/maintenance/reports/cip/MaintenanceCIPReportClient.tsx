@@ -18,9 +18,9 @@ import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { getCIPRecords, signCIPStage } from "../../cip/actions"
 import {
+  CIP_CHEMICAL_NAMES,
   CIP_DOCUMENT_META,
-  CIP_IMPORTANT_QC_NOTES,
-  CIP_PARAMETER_FIELDS,
+  CIP_PARAMETER_INPUT_FIELDS,
   createInitialCIPChecklist,
   createInitialCIPParameters,
   createInitialCIPQcVerification,
@@ -53,20 +53,12 @@ type CIPRecordRow = {
   checkedBy?: string | null
   checkedSignature?: string | null
   checkedDate?: string | Date | null
-  qcVerifiedBy?: string | null
-  qcVerifiedSignature?: string | null
-  qcVerifiedDate?: string | Date | null
   verifiedBy?: string | null
   verifiedSignature?: string | null
   verifiedAt?: string | Date | null
 }
 
-type SignModalState = {
-  recordId: string
-  stage: "CHECKED" | "APPROVED"
-} | null
-
-type QcModalState = {
+type ApproveModalState = {
   recordId: string
   qcVerification: CIPQcVerificationItem[]
   overallQcResult: CIPOverallQcResult
@@ -82,11 +74,11 @@ export function MaintenanceCIPReportClient({
   const [records, setRecords] = useState<CIPRecordRow[]>([])
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
-  const [signModal, setSignModal] = useState<SignModalState>(null)
-  const [qcModal, setQcModal] = useState<QcModalState>(null)
-  const [qcSignature, setQcSignature] = useState<string | null>(null)
-  const [qcError, setQcError] = useState("")
-  const [qcSubmitting, setQcSubmitting] = useState(false)
+  const [checkingRecordId, setCheckingRecordId] = useState<string | null>(null)
+  const [approveModal, setApproveModal] = useState<ApproveModalState>(null)
+  const [approveSignature, setApproveSignature] = useState<string | null>(null)
+  const [approveError, setApproveError] = useState("")
+  const [approveSubmitting, setApproveSubmitting] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
   const monthNames = [
@@ -138,28 +130,28 @@ export function MaintenanceCIPReportClient({
     document.title = "All in One System"
   }
 
-  async function handleConfirmSign(signature: string) {
-    if (!signModal) return
+  async function handleConfirmSupervisorCheck(signature: string) {
+    if (!checkingRecordId) return
     const res = await signCIPStage({
-      id: signModal.recordId,
-      stage: signModal.stage,
+      id: checkingRecordId,
+      stage: "CHECKED",
       signerName: currentUserName,
       signature,
     })
     if (res.success) {
-      setSignModal(null)
+      setCheckingRecordId(null)
       triggerReload()
     } else {
       alert(res.error || "Failed to save signature.")
     }
   }
 
-  function openQcModal(record: CIPRecordRow) {
+  function openApproveModal(record: CIPRecordRow) {
     const existingQc: CIPQcVerificationItem[] =
       Array.isArray(record.qcVerification) && record.qcVerification.length > 0
         ? (record.qcVerification as CIPQcVerificationItem[])
         : createInitialCIPQcVerification()
-    setQcModal({
+    setApproveModal({
       recordId: record.id,
       qcVerification: existingQc.map((item) => ({ ...item })),
       overallQcResult:
@@ -167,39 +159,39 @@ export function MaintenanceCIPReportClient({
           ? record.overallQcResult
           : "",
     })
-    setQcSignature(null)
-    setQcError("")
+    setApproveSignature(null)
+    setApproveError("")
   }
 
-  async function handleSubmitQcModal() {
-    if (!qcModal) return
-    const allPass = qcModal.qcVerification.every((q) => q.status === "PASS")
-    if (qcModal.overallQcResult === "PASS" && !allPass) {
-      setQcError("All 4 QC checks must be PASS before selecting PASS – APPROVED FOR PRODUCTION.")
+  async function handleSubmitApproveModal() {
+    if (!approveModal) return
+    const allPass = approveModal.qcVerification.every((q) => q.status === "PASS")
+    if (approveModal.overallQcResult === "PASS" && !allPass) {
+      setApproveError("All 4 QC checks must be PASS before selecting PASS – APPROVED FOR PRODUCTION.")
       return
     }
-    if (!qcSignature) {
-      setQcError("Digital signature is required for Final QC Verification.")
+    if (!approveSignature) {
+      setApproveError("Digital signature is required for QA/QC Approval.")
       return
     }
 
-    setQcSubmitting(true)
-    setQcError("")
+    setApproveSubmitting(true)
+    setApproveError("")
     const res = await signCIPStage({
-      id: qcModal.recordId,
-      stage: "QC_VERIFICATION",
+      id: approveModal.recordId,
+      stage: "APPROVED",
       signerName: currentUserName,
-      signature: qcSignature,
-      qcVerification: qcModal.qcVerification,
-      overallQcResult: qcModal.overallQcResult,
+      signature: approveSignature,
+      qcVerification: approveModal.qcVerification,
+      overallQcResult: approveModal.overallQcResult,
     })
-    setQcSubmitting(false)
+    setApproveSubmitting(false)
 
     if (res.success) {
-      setQcModal(null)
+      setApproveModal(null)
       triggerReload()
     } else {
-      setQcError(res.error || "Failed to save Final QC Verification.")
+      setApproveError(res.error || "Failed to save QA/QC Approval.")
     }
   }
 
@@ -290,7 +282,7 @@ export function MaintenanceCIPReportClient({
           {records.map((record) => {
             const checklist: CIPChecklistItem[] =
               Array.isArray(record.checklist) && record.checklist.length > 0
-                ? record.checklist
+                ? (record.checklist as CIPChecklistItem[])
                 : createInitialCIPChecklist()
             const rawParams =
               record.parameters && typeof record.parameters === "object"
@@ -298,7 +290,10 @@ export function MaintenanceCIPReportClient({
                 : null
             const params: CIPCleaningParameters = rawParams
               ? {
-                  chemicalNames: rawParams.chemicalNames || ["", "", "", ""],
+                  chemicalNames:
+                    rawParams.chemicalNames && rawParams.chemicalNames.some((c) => c?.trim())
+                      ? rawParams.chemicalNames
+                      : ([...CIP_CHEMICAL_NAMES] as [string, string, string, string]),
                   chemicalConcentrations: rawParams.chemicalConcentrations || ["", "", "", ""],
                   waterTemperatures: rawParams.waterTemperatures || ["", "", "", ""],
                   circulationTimes: rawParams.circulationTimes || ["", "", "", ""],
@@ -435,10 +430,10 @@ export function MaintenanceCIPReportClient({
                   </table>
                 </div>
 
-                {/* C. CLEANING PARAMETERS */}
+                {/* C. CLEANING PARAMETER */}
                 <div className="mb-5">
                   <h3 className="font-bold text-xs uppercase text-black mb-2 font-sans">
-                    C. CLEANING PARAMETERS
+                    C. CLEANING PARAMETER
                   </h3>
                   <table className="w-full text-xs border-collapse border border-black text-left">
                     <thead>
@@ -450,7 +445,20 @@ export function MaintenanceCIPReportClient({
                       </tr>
                     </thead>
                     <tbody>
-                      {CIP_PARAMETER_FIELDS.map((field) => (
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-bold bg-gray-50">
+                          Cleaning Chemical Name
+                        </td>
+                        {[0, 1, 2, 3].map((colIdx) => (
+                          <td
+                            key={colIdx}
+                            className="border border-black px-2.5 py-1.5 text-center font-bold w-1/5"
+                          >
+                            {params.chemicalNames?.[colIdx] || CIP_CHEMICAL_NAMES[colIdx]}
+                          </td>
+                        ))}
+                      </tr>
+                      {CIP_PARAMETER_INPUT_FIELDS.map((field) => (
                         <tr key={field.key}>
                           <td className="border border-black px-2.5 py-1.5 font-bold bg-gray-50">
                             {field.label}
@@ -479,9 +487,9 @@ export function MaintenanceCIPReportClient({
                       <tr className="bg-gray-100 print:bg-gray-100 font-bold text-center">
                         <th className="border border-black px-2 py-1.5 w-12">No.</th>
                         <th className="border border-black px-2.5 py-1.5 text-left w-44">
-                          QC Inspection
+                          Inspection Parameter
                         </th>
-                        <th className="border border-black px-2.5 py-1.5 text-left w-52">
+                        <th className="border border-black px-2.5 py-1.5 text-left w-60">
                           Acceptance Criteria
                         </th>
                         <th className="border border-black px-2.5 py-1.5">Actual Result</th>
@@ -518,8 +526,8 @@ export function MaintenanceCIPReportClient({
                   </table>
                 </div>
 
-                {/* E. FINAL APPROVAL */}
-                <div className="mb-5">
+                {/* E. FINAL APPROVAL (3-row sign-off matching revised form) */}
+                <div>
                   <h3 className="font-bold text-xs uppercase text-black mb-2 font-sans">
                     E. FINAL APPROVAL
                   </h3>
@@ -587,9 +595,7 @@ export function MaintenanceCIPReportClient({
                               <span className="text-gray-400 print:hidden">Pending</span>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setSignModal({ recordId: record.id, stage: "CHECKED" })
-                                }
+                                onClick={() => setCheckingRecordId(record.id)}
                                 className="print:hidden px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors"
                               >
                                 Sign &amp; Check
@@ -602,41 +608,7 @@ export function MaintenanceCIPReportClient({
                         </td>
                       </tr>
 
-                      {/* Row 3: Final QC Verification */}
-                      <tr>
-                        <td className="border border-black px-2.5 py-2 font-bold">
-                          Final QC Verification
-                        </td>
-                        <td className="border border-black px-2.5 py-2">
-                          {record.qcVerifiedSignature ? (
-                            <div className="flex items-center justify-between gap-3">
-                              <span className="font-medium">{record.qcVerifiedBy || "-"}</span>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={record.qcVerifiedSignature}
-                                alt="QC Signature"
-                                className="h-9 object-contain"
-                              />
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-gray-400 print:hidden">Pending</span>
-                              <button
-                                type="button"
-                                onClick={() => openQcModal(record)}
-                                className="print:hidden px-3 py-1 bg-cyan-800 hover:bg-cyan-900 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors"
-                              >
-                                Record QC &amp; Sign
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                        <td className="border border-black px-2.5 py-2 text-center">
-                          {formatDate(record.qcVerifiedDate)}
-                        </td>
-                      </tr>
-
-                      {/* Row 4: Approved By (QA/QC) */}
+                      {/* Row 3: Approved By (QA/QC) */}
                       <tr>
                         <td className="border border-black px-2.5 py-2 font-bold">
                           Approved By (QA/QC)
@@ -657,12 +629,10 @@ export function MaintenanceCIPReportClient({
                               <span className="text-gray-400 print:hidden">Pending</span>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setSignModal({ recordId: record.id, stage: "APPROVED" })
-                                }
+                                onClick={() => openApproveModal(record)}
                                 className="print:hidden px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors"
                               >
-                                Sign &amp; Approve
+                                Verify QC &amp; Approve
                               </button>
                             </div>
                           )}
@@ -674,63 +644,39 @@ export function MaintenanceCIPReportClient({
                     </tbody>
                   </table>
                 </div>
-
-                {/* Important QC requirements */}
-                <div className="text-[11px] text-black font-sans leading-snug pt-2 border-t border-gray-300">
-                  <p className="font-bold mb-1">Important QC requirements:</p>
-                  <ul className="list-disc pl-5 space-y-0.5">
-                    {CIP_IMPORTANT_QC_NOTES.map((note) => (
-                      <li key={note.label}>
-                        <span className="font-bold">{note.label}:</span> {note.text}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               </div>
             )
           })}
         </div>
       )}
 
-      {/* Supervisor / QA Signature Modal */}
+      {/* Production Supervisor Signature Modal */}
       <GenericSignatureModal
-        isOpen={Boolean(signModal)}
-        onClose={() => setSignModal(null)}
-        onConfirm={handleConfirmSign}
+        isOpen={Boolean(checkingRecordId)}
+        onClose={() => setCheckingRecordId(null)}
+        onConfirm={handleConfirmSupervisorCheck}
         userName={currentUserName}
-        role={
-          signModal?.stage === "CHECKED"
-            ? "Production Supervisor"
-            : "QA/QC Approver"
-        }
-        title={
-          signModal?.stage === "CHECKED"
-            ? "Check CIP Cleaning Record (Supervisor)"
-            : "Approve CIP Cleaning Record (QA/QC)"
-        }
-        description={
-          signModal?.stage === "CHECKED"
-            ? "Confirm that CIP cleaning steps and chemical parameters were executed properly."
-            : "Confirm that all CIP checks and QC verifications are complete and grant final QA/QC approval."
-        }
+        role="Production Supervisor"
+        title="Check CIP Cleaning Record (Supervisor)"
+        description="Confirm that CIP cleaning steps and chemical parameters were executed properly."
       />
 
-      {/* Final QC Verification Modal */}
-      {qcModal && (
+      {/* QA/QC Verification & Final Approval Modal */}
+      {approveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 print:hidden overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden my-8">
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <h3 className="font-black uppercase tracking-wider text-sm">
-                  Final QC Verification &amp; Sign-Off
+                  Final QC Verification &amp; QA/QC Approval
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Record actual QC inspection readings and sign off Section D &amp; E.
+                  Review or record Section D inspection results, select Overall QC Result, and sign Approved By (QA/QC).
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setQcModal(null)}
+                onClick={() => setApproveModal(null)}
                 className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white"
               >
                 <X className="w-5 h-5" />
@@ -738,9 +684,9 @@ export function MaintenanceCIPReportClient({
             </div>
 
             <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-              {qcError && (
+              {approveError && (
                 <div className="bg-red-50 text-red-800 p-3 rounded-xl border border-red-200 text-xs font-bold">
-                  {qcError}
+                  {approveError}
                 </div>
               )}
 
@@ -748,14 +694,22 @@ export function MaintenanceCIPReportClient({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 border-b border-gray-200">
                     <tr>
-                      <th className="px-3 py-2 font-black uppercase text-slate-600">QC Inspection</th>
-                      <th className="px-3 py-2 font-black uppercase text-slate-600">Criteria</th>
-                      <th className="px-3 py-2 font-black uppercase text-slate-600">Actual Result</th>
-                      <th className="px-3 py-2 font-black uppercase text-slate-600 text-center">Status</th>
+                      <th className="px-3 py-2 font-black uppercase text-slate-600">
+                        Inspection Parameter
+                      </th>
+                      <th className="px-3 py-2 font-black uppercase text-slate-600">
+                        Acceptance Criteria
+                      </th>
+                      <th className="px-3 py-2 font-black uppercase text-slate-600">
+                        Actual Result
+                      </th>
+                      <th className="px-3 py-2 font-black uppercase text-slate-600 text-center">
+                        Status
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {qcModal.qcVerification.map((item, idx) => (
+                    {approveModal.qcVerification.map((item, idx) => (
                       <tr key={item.no}>
                         <td className="px-3 py-2 font-bold text-slate-800">{item.inspection}</td>
                         <td className="px-3 py-2 text-slate-500">{item.criteria}</td>
@@ -765,7 +719,7 @@ export function MaintenanceCIPReportClient({
                             value={item.actualResult}
                             onChange={(e) => {
                               const val = e.target.value
-                              setQcModal((prev) =>
+                              setApproveModal((prev) =>
                                 prev
                                   ? {
                                       ...prev,
@@ -790,7 +744,7 @@ export function MaintenanceCIPReportClient({
                                   key={statusVal}
                                   type="button"
                                   onClick={() => {
-                                    setQcModal((prev) => {
+                                    setApproveModal((prev) => {
                                       if (!prev) return null
                                       const updated = prev.qcVerification.map((q, i) =>
                                         i === idx ? { ...q, status: nextStatus } : q
@@ -833,12 +787,14 @@ export function MaintenanceCIPReportClient({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
-                    disabled={!qcModal.qcVerification.every((q) => q.status === "PASS")}
+                    disabled={!approveModal.qcVerification.every((q) => q.status === "PASS")}
                     onClick={() =>
-                      setQcModal((prev) => (prev ? { ...prev, overallQcResult: "PASS" } : null))
+                      setApproveModal((prev) =>
+                        prev ? { ...prev, overallQcResult: "PASS" } : null
+                      )
                     }
                     className={`p-3 rounded-xl border-2 text-left text-xs font-black uppercase ${
-                      qcModal.overallQcResult === "PASS"
+                      approveModal.overallQcResult === "PASS"
                         ? "bg-emerald-50 border-emerald-600 text-emerald-900"
                         : "bg-white border-gray-200 text-gray-600 disabled:opacity-40"
                     }`}
@@ -848,10 +804,12 @@ export function MaintenanceCIPReportClient({
                   <button
                     type="button"
                     onClick={() =>
-                      setQcModal((prev) => (prev ? { ...prev, overallQcResult: "FAIL" } : null))
+                      setApproveModal((prev) =>
+                        prev ? { ...prev, overallQcResult: "FAIL" } : null
+                      )
                     }
                     className={`p-3 rounded-xl border-2 text-left text-xs font-black uppercase ${
-                      qcModal.overallQcResult === "FAIL"
+                      approveModal.overallQcResult === "FAIL"
                         ? "bg-red-50 border-red-600 text-red-900"
                         : "bg-white border-gray-200 text-gray-600"
                     }`}
@@ -862,27 +820,27 @@ export function MaintenanceCIPReportClient({
               </div>
 
               <SignaturePadClient
-                onSave={setQcSignature}
-                label={`Final QC Verification Signature (${currentUserName}) *`}
+                onSave={setApproveSignature}
+                label={`Approved By (QA/QC) Signature (${currentUserName}) *`}
                 autoLoadSaved={true}
               />
 
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setQcModal(null)}
-                  disabled={qcSubmitting}
+                  onClick={() => setApproveModal(null)}
+                  disabled={approveSubmitting}
                   className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-black uppercase tracking-wider"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={handleSubmitQcModal}
-                  disabled={qcSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-800 hover:bg-cyan-900 text-white text-xs font-black uppercase tracking-wider shadow-sm disabled:opacity-50"
+                  onClick={handleSubmitApproveModal}
+                  disabled={approveSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black uppercase tracking-wider shadow-sm disabled:opacity-50"
                 >
-                  {qcSubmitting ? "Saving..." : "Save QC & Sign"}
+                  {approveSubmitting ? "Approving..." : "Approve & Sign"}
                 </button>
               </div>
             </div>

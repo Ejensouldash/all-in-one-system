@@ -39,25 +39,34 @@ export const CIP_PRODUCTION_LINE_PRESETS = [
   "RAW WATER SYSTEM",
 ] as const
 
+export const CIP_CHEMICAL_NAMES: readonly [string, string, string, string] = [
+  "Regime 2",
+  "Process",
+  "Sanitizer OX",
+  "SF Sanitizer",
+] as const
+
 export const CIP_CHECKLIST_TEMPLATE: ReadonlyArray<{ no: number; activity: string }> = [
-  { no: 1, activity: "Pre-rinse with clean and 60 °C water" },
-  { no: 2, activity: "Prepare cleaning chemical" },
-  { no: 3, activity: "Circulate cleaning solution" },
-  { no: 4, activity: "Drain cleaning solution" },
-  { no: 5, activity: "Rinse with clean and 60°C water" },
-  { no: 6, activity: "Final rinse" },
-  { no: 7, activity: "Final visual inspection" },
+  { no: 1, activity: "Initial flush with RO water at 60°C (5–10 min)" },
+  { no: 2, activity: "Alkaline cleaning (1–3%, 20–30 min)" },
+  { no: 3, activity: "Rinse with RO water" },
+  { no: 4, activity: "Acid cleaning (1–3%, 20–30 min)" },
+  { no: 5, activity: "Rinse with RO water" },
+  { no: 6, activity: "Sanitization with Sanitizer OX (0.3–0.5%, 20–30 min)" },
+  { no: 7, activity: "Rinse with RO water" },
+  { no: 8, activity: "Sanitization with SF Sanitizer (0.3–0.5%, 20–30 min)" },
+  { no: 9, activity: "Final flush with RO water at 60°C" },
+  { no: 10, activity: "Final QC inspection" },
 ]
 
-export const CIP_PARAMETER_FIELDS: ReadonlyArray<{
-  key: keyof CIPCleaningParameters
+export const CIP_PARAMETER_INPUT_FIELDS: ReadonlyArray<{
+  key: Exclude<keyof CIPCleaningParameters, "chemicalNames">
   label: string
   placeholder: string
 }> = [
-  { key: "chemicalNames", label: "Cleaning Chemical Name", placeholder: "e.g. Caustic / QUAT" },
-  { key: "chemicalConcentrations", label: "Chemical Concentration", placeholder: "e.g. 1.5% / 200 ppm" },
+  { key: "chemicalConcentrations", label: "Chemical Concentration", placeholder: "e.g. 1–3% / 0.3–0.5%" },
   { key: "waterTemperatures", label: "Water Temperature (°C)", placeholder: "e.g. 60" },
-  { key: "circulationTimes", label: "Circulation Time (minutes)", placeholder: "e.g. 30" },
+  { key: "circulationTimes", label: "Circulation Time (minutes)", placeholder: "e.g. 20–30" },
 ]
 
 export const CIP_QC_TEMPLATE: ReadonlyArray<{
@@ -68,26 +77,7 @@ export const CIP_QC_TEMPLATE: ReadonlyArray<{
   { no: 1, inspection: "Final rinse pH", criteria: "Within approved range" },
   { no: 2, inspection: "Water taste and smell", criteria: "No abnormal taste and smell" },
   { no: 3, inspection: "QUAT residue", criteria: "Within approved limit" },
-  { no: 4, inspection: "Visual inspection", criteria: "No visible dirt or residues" },
-]
-
-export const CIP_IMPORTANT_QC_NOTES: ReadonlyArray<{ label: string; text: string }> = [
-  {
-    label: "pH",
-    text: "Compare the final rinse water against the approved reference water or established acceptance range.",
-  },
-  {
-    label: "Taste",
-    text: "Check for abnormal chemical, detergent or sanitiser taste. Use an approved sensory assessment procedure and never taste water suspected of chemical contamination.",
-  },
-  {
-    label: "QUAT",
-    text: "Test using a suitable QUAT test kit and record the reading.",
-  },
-  {
-    label: "Release",
-    text: "All QC checks must pass before the equipment is released for production.",
-  },
+  { no: 4, inspection: "Visual inspection", criteria: "No visible chemical residue/contamination" },
 ]
 
 export function createInitialCIPChecklist(): CIPChecklistItem[] {
@@ -101,7 +91,7 @@ export function createInitialCIPChecklist(): CIPChecklistItem[] {
 
 export function createInitialCIPParameters(): CIPCleaningParameters {
   return {
-    chemicalNames: ["", "", "", ""],
+    chemicalNames: [...CIP_CHEMICAL_NAMES] as [string, string, string, string],
     chemicalConcentrations: ["", "", "", ""],
     waterTemperatures: ["", "", "", ""],
     circulationTimes: ["", "", "", ""],

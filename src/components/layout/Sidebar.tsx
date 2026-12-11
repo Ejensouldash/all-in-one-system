@@ -139,6 +139,7 @@ const staffLinks: NavLink[] = [
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },
@@ -244,6 +245,7 @@ const adminLinks: NavLink[] = [
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },

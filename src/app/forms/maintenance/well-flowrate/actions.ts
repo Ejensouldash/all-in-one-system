@@ -1,8 +1,12 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 export interface SubmitWellFlowrateResult {
   success: boolean
@@ -12,13 +16,13 @@ export interface SubmitWellFlowrateResult {
 
 export async function submitWellFlowrate(formData: FormData): Promise<SubmitWellFlowrateResult> {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized. Please log in first." }
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
     }
 
     const dateTimeStr = formData.get("dateTime") as string
-    const picName = (formData.get("picName") as string)?.trim()
+    const picName = (formData.get("picName") as string)?.trim() || ""
     const well2 = (formData.get("well2") as string)?.trim() || null
     const well3 = (formData.get("well3") as string)?.trim() || null
     const well4 = (formData.get("well4") as string)?.trim() || null
@@ -36,8 +40,13 @@ export async function submitWellFlowrate(formData: FormData): Promise<SubmitWell
       return { success: false, error: "PIC Name is required." }
     }
 
-    if (!performedSignature) {
-      return { success: false, error: "Please provide your digital signature before submitting." }
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: picName,
+      fieldLabel: "PIC Name",
+      signatureValue: performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
     }
 
     const parsedDate = new Date(dateTimeStr)
@@ -48,7 +57,7 @@ export async function submitWellFlowrate(formData: FormData): Promise<SubmitWell
     const record = await prisma.productionWellFlowrate.create({
       data: {
         dateTime: parsedDate,
-        picName,
+        picName: staffCheck.trimmedStaffName,
         well2,
         well3,
         well4,
@@ -61,6 +70,7 @@ export async function submitWellFlowrate(formData: FormData): Promise<SubmitWell
     })
 
     revalidatePath("/forms/maintenance/reports/well-flowrate")
+    revalidatePath("/forms/maintenance/summary")
     revalidatePath("/forms/maintenance")
 
     return { success: true, id: record.id }
@@ -80,9 +90,9 @@ export interface WellFlowrateFilterParams {
 
 export async function getWellFlowrateRecords(params: WellFlowrateFilterParams = {}) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized", data: [] }
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error, data: [] }
     }
 
     const where: any = {}

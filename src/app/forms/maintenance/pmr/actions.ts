@@ -2,6 +2,11 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 export async function createPreventiveMaintenanceRecord(data: {
   date: Date
@@ -27,8 +32,25 @@ export async function createPreventiveMaintenanceRecord(data: {
   performedSignature?: string
 }) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: data.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: data.performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
+    }
+
     const record = await prisma.maintenancePreventiveRecord.create({
-      data
+      data: {
+        ...data,
+        checkedBy: staffCheck.trimmedStaffName,
+      },
     })
 
     revalidatePath("/forms/maintenance/pmr")
@@ -43,6 +65,10 @@ export async function createPreventiveMaintenanceRecord(data: {
 
 export async function getPreventiveMaintenanceRecords(month: number, year: number) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
     const startDate = new Date(year, month - 1, 1, 0, 0, 0, 0)
     const endDate = new Date(year, month, 0, 23, 59, 59, 999)
     

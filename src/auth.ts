@@ -23,7 +23,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           include: { unit: true, branch: true }
         })
 
-        if (!user || !user.password) {
+        if (!user || !user.password || user.password.startsWith("!DISABLED_")) {
           // Synthetic delay to thwart timing attacks and brute force
           await new Promise(r => setTimeout(r, 2000))
           return null

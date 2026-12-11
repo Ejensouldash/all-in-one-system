@@ -4,6 +4,8 @@ import { useState } from "react"
 import { ShieldCheck, CheckCircle2, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createPreventiveMaintenanceInspection } from "./actions"
@@ -39,7 +41,7 @@ export function PMIRForm({ userName }: { userName: string }) {
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState("")
   const [signature, setSignature] = useState<string | null>(null)
-  const [checkedBy, setCheckedBy] = useState(userName)
+  const [checkedBy, setCheckedBy] = useState("")
 
   function handleCheckChange(key: string, checked: boolean) {
     setChecks(prev => ({ ...prev, [key]: checked }))
@@ -51,13 +53,17 @@ export function PMIRForm({ userName }: { userName: string }) {
       setDate(v.date)
       setTime(v.time)
       setChecks(v.checks)
-      setCheckedBy(v.checkedBy)
+      setCheckedBy(v.checkedBy || "")
     },
   })
 
   async function handleSubmit() {
     if (!time) {
       setError("Time is required.")
+      return
+    }
+    if (!checkedBy.trim()) {
+      setError("Please select Checked By staff name.")
       return
     }
     if (!signature) {
@@ -158,11 +164,11 @@ export function PMIRForm({ userName }: { userName: string }) {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-black uppercase tracking-wider text-gray-500">Checked By</label>
-              <input
-                type="text"
+              <GmpStaffSelect
+                required
                 value={checkedBy}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold uppercase focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                onChange={setCheckedBy}
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
           </div>
@@ -190,6 +196,7 @@ export function PMIRForm({ userName }: { userName: string }) {
             <SignaturePadClient
               onSave={setSignature}
               label="Staff Signature *"
+              autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
             />
           </div>
 

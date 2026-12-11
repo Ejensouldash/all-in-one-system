@@ -113,6 +113,15 @@ export async function resetUserPassword(id: string, formData: FormData) {
   if (!newPassword || newPassword.length < 6) return { success: false, error: "Password must be at least 6 characters" }
 
   try {
+    const existing = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, password: true },
+    })
+    if (!existing) return { success: false, error: "User not found" }
+    if (existing.password?.startsWith("!DISABLED_")) {
+      return { success: false, error: "Cannot reset password on a disabled duplicate account." }
+    }
+
     const hashedPassword = await bcrypt.hash(newPassword, 10)
     await prisma.user.update({
       where: { id },
@@ -158,8 +167,14 @@ export async function saveUserSignature(userId: string, signatureBase64: string)
   }
 
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId } })
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, password: true },
+    })
     if (!user) return { success: false, error: "User not found" }
+    if (user.password?.startsWith("!DISABLED_")) {
+      return { success: false, error: "Cannot save signature on a disabled duplicate account." }
+    }
 
     // Upload transparent PNG to Cloudflare R2
     const signatureUrl = await uploadSignatureToR2(userId, signatureBase64)
@@ -190,13 +205,18 @@ export async function removeUserSignature(userId: string) {
   if (session?.user.role !== "SUPERADMIN") return { success: false, error: "Unauthorized: Superadmin access required" }
 
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId } })
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, signatureUrl: true },
+    })
     if (!user) return { success: false, error: "User not found" }
 
-    // Delete from Cloudflare R2
-    await deleteSignatureFromR2(userId)
+    // Only delete legacy mutable key (?t=); preserve immutable versioned blobs (?v=)
+    if (user.signatureUrl && !user.signatureUrl.includes("?v=")) {
+      await deleteSignatureFromR2(userId)
+    }
 
-    // Clear from database
+    // Clear active profile signature reference from database
     await prisma.user.update({
       where: { id: userId },
       data: {

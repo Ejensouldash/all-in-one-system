@@ -2621,6 +2621,49 @@ model MaintenanceSEF {
   @@index([date])
 }
 
+// SGMP/05/CIP - CIP Cleaning in Place Record (Production)
+model MaintenanceCIP {
+  id                  String    @id @default(uuid())
+  date                DateTime
+  equipment           String
+  productionLine      String
+  cleaningStartTime   String
+  cleaningEndTime     String
+  checklist           Json      // [{ no, activity, done, remarks }]
+  parameters          Json      // { chemicalNames, chemicalConcentrations, waterTemperatures, circulationTimes }
+  qcVerification      Json      // [{ no, inspection, criteria, actualResult, status }]
+  overallQcResult     String?   // "PASS" | "FAIL" | null
+  cleanedBy           String
+  cleanedSignature    String?
+  cleanedDate         DateTime?
+  checkedBy           String?
+  checkedSignature    String?
+  checkedDate         DateTime?
+  qcVerifiedBy        String?
+  qcVerifiedSignature String?
+  qcVerifiedDate      DateTime?
+  verifiedBy          String?   // Approved By (QA/QC)
+  verifiedSignature   String?   // Approved By (QA/QC) signature
+  verifiedAt          DateTime? // Approved By (QA/QC) date
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([date])
+}
+
+// Configurable GMP operator / staff dropdown roster
+model GmpStaffMember {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  initial   String?  // Optional 2-3 char code for matrix reports (e.g., SFQ, TFK)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
 model MaintenancePestControlSchedule {
   id                 String   @id @default(uuid())
   date               DateTime // Date of Service

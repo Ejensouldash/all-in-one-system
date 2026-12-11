@@ -78,14 +78,22 @@ export const GMP_STAFF_ALIAS_MAP: Readonly<Record<string, GmpStaffName>> = {
 
 /**
  * Resolves a canonical 2-3 letter matrix initial for GMP daily reports,
- * preserving legacy abbreviations while keeping all 22 roster codes unique.
+ * preserving legacy abbreviations while keeping all roster codes unique.
+ * Accepts an optional dynamic initial map (keyed by UPPERCASE staff name)
+ * populated from GmpStaffMember settings.
  */
-export function getGmpStaffInitial(name: string): string {
+export function getGmpStaffInitial(
+  name: string,
+  customInitialsByUpper?: Readonly<Record<string, string>>
+): string {
   if (!name) return "-"
   const clean = name.trim().replace(/\s+/g, " ")
   if (!clean) return "-"
 
   const upper = clean.toUpperCase()
+  const dynamicInitial = customInitialsByUpper?.[upper]
+  if (dynamicInitial) return dynamicInitial
+
   const canonical = CANONICAL_BY_UPPER[upper]
   if (canonical) return GMP_STAFF_INITIALS[canonical]
 
@@ -102,7 +110,7 @@ export function getGmpStaffInitial(name: string): string {
     .split(" ")
     .filter((w) => w && !["BIN", "BINTI", "BT", "B."].includes(w.toUpperCase()))
   if (parts.length === 1) {
-    return parts[0].length <= 3 ? parts[0].toUpperCase() : parts[0].charAt(0).toUpperCase()
+    return parts[0].length <= 3 ? parts[0].toUpperCase() : parts[0].slice(0, 3).toUpperCase()
   }
   return parts
     .map((p) => p.charAt(0).toUpperCase())
@@ -133,26 +141,31 @@ export function isSelectedStaffCurrentUser(
   }
 
   // Prevent "Syafiq Maintenance" or other "Syafiq ..." accounts from matching "Shafiq"
-  if (sessionUpper.startsWith("SYAFIQ")) return false
-
-  const canonical = CANONICAL_BY_UPPER[selectedUpper]
-  if (!canonical) return false
+  if (sessionUpper.startsWith("SYAFIQ") && selectedUpper === "SHAFIQ") return false
 
   const firstToken = sessionUpper.split(" ")[0] || ""
-  return firstToken === selectedUpper
+  if (firstToken === selectedUpper) return true
+
+  return false
 }
 
 /**
  * Server- and client-safe allowlist validation for GMP staff fields.
  * `existingLegacyValue` must come strictly from a server database lookup on edits.
+ * `allowedNames` overrides the static 22-name fallback when dynamic DB names are loaded.
  */
 export function isAllowedGmpStaffName(
   value: string,
-  existingLegacyValue?: string | null
+  existingLegacyValue?: string | null,
+  allowedNames?: readonly string[]
 ): boolean {
   const trimmed = value.trim()
   if (!trimmed) return false
-  if (GMP_STAFF_SET.has(trimmed)) return true
+  if (allowedNames && allowedNames.length > 0) {
+    if (allowedNames.some((n) => n.trim() === trimmed)) return true
+  } else if (GMP_STAFF_SET.has(trimmed)) {
+    return true
+  }
   if (existingLegacyValue && existingLegacyValue.trim() === trimmed) return true
   return false
 }

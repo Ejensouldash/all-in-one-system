@@ -2,7 +2,8 @@ import { cache } from "react"
 import { unstable_cache, revalidateTag } from "next/cache"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { isAllowedGmpStaffName, isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { isAllowedGmpStaffNameFromDb } from "@/lib/gmpStaffServer"
 
 // Dedupes auth() across every call within a single request's render tree.
 export const getSession = cache(async () => auth())
@@ -14,6 +15,7 @@ export const FORM_MODULES = [
   "GMP_FORMS",
   "GMP_REPORTS",
   "GMP_SUMMARY",
+  "GMP_STAFF_SETTINGS",
   "MAINTENANCE_FORMS",
   "MAINTENANCE_DASHBOARD",
   "MAINTENANCE_REPORTS",
@@ -256,10 +258,12 @@ export function canAccessProductionChatbot(access: AccessInfo | null): boolean {
 export const GMP_FORMS_MODULES = ["GMP_FORMS", "MAINTENANCE_FORMS"]
 export const GMP_REPORTS_MODULES = ["GMP_REPORTS", "MAINTENANCE_REPORTS"]
 export const GMP_SUMMARY_MODULES = ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"]
+export const GMP_STAFF_SETTINGS_MODULE = "GMP_STAFF_SETTINGS"
 export const GMP_ALL_MODULES = [
   ...GMP_FORMS_MODULES,
   ...GMP_REPORTS_MODULES,
   ...GMP_SUMMARY_MODULES,
+  GMP_STAFF_SETTINGS_MODULE,
   "RETENTION_SAMPLE_MANAGE",
   "PALLET_LEDGER",
 ]
@@ -277,6 +281,11 @@ export function canAccessGmpReports(access: AccessInfo | null): boolean {
 export function canAccessGmpSummary(access: AccessInfo | null): boolean {
   if (!access) return false
   return access.isSuperAdmin || hasAnyModule(access, GMP_SUMMARY_MODULES)
+}
+
+export function canManageGmpStaffSettings(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(GMP_STAFF_SETTINGS_MODULE)
 }
 
 /**
@@ -369,7 +378,7 @@ export async function validateGmpStaffSubmission(opts: {
     return { valid: false, error: `${opts.fieldLabel} is required.` }
   }
 
-  if (!isAllowedGmpStaffName(trimmedStaffName, opts.existingStaffName)) {
+  if (!(await isAllowedGmpStaffNameFromDb(trimmedStaffName, opts.existingStaffName))) {
     return {
       valid: false,
       error: `Invalid ${opts.fieldLabel} selection. Please choose a staff member from the approved dropdown list.`,

@@ -178,6 +178,17 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     notes: "Disahkan mengikut syif pagi (AM) & petang (PM) merangkumi 9 bahagian premis pemprosesan.",
   },
   {
+    formType: "cip",
+    formCode: "SGMP/05/CIP",
+    formTitle: "CIP Cleaning Record",
+    category: "PRODUCTION",
+    frequency: "EVENT_BASED",
+    requiresVerification: true,
+    route: "/forms/maintenance/cip",
+    description: "Cleaning-in-Place (CIP) checklist, chemical parameters, final QC verification, and production release sign-off.",
+    notes: "Berasaskan kejadian (Event-based). Diisi setiap kali proses CIP peralatan pengeluaran dijalankan.",
+  },
+  {
     formType: "mgl",
     formCode: "SGMP/12/MGL",
     formTitle: "Monthly Glass Log Records",

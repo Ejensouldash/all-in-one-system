@@ -145,6 +145,14 @@ const productionForms = [
     accent: "bg-slate-400"
   },
   {
+    title: "SGMP/05/CIP",
+    description: "SGMP/05/CIP - CIP Cleaning in Place Record",
+    icon: <Sparkles className="h-6 w-6 mr-3" />,
+    href: "/forms/maintenance/cip",
+    gradient: "from-cyan-950 via-teal-900 to-slate-900",
+    accent: "bg-cyan-400"
+  },
+  {
     title: "SGMP/08/LFCR",
     description: "SGMP/08/LFCR - Lighting Fixtures Cleaning Record",
     icon: <ClipboardList className="h-6 w-6 mr-3" />,
@@ -331,6 +339,9 @@ export default async function MaintenanceDashboard() {
     }
     if (canPalletLedger) {
       redirect("/forms/maintenance/pallet-transfer")
+    }
+    if (access.modules.includes("GMP_STAFF_SETTINGS")) {
+      redirect("/forms/maintenance/settings/staff")
     }
 
     redirect("/forms")

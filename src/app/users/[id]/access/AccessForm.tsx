@@ -173,6 +173,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "GMP_FORMS", name: "GMP Checklists & Forms", description: "Access to view and submit daily GMP compliance checklists and QA/QC forms.", icon: ClipboardList },
       { id: "GMP_REPORTS", name: "GMP Reports", description: "Access to generate and print monthly GMP compliance reports.", icon: FileSpreadsheet },
       { id: "GMP_SUMMARY", name: "GMP Checklists Summary & Sign-off", description: "Access to view, edit, delete, and sign all submitted GMP checklists.", icon: FileSpreadsheet },
+      { id: "GMP_STAFF_SETTINGS", name: "GMP Staff Name Settings", description: "Add, edit, activate/deactivate, or remove staff names shown in GMP form dropdowns.", icon: Settings },
       { id: "RETENTION_SAMPLE_MANAGE", name: "Retention Sample Management", description: "Access to edit, correct, and void retention sample records (SGMP/21/RSR) with GMP audit trail.", icon: BookmarkCheck },
       { id: "PALLET_LEDGER", name: "Returnable Pallet Ledger", description: "Maintain the separate wooden-pallet movement ledger under GMP.", icon: Boxes },
     ],

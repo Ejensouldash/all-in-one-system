@@ -268,10 +268,12 @@ export const LAB_STATUS_LABELS: Record<ProductLabStatusValue, string> = {
   RESULT_RECEIVED: "Result Received",
 }
 
+export const QA_APPROVAL_SELECTABLE_VALUES = ["PASS", "FAIL"] as const
+
 export const QA_APPROVAL_LABELS: Record<ProductQaApprovalValue, string> = {
-  PENDING: "Pending",
-  PASS: "Pass",
-  FAIL: "Fail",
+  PENDING: "—",
+  PASS: "Passed",
+  FAIL: "Not Passed",
 }
 
 export const DECISION_CATEGORY_LABELS: Record<ProductDecisionCategoryValue, string> = {

@@ -23,6 +23,7 @@ const VALID_LAB_STATUSES = new Set<ProductLabStatusValue>([
 ])
 
 const VALID_QA_APPROVALS = new Set<ProductQaApprovalValue>(["PENDING", "PASS", "FAIL"])
+const VALID_QA_APPROVAL_MUTATIONS = new Set<ProductQaApprovalValue>(["PASS", "FAIL"])
 
 export async function GET(request: Request) {
   const access = await getAccessInfo()
@@ -101,7 +102,7 @@ export async function PATCH(request: Request) {
     if (body.labStatus !== undefined && !VALID_LAB_STATUSES.has(body.labStatus)) {
       return NextResponse.json({ error: "Invalid lab test status." }, { status: 400 })
     }
-    if (body.qaApproval !== undefined && !VALID_QA_APPROVALS.has(body.qaApproval)) {
+    if (body.qaApproval !== undefined && !VALID_QA_APPROVAL_MUTATIONS.has(body.qaApproval)) {
       return NextResponse.json({ error: "Invalid QA approval." }, { status: 400 })
     }
 

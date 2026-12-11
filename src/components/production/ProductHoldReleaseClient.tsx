@@ -25,6 +25,7 @@ import {
   DECISION_CATEGORY_LABELS,
   LAB_STATUS_LABELS,
   QA_APPROVAL_LABELS,
+  QA_APPROVAL_SELECTABLE_VALUES,
   PRODUCT_SHEET_TABS,
   formatTodayDmy,
   inferDecisionCategory,
@@ -75,9 +76,17 @@ function labStatusBadgeClasses(status: ProductLabStatusValue) {
 }
 
 const QA_APPROVAL_CLASSES: Record<ProductQaApprovalValue, string> = {
-  PENDING: "bg-amber-50 text-amber-900 border-amber-300",
+  PENDING: "bg-white text-slate-400 border-slate-300",
   PASS: "bg-emerald-100 text-emerald-900 border-emerald-400",
   FAIL: "bg-red-100 text-red-900 border-red-400",
+}
+
+function formatAuditValue(field: string, value: string | null): string {
+  if (!value) return "(empty)"
+  if (field === "QA_APPROVAL" && value in QA_APPROVAL_LABELS) {
+    return value === "PENDING" ? "(not set)" : QA_APPROVAL_LABELS[value as ProductQaApprovalValue].toUpperCase()
+  }
+  return value
 }
 
 function labResultPillClasses(label: string) {
@@ -396,7 +405,11 @@ export function ProductHoldReleaseClient({
         missing.push("Lab Result is not marked as COA PASSED / ND")
       }
       if (row.qaApproval !== "PASS") {
-        missing.push(`QA Approval is ${QA_APPROVAL_LABELS[row.qaApproval]}, not Pass`)
+        missing.push(
+          row.qaApproval === "FAIL"
+            ? "QA Approval is Not Passed"
+            : "QA Approval has not been marked Passed",
+        )
       }
       if (missing.length > 0) {
         setReleaseWarning({
@@ -669,7 +682,7 @@ export function ProductHoldReleaseClient({
             className="px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-sky-500"
           >
             <option value="ALL">All QA Approvals</option>
-            {(Object.keys(QA_APPROVAL_LABELS) as ProductQaApprovalValue[]).map((k) => (
+            {QA_APPROVAL_SELECTABLE_VALUES.map((k) => (
               <option key={k} value={k}>
                 QA {QA_APPROVAL_LABELS[k]}
               </option>
@@ -1309,16 +1322,20 @@ export function ProductHoldReleaseClient({
                               QA_APPROVAL_CLASSES[row.qaApproval]
                             }`}
                           >
-                            {(Object.keys(QA_APPROVAL_LABELS) as ProductQaApprovalValue[]).map((k) => (
+                            {row.qaApproval === "PENDING" && (
+                              <option value="PENDING" disabled hidden>
+                                —
+                              </option>
+                            )}
+                            {QA_APPROVAL_SELECTABLE_VALUES.map((k) => (
                               <option key={k} value={k} className="bg-white text-slate-900">
                                 {QA_APPROVAL_LABELS[k]}
                               </option>
                             ))}
                           </select>
-                          {row.qaApprovedByName && row.qaApprovedAt && (
+                          {row.qaApprovedByName && (
                             <div className="mt-0.5 text-[10px] font-medium leading-tight text-slate-500">
-                              {row.qaApprovedByName} ·{" "}
-                              {new Date(row.qaApprovedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })}
+                              {row.qaApprovedByName}
                             </div>
                           )}
                         </td>
@@ -1576,8 +1593,12 @@ export function ProductHoldReleaseClient({
                         </span>
                       </div>
                       <div className="font-semibold text-slate-800">
-                        <span className="text-slate-400 line-through mr-1.5">{entry.oldValue || "(empty)"}</span>
-                        <span className="text-slate-900 font-bold">→ {entry.newValue || "(empty)"}</span>
+                        <span className="text-slate-400 line-through mr-1.5">
+                          {formatAuditValue(entry.field, entry.oldValue)}
+                        </span>
+                        <span className="text-slate-900 font-bold">
+                          → {formatAuditValue(entry.field, entry.newValue)}
+                        </span>
                       </div>
                       {entry.note && <div className="text-[11px] text-amber-800 font-semibold">Note: {entry.note}</div>}
                       <div className="text-[11px] text-slate-500">Updated by {entry.actorName}</div>

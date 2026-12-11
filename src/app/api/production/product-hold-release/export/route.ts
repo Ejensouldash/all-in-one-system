@@ -142,7 +142,7 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       row.qcCheckText,
       LAB_STATUS_LABELS[row.labStatus],
       labResultText,
-      QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
+      row.qaApproval === "PENDING" ? "" : QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
       row.remarks,
     ]
 

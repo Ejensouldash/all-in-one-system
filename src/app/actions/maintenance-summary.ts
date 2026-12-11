@@ -1,7 +1,48 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
+import type { Prisma } from "@prisma/client"
 import { revalidatePath } from "next/cache"
+import {
+  getAccessInfo,
+  hasAnyModule,
+  GMP_SUMMARY_MODULES,
+  GMP_REPORTS_MODULES,
+} from "@/lib/access"
+import {
+  MER_EQUIPMENTS,
+  MER_LINES,
+  MER_SHIFTS,
+} from "@/app/forms/maintenance/mer/constants"
+
+const MER_LINE_VALUES = new Set<string>(MER_LINES.map((l) => l.value))
+const MER_SHIFT_VALUES = new Set<string>(MER_SHIFTS.map((s) => s.value))
+const MER_EQUIPMENT_KEYS = MER_EQUIPMENTS.map((e) => e.key)
+
+async function requireGmpSummaryAccess() {
+  const access = await getAccessInfo()
+  if (!access) {
+    return { ok: false as const, error: "Sila log masuk terlebih dahulu." }
+  }
+  if (!hasAnyModule(access, GMP_SUMMARY_MODULES)) {
+    return { ok: false as const, error: "Anda tidak mempunyai kebenaran GMP Summary." }
+  }
+  return { ok: true as const, access }
+}
+
+async function requireBatchVerifyAccess() {
+  const access = await getAccessInfo()
+  if (!access) {
+    return { ok: false as const, error: "Sila log masuk terlebih dahulu." }
+  }
+  const allowed =
+    hasAnyModule(access, [...GMP_SUMMARY_MODULES, ...GMP_REPORTS_MODULES]) ||
+    access.role === "SUPERVISOR"
+  if (!allowed) {
+    return { ok: false as const, error: "Anda tidak mempunyai kebenaran untuk mengesahkan rekod." }
+  }
+  return { ok: true as const, access }
+}
 
 export async function getMaintenanceSummaryRecords(
   formType: string,
@@ -9,6 +50,10 @@ export async function getMaintenanceSummaryRecords(
   endDate?: string
 ) {
   try {
+    const authCheck = await requireGmpSummaryAccess()
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error, data: [] }
+    }
     const where: any = {}
     if (startDate && endDate) {
       where.date = {
@@ -184,6 +229,11 @@ export async function getMaintenanceSummaryRecords(
 
 export async function updateMaintenanceRecord(formType: string, id: string, data: Record<string, any>) {
   try {
+    const authCheck = await requireGmpSummaryAccess()
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error }
+    }
+
     switch (formType) {
       case "lighting":
         await prisma.maintenanceLighting.update({ where: { id }, data })
@@ -193,6 +243,8 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
         break
       case "waste-management":
         await prisma.maintenanceWasteManagement.update({ where: { id }, data })
+        revalidatePath("/forms/maintenance/waste-management")
+        revalidatePath("/forms/maintenance/reports/waste-management")
         break
       case "waste-disposal":
         await prisma.maintenanceWasteDisposal.update({ where: { id }, data })
@@ -211,6 +263,8 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
         break
       case "pmir":
         await prisma.maintenancePreventiveInspection.update({ where: { id }, data })
+        revalidatePath("/forms/maintenance/pmir")
+        revalidatePath("/forms/maintenance/reports/pmir")
         break
       case "pmr":
         await prisma.maintenancePreventiveRecord.update({ where: { id }, data })
@@ -303,7 +357,45 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
         break
       case "mer": {
-        const { conditionSummary: _ignored, ...updateData } = data
+        const updateData: Prisma.MaintenanceMonitoringEquipmentUpdateInput = {}
+        if (data.line !== undefined) {
+          if (typeof data.line !== "string" || !MER_LINE_VALUES.has(data.line)) {
+            return { success: false, error: "Invalid MER line." }
+          }
+          updateData.line = data.line
+        }
+        if (data.shift !== undefined) {
+          if (typeof data.shift !== "string" || !MER_SHIFT_VALUES.has(data.shift)) {
+            return { success: false, error: "Invalid MER shift." }
+          }
+          updateData.shift = data.shift
+        }
+        if (data.inspectionTime !== undefined) {
+          const trimmed = String(data.inspectionTime ?? "").trim()
+          if (!trimmed) {
+            return { success: false, error: "Inspection time is required." }
+          }
+          updateData.inspectionTime = trimmed
+        }
+        if (data.remarks !== undefined) {
+          const trimmed = String(data.remarks ?? "").trim()
+          updateData.remarks = trimmed || null
+        }
+        if (data.checkedBy !== undefined) {
+          const trimmed = String(data.checkedBy ?? "").trim()
+          if (!trimmed) {
+            return { success: false, error: "Checked By is required." }
+          }
+          updateData.checkedBy = trimmed
+        }
+        for (const key of MER_EQUIPMENT_KEYS) {
+          if (data[key] !== undefined) {
+            if (data[key] !== "GOOD" && data[key] !== "NOT_GOOD") {
+              return { success: false, error: `Invalid equipment status for ${key}.` }
+            }
+            updateData[key] = data[key]
+          }
+        }
         await prisma.maintenanceMonitoringEquipment.update({ where: { id }, data: updateData })
         revalidatePath("/forms/maintenance/mer")
         revalidatePath("/forms/maintenance/reports/mer")
@@ -313,15 +405,25 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
         return { success: false, error: "Invalid form type" }
     }
     revalidatePath("/forms/maintenance/summary")
+    revalidatePath("/forms/maintenance/compliance")
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002") {
+      return { success: false, error: "Rekod untuk tarikh, line dan syif ini sudah wujud." }
+    }
+    const message = error instanceof Error ? error.message : "Failed to update record."
     console.error("Error updating maintenance record:", error)
-    return { success: false, error: error.message || "Failed to update record." }
+    return { success: false, error: message }
   }
 }
 
 export async function deleteMaintenanceRecord(formType: string, id: string) {
   try {
+    const authCheck = await requireGmpSummaryAccess()
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error }
+    }
+
     switch (formType) {
       case "lighting":
         await prisma.maintenanceLighting.delete({ where: { id } })
@@ -331,6 +433,8 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         break
       case "waste-management":
         await prisma.maintenanceWasteManagement.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/waste-management")
+        revalidatePath("/forms/maintenance/reports/waste-management")
         break
       case "waste-disposal":
         await prisma.maintenanceWasteDisposal.delete({ where: { id } })
@@ -349,6 +453,8 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         break
       case "pmir":
         await prisma.maintenancePreventiveInspection.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/pmir")
+        revalidatePath("/forms/maintenance/reports/pmir")
         break
       case "pmr":
         await prisma.maintenancePreventiveRecord.delete({ where: { id } })
@@ -441,6 +547,7 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         return { success: false, error: "Invalid form type" }
     }
     revalidatePath("/forms/maintenance/summary")
+    revalidatePath("/forms/maintenance/compliance")
     return { success: true }
   } catch (error: any) {
     console.error("Error deleting maintenance record:", error)
@@ -455,6 +562,11 @@ export async function verifyMaintenanceRecord(
   verifiedSignature: string
 ) {
   try {
+    const authCheck = await requireGmpSummaryAccess()
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error }
+    }
+
     const data = { verifiedBy, verifiedSignature }
 
     switch (formType) {
@@ -506,6 +618,8 @@ export async function verifyMaintenanceRecord(
       }
       case "pmir":
         await prisma.maintenancePreventiveInspection.update({ where: { id }, data })
+        revalidatePath("/forms/maintenance/pmir")
+        revalidatePath("/forms/maintenance/reports/pmir")
         break
       case "pmr":
         await prisma.maintenancePreventiveRecord.update({ where: { id }, data })
@@ -625,6 +739,11 @@ export async function batchVerifyMaintenanceRecords(
   verifiedSignature: string
 ) {
   try {
+    const authCheck = await requireBatchVerifyAccess()
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error }
+    }
+
     if (!ids || ids.length === 0) {
       return { success: false, error: "Tiada rekod dipilih untuk disahkan." }
     }

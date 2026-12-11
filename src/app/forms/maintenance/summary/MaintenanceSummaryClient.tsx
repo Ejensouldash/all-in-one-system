@@ -11,6 +11,12 @@ import {
   batchVerifyMaintenanceRecords,
 } from "@/app/actions/maintenance-summary"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
+import {
+  MER_EQUIPMENTS,
+  MER_LINES,
+  MER_SHIFTS,
+  type MerEquipmentStatus,
+} from "@/app/forms/maintenance/mer/constants"
 
 type FieldType = "text" | "number" | "checkbox" | "date"
 
@@ -338,7 +344,13 @@ export function MaintenanceSummaryClient({
   function openEdit(record: any) {
     const initial: Record<string, any> = {}
     for (const f of fields) {
+      if (formType === "mer" && f.key === "conditionSummary") continue
       initial[f.key] = record[f.key]
+    }
+    if (formType === "mer") {
+      for (const eq of MER_EQUIPMENTS) {
+        initial[eq.key] = record[eq.key] === "NOT_GOOD" ? "NOT_GOOD" : "GOOD"
+      }
     }
     setEditForm(initial)
     setEditingRecord(record)
@@ -347,9 +359,16 @@ export function MaintenanceSummaryClient({
   async function saveEdit() {
     if (!editingRecord) return
     setSavingEdit(true)
+    setError("")
     const data: Record<string, any> = {}
     for (const f of fields) {
+      if (formType === "mer" && f.key === "conditionSummary") continue
       data[f.key] = f.type === "number" ? Number(editForm[f.key] || 0) : editForm[f.key]
+    }
+    if (formType === "mer") {
+      for (const eq of MER_EQUIPMENTS) {
+        data[eq.key] = editForm[eq.key] === "NOT_GOOD" ? "NOT_GOOD" : "GOOD"
+      }
     }
     const res = await updateMaintenanceRecord(formType, editingRecord.id, data)
     setSavingEdit(false)
@@ -557,7 +576,7 @@ export function MaintenanceSummaryClient({
 
       {editingRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto">
+          <div className={`bg-white rounded-2xl p-6 w-full ${formType === "mer" ? "max-w-xl" : "max-w-lg"} shadow-2xl relative max-h-[90vh] overflow-y-auto`}>
             <button
               onClick={() => setEditingRecord(null)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-900 p-1 rounded-full hover:bg-gray-100"
@@ -567,26 +586,114 @@ export function MaintenanceSummaryClient({
             <h2 className="text-xl font-black uppercase tracking-tight mb-6">Edit Record</h2>
 
             <div className="space-y-4">
-              {fields.map((f) => (
-                <div key={f.key} className="space-y-1">
-                  <label className="text-xs font-black uppercase tracking-wider text-gray-500">{f.label}</label>
-                  {f.type === "checkbox" ? (
-                    <input
-                      type="checkbox"
-                      checked={!!editForm[f.key]}
-                      onChange={(e) => setEditForm({ ...editForm, [f.key]: e.target.checked })}
-                      className="w-5 h-5 rounded border-gray-300"
-                    />
-                  ) : (
-                    <input
-                      type={f.type === "number" ? "number" : "text"}
-                      value={editForm[f.key] ?? ""}
-                      onChange={(e) => setEditForm({ ...editForm, [f.key]: e.target.value })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  )}
+              {fields.map((f) => {
+                if (formType === "mer" && f.key === "conditionSummary") {
+                  return null
+                }
+                if (formType === "mer" && f.key === "line") {
+                  return (
+                    <div key={f.key} className="space-y-1">
+                      <label className="text-xs font-black uppercase tracking-wider text-gray-500">{f.label}</label>
+                      <select
+                        value={editForm[f.key] ?? MER_LINES[0].value}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {MER_LINES.map((l) => (
+                          <option key={l.value} value={l.value}>{l.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )
+                }
+                if (formType === "mer" && f.key === "shift") {
+                  return (
+                    <div key={f.key} className="space-y-1">
+                      <label className="text-xs font-black uppercase tracking-wider text-gray-500">{f.label}</label>
+                      <select
+                        value={editForm[f.key] ?? MER_SHIFTS[0].value}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {MER_SHIFTS.map((s) => (
+                          <option key={s.value} value={s.value}>{s.value}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )
+                }
+                return (
+                  <div key={f.key} className="space-y-1">
+                    <label className="text-xs font-black uppercase tracking-wider text-gray-500">{f.label}</label>
+                    {f.type === "checkbox" ? (
+                      <input
+                        type="checkbox"
+                        checked={!!editForm[f.key]}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, [f.key]: e.target.checked }))}
+                        className="w-5 h-5 rounded border-gray-300"
+                      />
+                    ) : (
+                      <input
+                        type={f.type === "number" ? "number" : "text"}
+                        value={editForm[f.key] ?? ""}
+                        onChange={(e) => setEditForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    )}
+                  </div>
+                )
+              })}
+
+              {formType === "mer" && (
+                <div className="space-y-2 pt-2 border-t border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-black uppercase tracking-wider text-gray-500">
+                      Equipment Status (13 Machines)
+                    </label>
+                    <span className="text-xs font-bold text-gray-500">
+                      {MER_EQUIPMENTS.filter((eq) => editForm[eq.key] !== "NOT_GOOD").length}/13 Good
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MER_EQUIPMENTS.map((eq) => {
+                      const status: MerEquipmentStatus =
+                        editForm[eq.key] === "NOT_GOOD" ? "NOT_GOOD" : "GOOD"
+                      return (
+                        <div
+                          key={eq.key}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50/60"
+                        >
+                          <span className="text-xs font-bold text-gray-800 truncate">{eq.label}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setEditForm((prev) => ({ ...prev, [eq.key]: "GOOD" }))}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                                status === "GOOD"
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
+                              }`}
+                            >
+                              √
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditForm((prev) => ({ ...prev, [eq.key]: "NOT_GOOD" }))}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                                status === "NOT_GOOD"
+                                  ? "bg-red-600 text-white"
+                                  : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
+                              }`}
+                            >
+                              X
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
 
             <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">

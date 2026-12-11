@@ -4,6 +4,7 @@ import { useRef, useState, useEffect } from "react"
 import { submitCleaningInspectionForm } from "./actions"
 import { Loader2, CheckCircle2, ClipboardCheck, Brush, RefreshCw } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { applyFormValues, readFormValues, useMaintenanceDraft, type FormValues } from "../_components/useMaintenanceDraft"
 import { cleaningDraftKey } from "../_components/formTypes"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
@@ -321,11 +322,10 @@ export function CleaningForm({ userName }: { userName: string }) {
       <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
         <div className="space-y-2 max-w-md">
           <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Checked By <span className="text-red-500">*</span></label>
-          <input 
-            type="text" 
-            name="checkedBy" 
+          <GmpStaffSelect
+            name="checkedBy"
             required
-            defaultValue={userName}
+            defaultValue=""
             className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all font-bold"
           />
         </div>
@@ -335,6 +335,8 @@ export function CleaningForm({ userName }: { userName: string }) {
         <SignaturePadClient 
           onSave={setSignature}
           label="Staff Signature (Tandatangan Kakitangan) *"
+          watchFieldName="checkedBy"
+          currentUserName={userName}
         />
       </div>
 

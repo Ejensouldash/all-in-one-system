@@ -1,8 +1,12 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 export interface UVMachineFormData {
   id?: string
@@ -36,9 +40,9 @@ export interface SaveUVMachineResult {
 
 export async function getUVMachineRecordByDate(dateStr: string) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized. Please log in first." }
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
     }
 
     if (!dateStr) {
@@ -76,9 +80,9 @@ export async function getUVMachineRecordByDate(dateStr: string) {
 
 export async function saveUVMachineRecord(data: UVMachineFormData): Promise<SaveUVMachineResult> {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized. Please log in first." }
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
     }
 
     if (!data.date) {
@@ -108,6 +112,39 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
 
     const recordDate = new Date(`${data.date}T00:00:00.000Z`)
 
+    const shouldValidateLine1 = !data.submissionType || data.submissionType === "LINE1" || data.submissionType === "ALL"
+    const shouldValidateLine2 = !data.submissionType || data.submissionType === "LINE2" || data.submissionType === "ALL"
+
+    let validatedLine1Pic: string | null = null
+    if (shouldValidateLine1) {
+      const check1 = await validateGmpStaffSubmission({
+        staffName: data.line1Pic,
+        fieldLabel: "Line 1 PIC Name",
+        signatureValue: data.line1Signature,
+        existingStaffName: existing?.line1Pic,
+        existingSignature: existing?.line1Signature,
+      })
+      if (!check1.valid) {
+        return { success: false, error: check1.error }
+      }
+      validatedLine1Pic = check1.trimmedStaffName
+    }
+
+    let validatedLine2Pic: string | null = null
+    if (shouldValidateLine2) {
+      const check2 = await validateGmpStaffSubmission({
+        staffName: data.line2Pic,
+        fieldLabel: "Line 2 PIC Name",
+        signatureValue: data.line2Signature,
+        existingStaffName: existing?.line2Pic,
+        existingSignature: existing?.line2Signature,
+      })
+      if (!check2.valid) {
+        return { success: false, error: check2.error }
+      }
+      validatedLine2Pic = check2.trimmedStaffName
+    }
+
     if (existing) {
       // Build update payload based on submissionType
       const updateData: any = {}
@@ -117,13 +154,13 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         updateData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         updateData.line1RunningDays = data.line1RunningDays?.trim() || null
         updateData.line1Time = data.line1Time?.trim() || null
-        updateData.line1Pic = data.line1Pic?.trim() || null
+        updateData.line1Pic = validatedLine1Pic
         if (data.line1Signature) updateData.line1Signature = data.line1Signature
         updateData.line1Remarks = data.line1Remarks?.trim() || null
       } else if (data.submissionType === "LINE2") {
         updateData.line2MachineStatus = data.line2MachineStatus?.trim() || null
         updateData.line2Time = data.line2Time?.trim() || null
-        updateData.line2Pic = data.line2Pic?.trim() || null
+        updateData.line2Pic = validatedLine2Pic
         if (data.line2Signature) updateData.line2Signature = data.line2Signature
         updateData.line2Remarks = data.line2Remarks?.trim() || null
       } else {
@@ -132,13 +169,13 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         updateData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         updateData.line1RunningDays = data.line1RunningDays?.trim() || null
         updateData.line1Time = data.line1Time?.trim() || null
-        updateData.line1Pic = data.line1Pic?.trim() || null
+        updateData.line1Pic = validatedLine1Pic
         if (data.line1Signature) updateData.line1Signature = data.line1Signature
         updateData.line1Remarks = data.line1Remarks?.trim() || null
 
         updateData.line2MachineStatus = data.line2MachineStatus?.trim() || null
         updateData.line2Time = data.line2Time?.trim() || null
-        updateData.line2Pic = data.line2Pic?.trim() || null
+        updateData.line2Pic = validatedLine2Pic
         if (data.line2Signature) updateData.line2Signature = data.line2Signature
         updateData.line2Remarks = data.line2Remarks?.trim() || null
       }
@@ -150,6 +187,7 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
 
       revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
       revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+      revalidatePath("/forms/maintenance/summary")
       revalidatePath("/forms/maintenance")
 
       return {
@@ -172,7 +210,7 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         createData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         createData.line1RunningDays = data.line1RunningDays?.trim() || null
         createData.line1Time = data.line1Time?.trim() || null
-        createData.line1Pic = data.line1Pic?.trim() || null
+        createData.line1Pic = validatedLine1Pic
         createData.line1Signature = data.line1Signature || null
         createData.line1Remarks = data.line1Remarks?.trim() || null
 
@@ -192,7 +230,7 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
 
         createData.line2MachineStatus = data.line2MachineStatus?.trim() || null
         createData.line2Time = data.line2Time?.trim() || null
-        createData.line2Pic = data.line2Pic?.trim() || null
+        createData.line2Pic = validatedLine2Pic
         createData.line2Signature = data.line2Signature || null
         createData.line2Remarks = data.line2Remarks?.trim() || null
       } else {
@@ -200,13 +238,13 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         createData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         createData.line1RunningDays = data.line1RunningDays?.trim() || null
         createData.line1Time = data.line1Time?.trim() || null
-        createData.line1Pic = data.line1Pic?.trim() || null
+        createData.line1Pic = validatedLine1Pic
         createData.line1Signature = data.line1Signature || null
         createData.line1Remarks = data.line1Remarks?.trim() || null
 
         createData.line2MachineStatus = data.line2MachineStatus?.trim() || null
         createData.line2Time = data.line2Time?.trim() || null
-        createData.line2Pic = data.line2Pic?.trim() || null
+        createData.line2Pic = validatedLine2Pic
         createData.line2Signature = data.line2Signature || null
         createData.line2Remarks = data.line2Remarks?.trim() || null
       }
@@ -217,6 +255,7 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
 
       revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
       revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+      revalidatePath("/forms/maintenance/summary")
       revalidatePath("/forms/maintenance")
 
       return {
@@ -245,9 +284,9 @@ export interface UVMachineFilterParams {
 
 export async function getUVMachineRecords(params: UVMachineFilterParams = {}) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized", data: [] }
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error, data: [] }
     }
 
     const where: any = {}
@@ -296,9 +335,9 @@ export async function getUVMachineRecords(params: UVMachineFilterParams = {}) {
 
 export async function deleteUVMachineRecord(id: string) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized" }
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
     }
 
     await prisma.productionUVMachineChecklist.delete({
@@ -307,6 +346,7 @@ export async function deleteUVMachineRecord(id: string) {
 
     revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
     revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+    revalidatePath("/forms/maintenance/summary")
     revalidatePath("/forms/maintenance")
 
     return { success: true }

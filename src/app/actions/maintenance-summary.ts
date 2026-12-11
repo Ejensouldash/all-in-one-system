@@ -9,6 +9,7 @@ import {
   GMP_SUMMARY_MODULES,
   GMP_REPORTS_MODULES,
 } from "@/lib/access"
+import { isAllowedGmpStaffName } from "@/lib/gmpStaff"
 import {
   MER_EQUIPMENTS,
   MER_LINES,
@@ -227,182 +228,376 @@ export async function getMaintenanceSummaryRecords(
   }
 }
 
-export async function updateMaintenanceRecord(formType: string, id: string, data: Record<string, any>) {
+type SummaryModelUpdateConfig = {
+  delegate: () => {
+    findUnique: (args: { where: { id: string }; select: Record<string, boolean> }) => Promise<Record<string, unknown> | null>
+    update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>
+  }
+  stringFields?: readonly string[]
+  nullableStringFields?: readonly string[]
+  boolFields?: readonly string[]
+  numberFields?: readonly string[]
+  staffFields?: readonly string[]
+  nullableStaffFields?: readonly string[]
+  checkLocked?: boolean
+  revalidatePaths?: readonly string[]
+}
+
+const PCDM_STATION_FIELDS = Array.from({ length: 18 }, (_, i) => `station${i + 1}`)
+const FTDM_STATION_FIELDS = Array.from({ length: 4 }, (_, i) => `station${i + 1}`)
+
+const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
+  lighting: {
+    delegate: () => prisma.maintenanceLighting as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["coverageArea", "results"],
+    nullableStringFields: ["action"],
+    staffFields: ["performedBy"],
+  },
+  "finished-goods": {
+    delegate: () => prisma.maintenanceFinishedGoods as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    numberFields: ["qtyDamage425x24", "qtyDamage425x6", "qtyDamage800x12", "qtyDamage800x20"],
+    nullableStringFields: ["actionTaken", "remarks"],
+    staffFields: ["performedBy"],
+  },
+  "waste-management": {
+    delegate: () => prisma.maintenanceWasteManagement as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: [
+      "line",
+      "shift",
+      "recyclePlasticBottle",
+      "recycleCap",
+      "recycleCartonBox",
+      "recycleLabel",
+      "recycleOthers",
+      "disposalPlasticBottle",
+      "disposalCap",
+      "disposalCartonBox",
+      "disposalLabel",
+      "disposalOthers",
+    ],
+    staffFields: ["checkedBy"],
+    revalidatePaths: ["/forms/maintenance/waste-management", "/forms/maintenance/reports/waste-management"],
+  },
+  "waste-disposal": {
+    delegate: () => prisma.maintenanceWasteDisposal as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["line", "inspectionTime"],
+    boolFields: ["feederArea", "labelArea", "fillingArea", "packagingArea", "changingRoom"],
+    staffFields: ["checkedBy"],
+  },
+  "food-handler": {
+    delegate: () => prisma.maintenanceFoodHandler as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["employeeName"],
+    boolFields: ["hairnet", "facemask", "cleanUniform", "shoes", "glove", "fingernails", "noJewellery"],
+    staffFields: ["checkedBy"],
+  },
+  "chemical-control": {
+    delegate: () => prisma.maintenanceChemical as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["chemicalCode", "timeTaken", "takenBy"],
+    nullableStringFields: ["timeReturn", "returnBy"],
+  },
+  cleaning: {
+    delegate: () => prisma.maintenanceCleaning as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["shift", "section"],
+    nullableStringFields: ["line"],
+    staffFields: ["checkedBy"],
+  },
+  "maintenance-record": {
+    delegate: () => prisma.maintenanceEquipmentRecord as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  pmir: {
+    delegate: () => prisma.maintenancePreventiveInspection as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["time"],
+    staffFields: ["checkedBy"],
+    revalidatePaths: ["/forms/maintenance/pmir", "/forms/maintenance/reports/pmir"],
+  },
+  pmr: {
+    delegate: () => prisma.maintenancePreventiveRecord as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["line"],
+    staffFields: ["checkedBy"],
+  },
+  fbsr: {
+    delegate: () => prisma.maintenanceFiltrationBackwash as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    staffFields: ["doneBy"],
+  },
+  mgl: {
+    delegate: () => prisma.productionGlassLog as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "inspectionArea", "conditionOfGlass"],
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  mgb: {
+    delegate: () => prisma.productionGlassBreakage as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "areaOfInterest", "causedBy"],
+    nullableStringFields: ["nextCourseOfAction", "remarks"],
+    staffFields: ["checkedBy"],
+  },
+  mwl: {
+    delegate: () => prisma.productionWoodLog as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "inspectionArea", "conditionOfWood"],
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  mwb: {
+    delegate: () => prisma.productionWoodBreakage as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "areaOfInterest", "causedBy"],
+    nullableStringFields: ["nextCourseOfAction", "remarks"],
+    staffFields: ["checkedBy"],
+  },
+  mpl: {
+    delegate: () => prisma.productionPlasticLog as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "inspectionArea", "conditionOfPlastic"],
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  mpb: {
+    delegate: () => prisma.productionPlasticBreakage as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["inspectionMonth", "areaOfInterest", "causedBy"],
+    nullableStringFields: ["nextCourseOfAction", "remarks"],
+    staffFields: ["checkedBy"],
+  },
+  lfcr: {
+    delegate: () => prisma.productionLightingFixture as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["cleaningLocation", "activityPerformed", "condition", "supervisedBy"],
+    nullableStringFields: ["nextCourseOfAction"],
+    staffFields: ["checkedBy"],
+  },
+  ivvi: {
+    delegate: () => prisma.securityIncomingVehicle as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["vehicleNo", "companyName", "purpose", "product"],
+    nullableStringFields: ["reason"],
+    boolFields: ["visualInspection"],
+    staffFields: ["checkedBy"],
+  },
+  vchif: {
+    delegate: () => prisma.securityVehicleHygiene as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["companyName", "vehicleNo", "vehicleType", "driverName", "inspectorName"],
+  },
+  dqip: {
+    delegate: () => prisma.maintenanceDQIP as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  qcdr: {
+    delegate: () => prisma.maintenanceQCDR as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    staffFields: ["checkedBy"],
+  },
+  fpir: {
+    delegate: () => prisma.maintenanceFPIR as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  wqtr: {
+    delegate: () => prisma.maintenanceWQTR as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    staffFields: ["checkedBy"],
+  },
+  sef: {
+    delegate: () =>
+      (prisma as unknown as {
+        maintenanceSEF: ReturnType<SummaryModelUpdateConfig["delegate"]>
+      }).maintenanceSEF,
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+  },
+  pcs: {
+    delegate: () => prisma.maintenancePestControlSchedule as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["companyName", "servicedBy"],
+    nullableStringFields: ["remark"],
+  },
+  pcdm: {
+    delegate: () => prisma.maintenancePestControlDaily as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    boolFields: PCDM_STATION_FIELDS,
+    staffFields: ["checkedBy"],
+  },
+  ftdm: {
+    delegate: () => prisma.maintenanceFlyTrapDaily as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    boolFields: FTDM_STATION_FIELDS,
+    staffFields: ["checkedBy"],
+  },
+  fuv: {
+    delegate: () => prisma.maintenanceHazardProcessControl as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["shift"],
+    nullableStringFields: ["remarks"],
+    staffFields: ["checkedBy"],
+    checkLocked: true,
+    revalidatePaths: ["/forms/maintenance/fuv", "/forms/maintenance/reports/fuv"],
+  },
+  "uv-machine-3-in-1": {
+    delegate: () => prisma.productionUVMachineChecklist as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["line1Intensity", "line1OperatingHours", "line1RunningDays", "line2MachineStatus"],
+    nullableStaffFields: ["line1Pic", "line2Pic"],
+    revalidatePaths: ["/forms/maintenance/reports/uv-machine-3-in-1", "/forms/maintenance/uv-machine-3-in-1"],
+  },
+}
+
+export async function updateMaintenanceRecord(formType: string, id: string, data: Record<string, unknown>) {
   try {
     const authCheck = await requireGmpSummaryAccess()
     if (!authCheck.ok) {
       return { success: false, error: authCheck.error }
     }
 
-    switch (formType) {
-      case "lighting":
-        await prisma.maintenanceLighting.update({ where: { id }, data })
-        break
-      case "finished-goods":
-        await prisma.maintenanceFinishedGoods.update({ where: { id }, data })
-        break
-      case "waste-management":
-        await prisma.maintenanceWasteManagement.update({ where: { id }, data })
-        revalidatePath("/forms/maintenance/waste-management")
-        revalidatePath("/forms/maintenance/reports/waste-management")
-        break
-      case "waste-disposal":
-        await prisma.maintenanceWasteDisposal.update({ where: { id }, data })
-        break
-      case "food-handler":
-        await prisma.maintenanceFoodHandler.update({ where: { id }, data })
-        break
-      case "chemical-control":
-        await prisma.maintenanceChemical.update({ where: { id }, data })
-        break
-      case "cleaning":
-        await prisma.maintenanceCleaning.update({ where: { id }, data })
-        break
-      case "maintenance-record":
-        await prisma.maintenanceEquipmentRecord.update({ where: { id }, data })
-        break
-      case "pmir":
-        await prisma.maintenancePreventiveInspection.update({ where: { id }, data })
-        revalidatePath("/forms/maintenance/pmir")
-        revalidatePath("/forms/maintenance/reports/pmir")
-        break
-      case "pmr":
-        await prisma.maintenancePreventiveRecord.update({ where: { id }, data })
-        break
-      case "fbsr":
-        await prisma.maintenanceFiltrationBackwash.update({ where: { id }, data })
-        break
-      case "mgl":
-        await prisma.productionGlassLog.update({ where: { id }, data })
-        break
-      case "mgb":
-        await prisma.productionGlassBreakage.update({ where: { id }, data })
-        break
-      case "mwl":
-        await prisma.productionWoodLog.update({ where: { id }, data })
-        break
-      case "mwb":
-        await prisma.productionWoodBreakage.update({ where: { id }, data })
-        break
-      case "mpl":
-        await prisma.productionPlasticLog.update({ where: { id }, data })
-        break
-      case "mpb":
-        await prisma.productionPlasticBreakage.update({ where: { id }, data })
-        break
-      case "lfcr":
-        await prisma.productionLightingFixture.update({ where: { id }, data })
-        break
-      case "ivvi":
-        await prisma.securityIncomingVehicle.update({ where: { id }, data })
-        break
-      case "vchif":
-        await prisma.securityVehicleHygiene.update({ where: { id }, data })
-        break
-      case "dqip":
-        await prisma.maintenanceDQIP.update({ where: { id }, data })
-        break
-      case "qcdr":
-        await prisma.maintenanceQCDR.update({ where: { id }, data })
-        break
-      case "fpir":
-        await prisma.maintenanceFPIR.update({ where: { id }, data })
-        break
-      case "wqtr":
-        await prisma.maintenanceWQTR.update({ where: { id }, data })
-        break
-      case "sef":
-        await (prisma as any).maintenanceSEF.update({ where: { id }, data })
-        break
-      case "pcs":
-        await prisma.maintenancePestControlSchedule.update({ where: { id }, data })
-        break
-      case "pcdm":
-        await prisma.maintenancePestControlDaily.update({ where: { id }, data })
-        break
-      case "ftdm":
-        await prisma.maintenanceFlyTrapDaily.update({ where: { id }, data })
-        break
-      case "fuv": {
-        const current = await prisma.maintenanceHazardProcessControl.findUnique({
-          where: { id },
-          select: { isLocked: true },
-        })
-        if (current?.isLocked) {
-          return {
-            success: false,
-            error: "Rekod ini telah disahkan dan dikunci oleh Penyelia / QC. Pengubahsuaian tidak dibenarkan.",
-          }
-        }
-        await prisma.maintenanceHazardProcessControl.update({ where: { id }, data })
-        revalidatePath("/forms/maintenance/fuv")
-        revalidatePath("/forms/maintenance/reports/fuv")
-        break
+    if (formType === "mer") {
+      const existingMer = await prisma.maintenanceMonitoringEquipment.findUnique({
+        where: { id },
+        select: { checkedBy: true },
+      })
+      if (!existingMer) {
+        return { success: false, error: "Record not found." }
       }
-      case "retention-sample": {
-        const updateData = { ...data }
-        if (updateData.amountSample !== undefined) {
-          updateData.amountSample =
-            typeof updateData.amountSample === "boolean"
-              ? updateData.amountSample ? 1 : 0
-              : Number(updateData.amountSample) || 1
+      const updateData: Prisma.MaintenanceMonitoringEquipmentUpdateInput = {}
+      if (data.line !== undefined) {
+        if (typeof data.line !== "string" || !MER_LINE_VALUES.has(data.line)) {
+          return { success: false, error: "Invalid MER line." }
         }
-        await prisma.retentionSampleRecord.update({ where: { id }, data: updateData })
-        revalidatePath("/forms/maintenance/reports/retention-sample")
-        break
+        updateData.line = data.line
       }
-      case "uv-machine-3-in-1":
-        await prisma.productionUVMachineChecklist.update({ where: { id }, data })
-        revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
-        revalidatePath("/forms/maintenance/uv-machine-3-in-1")
-        break
-      case "mer": {
-        const updateData: Prisma.MaintenanceMonitoringEquipmentUpdateInput = {}
-        if (data.line !== undefined) {
-          if (typeof data.line !== "string" || !MER_LINE_VALUES.has(data.line)) {
-            return { success: false, error: "Invalid MER line." }
-          }
-          updateData.line = data.line
+      if (data.shift !== undefined) {
+        if (typeof data.shift !== "string" || !MER_SHIFT_VALUES.has(data.shift)) {
+          return { success: false, error: "Invalid MER shift." }
         }
-        if (data.shift !== undefined) {
-          if (typeof data.shift !== "string" || !MER_SHIFT_VALUES.has(data.shift)) {
-            return { success: false, error: "Invalid MER shift." }
-          }
-          updateData.shift = data.shift
-        }
-        if (data.inspectionTime !== undefined) {
-          const trimmed = String(data.inspectionTime ?? "").trim()
-          if (!trimmed) {
-            return { success: false, error: "Inspection time is required." }
-          }
-          updateData.inspectionTime = trimmed
-        }
-        if (data.remarks !== undefined) {
-          const trimmed = String(data.remarks ?? "").trim()
-          updateData.remarks = trimmed || null
-        }
-        if (data.checkedBy !== undefined) {
-          const trimmed = String(data.checkedBy ?? "").trim()
-          if (!trimmed) {
-            return { success: false, error: "Checked By is required." }
-          }
-          updateData.checkedBy = trimmed
-        }
-        for (const key of MER_EQUIPMENT_KEYS) {
-          if (data[key] !== undefined) {
-            if (data[key] !== "GOOD" && data[key] !== "NOT_GOOD") {
-              return { success: false, error: `Invalid equipment status for ${key}.` }
-            }
-            updateData[key] = data[key]
-          }
-        }
-        await prisma.maintenanceMonitoringEquipment.update({ where: { id }, data: updateData })
-        revalidatePath("/forms/maintenance/mer")
-        revalidatePath("/forms/maintenance/reports/mer")
-        break
+        updateData.shift = data.shift
       }
-      default:
-        return { success: false, error: "Invalid form type" }
+      if (data.inspectionTime !== undefined) {
+        const trimmed = String(data.inspectionTime ?? "").trim()
+        if (!trimmed) {
+          return { success: false, error: "Inspection time is required." }
+        }
+        updateData.inspectionTime = trimmed
+      }
+      if (data.remarks !== undefined) {
+        const trimmed = String(data.remarks ?? "").trim()
+        updateData.remarks = trimmed || null
+      }
+      if (data.checkedBy !== undefined) {
+        const trimmed = String(data.checkedBy ?? "").trim()
+        if (!trimmed || !isAllowedGmpStaffName(trimmed, existingMer.checkedBy)) {
+          return { success: false, error: "Invalid Checked By staff selection." }
+        }
+        updateData.checkedBy = trimmed
+      }
+      for (const key of MER_EQUIPMENT_KEYS) {
+        if (data[key] !== undefined) {
+          if (data[key] !== "GOOD" && data[key] !== "NOT_GOOD") {
+            return { success: false, error: `Invalid equipment status for ${key}.` }
+          }
+          updateData[key] = data[key]
+        }
+      }
+      await prisma.maintenanceMonitoringEquipment.update({ where: { id }, data: updateData })
+      revalidatePath("/forms/maintenance/mer")
+      revalidatePath("/forms/maintenance/reports/mer")
+      revalidatePath("/forms/maintenance/summary")
+      revalidatePath("/forms/maintenance/compliance")
+      return { success: true }
+    }
+
+    if (formType === "retention-sample") {
+      const updateData: Prisma.RetentionSampleRecordUpdateInput = {}
+      if (data.sku !== undefined) updateData.sku = String(data.sku ?? "").trim()
+      if (data.batchNo !== undefined) updateData.batchNo = String(data.batchNo ?? "").trim()
+      if (data.preparedByName !== undefined) updateData.preparedByName = String(data.preparedByName ?? "").trim()
+      if (data.remarks !== undefined) updateData.remarks = String(data.remarks ?? "").trim() || null
+      if (data.amountSample !== undefined) {
+        updateData.amountSample =
+          typeof data.amountSample === "boolean"
+            ? data.amountSample ? 1 : 0
+            : Number(data.amountSample) || 1
+      }
+      await prisma.retentionSampleRecord.update({ where: { id }, data: updateData })
+      revalidatePath("/forms/maintenance/reports/retention-sample")
+      revalidatePath("/forms/maintenance/summary")
+      revalidatePath("/forms/maintenance/compliance")
+      return { success: true }
+    }
+
+    const config = SUMMARY_UPDATE_CONFIGS[formType]
+    if (!config) {
+      return { success: false, error: "Invalid form type" }
+    }
+
+    const delegate = config.delegate()
+    const selectCols: Record<string, boolean> = {}
+    for (const k of config.staffFields || []) selectCols[k] = true
+    for (const k of config.nullableStaffFields || []) selectCols[k] = true
+    if (config.checkLocked) selectCols.isLocked = true
+    if (Object.keys(selectCols).length === 0) selectCols.id = true
+
+    const existing = await delegate.findUnique({ where: { id }, select: selectCols })
+    if (!existing) {
+      return { success: false, error: "Record not found." }
+    }
+    if (config.checkLocked && existing.isLocked) {
+      return {
+        success: false,
+        error: "Rekod ini telah disahkan dan dikunci oleh Penyelia / QC. Pengubahsuaian tidak dibenarkan.",
+      }
+    }
+
+    const sanitizedData: Record<string, unknown> = {}
+
+    for (const k of config.stringFields || []) {
+      if (data[k] !== undefined) sanitizedData[k] = String(data[k] ?? "").trim()
+    }
+    for (const k of config.nullableStringFields || []) {
+      if (data[k] !== undefined) {
+        const trimmed = String(data[k] ?? "").trim()
+        sanitizedData[k] = trimmed || null
+      }
+    }
+    for (const k of config.boolFields || []) {
+      if (data[k] !== undefined) sanitizedData[k] = Boolean(data[k])
+    }
+    for (const k of config.numberFields || []) {
+      if (data[k] !== undefined) {
+        const num = Number(data[k] ?? 0)
+        if (!Number.isFinite(num)) {
+          return { success: false, error: `Invalid numeric value for ${k}.` }
+        }
+        sanitizedData[k] = num
+      }
+    }
+    for (const k of config.staffFields || []) {
+      if (data[k] !== undefined) {
+        const trimmed = String(data[k] ?? "").trim()
+        const existingLegacy = typeof existing[k] === "string" ? (existing[k] as string) : null
+        if (!isAllowedGmpStaffName(trimmed, existingLegacy)) {
+          return { success: false, error: `Invalid staff selection for ${k}.` }
+        }
+        sanitizedData[k] = trimmed
+      }
+    }
+    for (const k of config.nullableStaffFields || []) {
+      if (data[k] !== undefined) {
+        const trimmed = String(data[k] ?? "").trim()
+        const existingLegacy = typeof existing[k] === "string" ? (existing[k] as string) : null
+        if (!trimmed) {
+          const lineInUse =
+            formType === "uv-machine-3-in-1" &&
+            ((k === "line1Pic" &&
+              (existingLegacy ||
+                String(data.line1Intensity ?? "").trim() ||
+                String(data.line1OperatingHours ?? "").trim() ||
+                String(data.line1RunningDays ?? "").trim())) ||
+              (k === "line2Pic" && (existingLegacy || String(data.line2MachineStatus ?? "").trim())))
+          if (lineInUse) {
+            return { success: false, error: `Staff name is required for ${k}.` }
+          }
+          sanitizedData[k] = null
+        } else {
+          if (!isAllowedGmpStaffName(trimmed, existingLegacy)) {
+            return { success: false, error: `Invalid staff selection for ${k}.` }
+          }
+          sanitizedData[k] = trimmed
+        }
+      }
+    }
+
+    await delegate.update({ where: { id }, data: sanitizedData })
+
+    for (const path of config.revalidatePaths || []) {
+      revalidatePath(path)
     }
     revalidatePath("/forms/maintenance/summary")
     revalidatePath("/forms/maintenance/compliance")

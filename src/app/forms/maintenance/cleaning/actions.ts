@@ -2,18 +2,33 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { requireGmpFormActionAccess, validateGmpStaffSubmission } from "@/lib/access"
 
 export async function submitCleaningInspectionForm(formData: FormData) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const dateStr = formData.get("date") as string
     const shift = formData.get("shift") as string
     const section = formData.get("section") as string
     const line = formData.get("line") as string || null
-    const checkedBy = formData.get("checkedBy") as string
+    const checkedBy = (formData.get("checkedBy") as string) || ""
     const performedSignature = formData.get("performedSignature") as string
 
-    if (!dateStr || !shift || !section || !checkedBy || !performedSignature) {
-      return { success: false, error: "Please fill in all required fields and provide signature." }
+    if (!dateStr || !shift || !section) {
+      return { success: false, error: "Please fill in all required fields." }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
     }
 
     const date = new Date(dateStr)
@@ -56,7 +71,7 @@ export async function submitCleaningInspectionForm(formData: FormData) {
         ceilingCleaner,
         machineCleaner,
         shutterCleaner,
-        checkedBy,
+        checkedBy: staffCheck.trimmedStaffName,
         performedSignature,
         verifiedBy: null,
         verifiedSignature: null,
@@ -64,6 +79,7 @@ export async function submitCleaningInspectionForm(formData: FormData) {
     })
 
     revalidatePath("/forms/maintenance/cleaning")
+    revalidatePath("/forms/maintenance/summary")
     return { success: true }
   } catch (error: any) {
     console.error("Failed to submit cleaning inspection form:", error)

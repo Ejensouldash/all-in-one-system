@@ -35,6 +35,8 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import {
@@ -216,11 +218,13 @@ export function FUVForm({
 }: FUVFormProps) {
   const [date, setDate] = useState(() => initialDate || new Date().toISOString().split("T")[0])
   const [shift, setShift] = useState<"DAY" | "NIGHT">(() => initialShift || "DAY")
-  const [checkedBy, setCheckedBy] = useState(() => initialRecord?.checkedBy || userName)
+  const [checkedBy, setCheckedBy] = useState(() => initialRecord?.checkedBy || "")
+  const [existingCheckedBy, setExistingCheckedBy] = useState<string | null>(() => initialRecord?.checkedBy || null)
   const [remarks, setRemarks] = useState(() => initialRecord?.remarks || "")
   const [existingId, setExistingId] = useState<string | null>(() => initialRecord?.id || null)
   const [isLocked, setIsLocked] = useState(() => Boolean(initialRecord?.isLocked))
   const [signature, setSignature] = useState<string | null>(() => initialRecord?.performedSignature || null)
+  const [existingSignature, setExistingSignature] = useState<string | null>(() => initialRecord?.performedSignature || null)
 
   // 2-Hour Routine Alert & Simulation state
   const [selectedSimSlot, setSelectedSimSlot] = useState<string>("AUTO")
@@ -239,7 +243,7 @@ export function FUVForm({
 
   const [rows, setRows] = useState<FUVRow[]>(() => {
     const s = initialShift || "DAY"
-    const c = initialRecord?.checkedBy || userName
+    const c = initialRecord?.checkedBy || ""
     const defaultRows = getDefaultShiftRows(s, c)
     if (initialRecord && Array.isArray(initialRecord.rows) && initialRecord.rows.length > 0) {
       const savedRows = initialRecord.rows as FUVRow[]
@@ -281,8 +285,13 @@ export function FUVForm({
   const [reloadTick, setReloadTick] = useState(0)
 
   const isInitialMount = useRef(true)
+  const draftAppliedRef = useRef(false)
 
   useEffect(() => {
+    if (draftAppliedRef.current) {
+      draftAppliedRef.current = false
+      return
+    }
     if (isInitialMount.current) {
       isInitialMount.current = false
       if (initialDate === date && (initialShift ? initialShift === shift : true)) {
@@ -302,11 +311,13 @@ export function FUVForm({
         if (res && res.success && res.data) {
           setExistingId(res.data.id)
           setIsLocked(Boolean(res.data.isLocked))
-          setCheckedBy(res.data.checkedBy || userName)
+          setExistingCheckedBy(res.data.checkedBy || null)
+          setCheckedBy(res.data.checkedBy || "")
           setRemarks(res.data.remarks || "")
+          setExistingSignature(res.data.performedSignature || null)
           setSignature(res.data.performedSignature || null)
 
-          const defaultRows = getDefaultShiftRows(shift, res.data.checkedBy || userName)
+          const defaultRows = getDefaultShiftRows(shift, res.data.checkedBy || "")
           const savedRows = res.data.rows || []
           const mergedRows = defaultRows.map((defRow) => {
             const matched = savedRows.find((r: FUVRow) => r.time === defRow.time)
@@ -319,9 +330,11 @@ export function FUVForm({
           setExistingId(null)
           setIsLocked(false)
           setRemarks("")
+          setExistingSignature(null)
           setSignature(null)
-          setCheckedBy(userName)
-          setRows(getDefaultShiftRows(shift, userName))
+          setExistingCheckedBy(null)
+          setCheckedBy("")
+          setRows(getDefaultShiftRows(shift, ""))
         }
       } catch (err: unknown) {
         if (!cancelled) {
@@ -345,15 +358,16 @@ export function FUVForm({
     return () => {
       cancelled = true
     }
-  }, [date, shift, userName, reloadTick, initialDate, initialShift])
+  }, [date, shift, reloadTick, initialDate, initialShift])
 
   // Draft integration
   const draft = useMaintenanceDraft("fuv", {
     values: () => ({ date, shift, checkedBy, remarks, rows }),
     apply: (v) => {
+      draftAppliedRef.current = true
       setDate(v.date)
       setShift(v.shift)
-      setCheckedBy(v.checkedBy)
+      setCheckedBy(v.checkedBy || "")
       setRemarks(v.remarks || "")
       setRows(v.rows)
     },
@@ -542,6 +556,11 @@ export function FUVForm({
   async function handleSubmit() {
     if (isLocked) {
       setError("This record has been verified and locked by Supervisor / QC.")
+      return
+    }
+
+    if (!checkedBy.trim()) {
+      setError("Please select Checked By staff name before submitting the form.")
       return
     }
 
@@ -925,12 +944,12 @@ export function FUVForm({
               <label className="block text-xs font-black uppercase tracking-wider text-gray-700 mb-1.5">
                 Checked By <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text"
+              <GmpStaffSelect
+                required
                 value={checkedBy}
                 disabled={isLocked}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                placeholder="Operator / Inspector Name"
+                legacyValue={existingCheckedBy}
+                onChange={setCheckedBy}
                 className="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-600 disabled:opacity-60 shadow-sm"
               />
             </div>
@@ -2387,12 +2406,12 @@ export function FUVForm({
                         />
                       </td>
                       <td className="p-1.5 border border-gray-200">
-                        <input
-                          type="text"
-                          disabled={isLocked || isOff}
+                        <GmpStaffSelect
                           value={row.checkedBy || checkedBy}
-                          onChange={(e) => handleRowChange(idx, "checkedBy", e.target.value)}
-                          className="w-full text-center px-1.5 py-1 text-xs border rounded"
+                          disabled={isLocked || isOff}
+                          legacyValue={row.checkedBy || existingCheckedBy}
+                          onChange={(val) => handleRowChange(idx, "checkedBy", val)}
+                          className="w-full min-w-[115px] px-1.5 py-1 text-xs border border-gray-300 rounded bg-white text-slate-900 font-medium"
                         />
                       </td>
                     </tr>
@@ -2471,10 +2490,10 @@ export function FUVForm({
             Staff Digital Signature (Checked By) <span className="text-red-500">*</span>
           </label>
 
-          {signature && (
+          {isLocked && signature && (
             <div className="p-3 bg-gray-50 border border-gray-200 rounded-2xl inline-block">
               <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                Saved Signature ({checkedBy}):
+                Saved Signature ({checkedBy || "-"}):
               </p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -2490,7 +2509,11 @@ export function FUVForm({
               <p className="text-xs text-gray-500 mb-2 font-medium">
                 Please sign inside the box below to verify the accuracy and integrity of this shift's inspection data:
               </p>
-              <SignaturePadClient onSave={setSignature} />
+              <SignaturePadClient
+                onSave={setSignature}
+                savedSignatureUrl={existingSignature}
+                autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
+              />
             </div>
           )}
         </div>

@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react"
 import { Wrench, CheckCircle2, ChevronLeft, Save, Clock, Check, AlertCircle } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { saveMaintenanceShiftRecord, getMaintenanceRecordByDate, LineType, ShiftType } from "./actions"
@@ -44,7 +46,7 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState("")
   const [signature, setSignature] = useState<string | null>(null)
-  const [checkedBy, setCheckedBy] = useState(userName)
+  const [checkedBy, setCheckedBy] = useState("")
 
   const [verifiedBy, setVerifiedBy] = useState("")
   const [verifiedSig, setVerifiedSig] = useState<string | null>(null)
@@ -94,6 +96,16 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
     }))
   }
 
+  const existingSlotCheckedBy =
+    existingRecord &&
+    (selectedLine === "800ML"
+      ? selectedShift === "MORNING"
+        ? existingRecord.checkedBy800M
+        : existingRecord.checkedBy800N
+      : selectedShift === "MORNING"
+        ? existingRecord.checkedBy425M
+        : existingRecord.checkedBy425N)
+
   const currentFieldKey = selectedLine === "800ML"
     ? (selectedShift === "MORNING" ? "ml800Morning" : "ml800Night")
     : (selectedShift === "MORNING" ? "ml425Morning" : "ml425Night")
@@ -105,7 +117,7 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
       if (v.selectedLine) setSelectedLine(v.selectedLine)
       if (v.selectedShift) setSelectedShift(v.selectedShift)
       setActivities(v.activities)
-      setCheckedBy(v.checkedBy)
+      setCheckedBy(v.checkedBy || "")
       if (v.remarks) setRemarks(v.remarks)
     },
   })
@@ -440,18 +452,18 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
                     <label className="text-xs font-black uppercase tracking-wider text-gray-500">
                       Supervisor Name (Checked By) <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <GmpStaffSelect
                       required
                       value={checkedBy}
-                      onChange={(e) => setCheckedBy(e.target.value)}
-                      placeholder="e.g. Supervisor Name"
-                      className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold uppercase focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                      onChange={setCheckedBy}
+                      legacyValue={existingSlotCheckedBy || existingRecord?.checkedBy || null}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
                     />
                   </div>
                   <div className="space-y-2">
                     <SignaturePadClient
                       onSave={setSignature}
+                      autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
                       label={`Supervisor Signature (${selectedLine} ${selectedShift}) *`}
                     />
                   </div>
@@ -473,6 +485,7 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
                   <div className="space-y-2">
                     <SignaturePadClient
                       onSave={setVerifiedSig}
+                      autoLoadSaved={false}
                       label={`Verifier Signature (Optional)`}
                     />
                   </div>

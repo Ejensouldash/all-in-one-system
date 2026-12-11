@@ -3805,6 +3805,8 @@ model ProductHoldReleaseRecord {
   bottleSize       String
   batchNo          String
   allocationType   String                  @default("STANDARD")
+  importedQuantity Int?
+  totalPalletText  String?
   dateVerifiedText String?
   decisionCategory ProductDecisionCategory @default(HOLD)
   decisionLabel    String                  @default("HOLD")
@@ -3813,6 +3815,8 @@ model ProductHoldReleaseRecord {
   labSentDate      DateTime?               @db.Date
   labVendorName    String?
   labResultLabel   String?
+  remarks          String?                 @db.Text
+  source           String                  @default("DAILY_KAR")
   updatedById      String?
   updatedByName    String?
   createdAt        DateTime                @default(now())
@@ -3825,6 +3829,7 @@ model ProductHoldReleaseRecord {
   @@index([productionDate])
   @@index([batchNo, bottleSize])
   @@index([sku])
+  @@index([source])
 }
 
 model ProductCoaDocument {

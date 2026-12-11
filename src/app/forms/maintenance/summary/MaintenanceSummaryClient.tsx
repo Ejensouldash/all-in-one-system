@@ -31,6 +31,7 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "lighting", label: "SGMP/02/LIR - Lighting Inspection" },
   { value: "maintenance-record", label: "SGMP/04/MR - Maintenance Record" },
   { value: "cleaning", label: "SGMP/05 - Cleaning & Sanitization" },
+  { value: "cip", label: "SGMP/05/CIP - CIP Cleaning Record" },
   { value: "pcs", label: "SGMP-06 PCS - Pest Control Schedule" },
   { value: "pcdm", label: "SGMP-06 PCDM - Pest Control Daily Monitoring" },
   { value: "ftdm", label: "SGMP-06 FTDM - Fly Trap Daily Monitoring" },
@@ -126,6 +127,14 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "section", label: "Section", type: "text" },
     { key: "line", label: "Line", type: "text" },
     { key: "checkedBy", label: "Checked By", type: "staff" },
+  ],
+  cip: [
+    { key: "equipment", label: "Equipment", type: "text" },
+    { key: "productionLine", label: "Production Line", type: "text" },
+    { key: "cleaningStartTime", label: "Start Time", type: "text" },
+    { key: "cleaningEndTime", label: "End Time", type: "text" },
+    { key: "overallQcResult", label: "Overall QC", type: "text" },
+    { key: "cleanedBy", label: "Cleaned By", type: "staff" },
   ],
   "maintenance-record": [
     { key: "remarks", label: "Remarks", type: "text" },

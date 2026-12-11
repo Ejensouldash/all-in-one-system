@@ -1,7 +1,8 @@
 "use client"
 
 import type { ChangeEvent } from "react"
-import { GMP_STAFF_NAMES, GMP_STAFF_SELECT_PLACEHOLDER } from "@/lib/gmpStaff"
+import { GMP_STAFF_SELECT_PLACEHOLDER } from "@/lib/gmpStaff"
+import { useGmpStaff } from "@/components/ui/GmpStaffProvider"
 
 export interface GmpStaffSelectProps {
   id?: string
@@ -13,14 +14,16 @@ export interface GmpStaffSelectProps {
   disabled?: boolean
   className?: string
   legacyValue?: string | null
+  options?: readonly string[]
 }
 
 const DEFAULT_CLASS_NAME =
   "w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
 
 /**
- * Shared 22-person GMP operator dropdown supporting controlled React state
+ * Shared dynamic GMP operator dropdown supporting controlled React state
  * and uncontrolled FormData forms, with safe legacy fallback on historical edits.
+ * Reads the live staff roster from GmpStaffProvider (managed via GMP Staff Settings).
  */
 export function GmpStaffSelect({
   id,
@@ -32,12 +35,16 @@ export function GmpStaffSelect({
   disabled = false,
   className,
   legacyValue,
+  options,
 }: GmpStaffSelectProps) {
+  const { staffNames } = useGmpStaff()
+  const activeList = options && options.length > 0 ? options : staffNames
+
   const isControlled = value !== undefined
   const trimmedLegacy = legacyValue?.trim() || ""
-  const hasCanonicalLegacy = (GMP_STAFF_NAMES as readonly string[]).includes(trimmedLegacy)
+  const hasCanonicalLegacy = activeList.includes(trimmedLegacy)
   const trimmedValue = isControlled ? value.trim() : ""
-  const hasCanonicalValue = (GMP_STAFF_NAMES as readonly string[]).includes(trimmedValue)
+  const hasCanonicalValue = activeList.includes(trimmedValue)
 
   // Preserve either an explicitly supplied legacyValue or an existing historical controlled value
   const fallbackLegacyOption =
@@ -62,7 +69,7 @@ export function GmpStaffSelect({
       {...(isControlled ? { value } : { defaultValue: defaultValue ?? "" })}
     >
       <option value="">{GMP_STAFF_SELECT_PLACEHOLDER}</option>
-      {GMP_STAFF_NAMES.map((staff) => (
+      {activeList.map((staff) => (
         <option key={staff} value={staff}>
           {staff}
         </option>

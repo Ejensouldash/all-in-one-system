@@ -9,7 +9,7 @@ import {
   GMP_SUMMARY_MODULES,
   GMP_REPORTS_MODULES,
 } from "@/lib/access"
-import { isAllowedGmpStaffName } from "@/lib/gmpStaff"
+import { isAllowedGmpStaffNameFromDb } from "@/lib/gmpStaffServer"
 import {
   MER_EQUIPMENTS,
   MER_LINES,
@@ -85,6 +85,9 @@ export async function getMaintenanceSummaryRecords(
         break
       case "cleaning":
         data = await prisma.maintenanceCleaning.findMany({ where, orderBy: { date: "desc" } })
+        break
+      case "cip":
+        data = await prisma.maintenanceCIP.findMany({ where, orderBy: { date: "desc" } })
         break
       case "maintenance-record":
         data = await prisma.maintenanceEquipmentRecord.findMany({ where, orderBy: { date: "desc" } })
@@ -400,6 +403,13 @@ const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
     nullableStringFields: ["remarks"],
     staffFields: ["checkedBy"],
   },
+  cip: {
+    delegate: () => prisma.maintenanceCIP as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["equipment", "productionLine", "cleaningStartTime", "cleaningEndTime"],
+    nullableStringFields: ["overallQcResult"],
+    staffFields: ["cleanedBy"],
+    revalidatePaths: ["/forms/maintenance/cip", "/forms/maintenance/reports/cip"],
+  },
   pcs: {
     delegate: () => prisma.maintenancePestControlSchedule as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
     stringFields: ["companyName", "servicedBy"],
@@ -472,7 +482,7 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
       }
       if (data.checkedBy !== undefined) {
         const trimmed = String(data.checkedBy ?? "").trim()
-        if (!trimmed || !isAllowedGmpStaffName(trimmed, existingMer.checkedBy)) {
+        if (!trimmed || !(await isAllowedGmpStaffNameFromDb(trimmed, existingMer.checkedBy))) {
           return { success: false, error: "Invalid Checked By staff selection." }
         }
         updateData.checkedBy = trimmed
@@ -562,7 +572,7 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
       if (data[k] !== undefined) {
         const trimmed = String(data[k] ?? "").trim()
         const existingLegacy = typeof existing[k] === "string" ? (existing[k] as string) : null
-        if (!isAllowedGmpStaffName(trimmed, existingLegacy)) {
+        if (!(await isAllowedGmpStaffNameFromDb(trimmed, existingLegacy))) {
           return { success: false, error: `Invalid staff selection for ${k}.` }
         }
         sanitizedData[k] = trimmed
@@ -586,7 +596,7 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
           }
           sanitizedData[k] = null
         } else {
-          if (!isAllowedGmpStaffName(trimmed, existingLegacy)) {
+          if (!(await isAllowedGmpStaffNameFromDb(trimmed, existingLegacy))) {
             return { success: false, error: `Invalid staff selection for ${k}.` }
           }
           sanitizedData[k] = trimmed
@@ -642,6 +652,11 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         break
       case "cleaning":
         await prisma.maintenanceCleaning.delete({ where: { id } })
+        break
+      case "cip":
+        await prisma.maintenanceCIP.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/cip")
+        revalidatePath("/forms/maintenance/reports/cip")
         break
       case "maintenance-record":
         await prisma.maintenanceEquipmentRecord.delete({ where: { id } })
@@ -785,6 +800,10 @@ export async function verifyMaintenanceRecord(
         break
       case "cleaning":
         await prisma.maintenanceCleaning.update({ where: { id }, data })
+        break
+      case "cip":
+        await prisma.maintenanceCIP.update({ where: { id }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/cip")
         break
       case "maintenance-record": {
         const rec = await prisma.maintenanceEquipmentRecord.findUnique({ where: { id } })
@@ -996,6 +1015,10 @@ export async function batchVerifyMaintenanceRecords(
         break
       case "cleaning":
         await prisma.maintenanceCleaning.updateMany({ where: { id: { in: ids } }, data })
+        break
+      case "cip":
+        await prisma.maintenanceCIP.updateMany({ where: { id: { in: ids } }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/cip")
         break
       case "pmir":
         await prisma.maintenancePreventiveInspection.updateMany({ where: { id: { in: ids } }, data })

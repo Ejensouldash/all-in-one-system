@@ -7,6 +7,7 @@
  */
 export const MAINTENANCE_FORM_TYPES = [
   "chemical-control",
+  "cip",
   "cleaning",
   "dqip",
   "fbsr",

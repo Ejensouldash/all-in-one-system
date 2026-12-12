@@ -4,6 +4,7 @@ import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import SignatureCanvas from "react-signature-canvas"
 import { saveUserSignature, removeUserSignature } from "@/app/actions/user"
+import { useUserSignature } from "@/components/providers/UserSignatureContext"
 import { 
   FileSignature, 
   X, 
@@ -59,6 +60,7 @@ export function UserSignatureModal({
   onClose: () => void 
 }) {
   const router = useRouter()
+  const userSigCtx = useUserSignature()
   const sigCanvas = useRef<SignatureCanvas>(null)
   
   const [isEmpty, setIsEmpty] = useState(true)
@@ -104,6 +106,9 @@ export function UserSignatureModal({
         setSuccess("Tandatangan digital berjaya disimpan ke Cloudflare R2!")
         sigCanvas.current.clear()
         setIsEmpty(true)
+        if (user.id === userSigCtx?.userId) {
+          void userSigCtx.refreshSignature().catch(() => undefined)
+        }
         router.refresh()
       } else {
         setError(res.error || "Gagal menyimpan tandatangan.")
@@ -130,6 +135,9 @@ export function UserSignatureModal({
         setCurrentSignatureUrl(null)
         setSignatureDate(null)
         setSuccess("Tandatangan telah berjaya dipadam.")
+        if (user.id === userSigCtx?.userId) {
+          void userSigCtx.refreshSignature().catch(() => undefined)
+        }
         router.refresh()
       } else {
         setError(res.error || "Gagal memadam tandatangan.")

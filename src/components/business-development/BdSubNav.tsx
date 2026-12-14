@@ -9,6 +9,8 @@ import {
   Coins,
   Wallet,
   Receipt,
+  Car,
+  Bell,
 } from "lucide-react"
 
 const NAV_ITEMS = [
@@ -18,6 +20,8 @@ const NAV_ITEMS = [
   { href: "/business-development/petty-cash", label: "Petty Cash", icon: Coins },
   { href: "/business-development/advances", label: "Advance Requests", icon: Wallet },
   { href: "/business-development/claims", label: "Claims & TEV", icon: Receipt },
+  { href: "/business-development/cars", label: "Car Requests", icon: Car },
+  { href: "/business-development/notifications", label: "Email Notifications", icon: Bell },
 ]
 
 export function BdSubNav() {

@@ -113,6 +113,7 @@ const staffLinks: NavLink[] = [
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
       { name: "Car Requests", href: "/business-development/cars", module: "BD_CAR_MANAGE" },
+      { name: "Email Notifications", href: "/business-development/notifications", modules: ["BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
     ],
   },
   {
@@ -221,6 +222,7 @@ const adminLinks: NavLink[] = [
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
       { name: "Car Requests", href: "/business-development/cars", module: "BD_CAR_MANAGE" },
+      { name: "Email Notifications", href: "/business-development/notifications", modules: ["BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
     ],
   },
   {

@@ -2,7 +2,6 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { sendEmailNotification } from "@/lib/email"
 import { BD_MODULES } from "@/lib/business-development/access"
 import {
   CAR_HOLDING_STATUSES,
@@ -12,7 +11,11 @@ import {
   holdsCarDuring,
   type CarAction,
 } from "@/lib/business-development/car-booking"
-import { getEmailsByBdModule } from "@/lib/business-development/notifications"
+import {
+  getBdNotificationSettings,
+  getEmailsByBdModule,
+  queueBdEmailNotification,
+} from "@/lib/business-development/notifications"
 import { escapeHtml, toBdUpperOrNull } from "@/lib/business-development/text"
 
 /** Bookings that hold one of these cars at any point in the period. */
@@ -168,8 +171,11 @@ async function loadForEmail(bookingId: string) {
 /** Tells the car admins about a new request, or that a car was handed back and needs checking. */
 export async function emailCarAdmins(bookingId: string, reason: "NEW" | "RETURN_REPORTED" | "CANCELLED") {
   try {
-    const [booking, emails] = await Promise.all([loadForEmail(bookingId), getEmailsByBdModule(BD_MODULES.carManage)])
-    if (!booking) return
+    const [booking, emails] = await Promise.all([
+      loadForEmail(bookingId),
+      getEmailsByBdModule(BD_MODULES.carManage, "CAR_REQUEST"),
+    ])
+    if (!booking || emails.length === 0) return
     const title = {
       NEW: "New car request",
       RETURN_REPORTED: "Car returned, please check",
@@ -188,34 +194,49 @@ export async function emailCarAdmins(bookingId: string, reason: "NEW" | "RETURN_
       { label: "Open Car Requests", url: DASHBOARD_URL },
     )
     await Promise.allSettled(
-      emails.map((to) => sendEmailNotification({ to, subject: `[Car] ${booking.referenceNo}: ${title}`, html })),
+      emails.map((to) =>
+        queueBdEmailNotification({
+          referenceNo: booking.referenceNo,
+          recordType: "CAR_REQUEST",
+          stage: "CAR_ADMIN",
+          to,
+          subject: `[Car] ${booking.referenceNo}: ${title}`,
+          html,
+        }),
+      ),
     )
   } catch (error) {
     console.warn("[BD Car Booking] Admin email failed:", error)
   }
 }
 
-/** Tells the requester the outcome, if they left an email. */
+/** Tells the requester the outcome, if they left an email and requester notifications are enabled. */
 export async function emailCarRequester(bookingId: string, outcome: "APPROVED" | "REJECTED" | "CANCELLED") {
   try {
+    const settings = await getBdNotificationSettings()
+    if (!settings.masterEnabled || !settings.notifyRequester) return
+
     const booking = await loadForEmail(bookingId)
     if (!booking?.email) return
     const title = {
-      APPROVED: "Permohonan kereta anda diluluskan",
-      REJECTED: "Permohonan kereta anda ditolak",
-      CANCELLED: "Tempahan kereta anda dibatalkan",
+      APPROVED: "Your car request has been approved",
+      REJECTED: "Your car request has been rejected",
+      CANCELLED: "Your car booking has been cancelled",
     }[outcome]
-    await sendEmailNotification({
+    await queueBdEmailNotification({
+      referenceNo: booking.referenceNo,
+      recordType: "CAR_REQUEST",
+      stage: "REQUESTER",
       to: booking.email,
-      subject: `${booking.referenceNo}: ${title}`,
+      subject: `[Car] ${booking.referenceNo}: ${title}`,
       html: emailHtml(
         title,
         [
-          ["Kereta", `${booking.vehicle.name} ${booking.vehicle.plateNo}`],
-          ["Masa", formatCarPeriod(booking.startAt, booking.endAt)],
-          ["Catatan", booking.decisionNote || ""],
+          ["Vehicle", `${booking.vehicle.name} ${booking.vehicle.plateNo}`],
+          ["Time", formatCarPeriod(booking.startAt, booking.endAt)],
+          ["Remarks", booking.decisionNote || ""],
         ],
-        { label: "Lihat status", url: `${CAR_REQUEST_URL}/${booking.publicToken}` },
+        { label: "View status", url: `${CAR_REQUEST_URL}/${booking.publicToken}` },
       ),
     })
   } catch (error) {

@@ -41,7 +41,7 @@ export async function submitCleaningInspectionForm(formData: FormData) {
         date,
         shift,
         section,
-        line: (section === "meeting-changing" || section === "filtration-uv") ? null : line,
+        line,
         floorOk,
         platformOk,
         trashOk,

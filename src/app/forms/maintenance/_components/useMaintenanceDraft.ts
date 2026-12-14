@@ -168,8 +168,10 @@ export function applyFormValues(form: HTMLFormElement | null, values: FormValues
     const value = values[field.name]
     if (type === "checkbox") {
       ;(field as HTMLInputElement).checked = value === true
+      field.dispatchEvent(new Event("change", { bubbles: true }))
     } else if (typeof value === "string") {
       field.value = value
+      field.dispatchEvent(new Event("change", { bubbles: true }))
     }
   }
 }

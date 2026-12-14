@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { useMaintenanceFormElementDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 
@@ -149,12 +150,10 @@ export function WaterQualityROForm({ userName }: WaterQualityROFormProps) {
             <User className="w-4 h-4 mr-1.5 text-teal-600" />
             Person In Charge (PIC Name) <span className="text-rose-500 ml-1">*</span>
           </label>
-          <input
-            type="text"
+          <GmpStaffSelect
             name="picName"
             required
-            defaultValue={userName}
-            placeholder="Enter PIC Name"
+            defaultValue=""
             className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all font-medium text-slate-800"
           />
           <p className="text-xs text-slate-500">Name of officer conducting water quality analysis.</p>
@@ -521,7 +520,11 @@ export function WaterQualityROForm({ userName }: WaterQualityROFormProps) {
           PIC Digital Signature <span className="text-rose-500 ml-1">*</span>
         </label>
         <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl">
-          <SignaturePadClient onSave={setSignature} />
+          <SignaturePadClient
+            onSave={setSignature}
+            watchFieldName="picName"
+            currentUserName={userName}
+          />
         </div>
         <p className="text-xs text-slate-500">
           Sign above to certify and verify the water testing readings.

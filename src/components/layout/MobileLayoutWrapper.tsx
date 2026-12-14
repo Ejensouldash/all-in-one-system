@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { Sidebar } from "./Sidebar"
 import { Topbar } from "./Topbar"
 import { NavigationProvider } from "@/components/navigation/NavigationProvider"
+import { UserSignatureProvider } from "@/components/providers/UserSignatureContext"
 
 export function MobileLayoutWrapper({
   role,
@@ -46,7 +47,13 @@ export function MobileLayoutWrapper({
   }
 
   return (
-    <NavigationProvider>
+    <UserSignatureProvider
+      userId={user?.id || null}
+      userName={user?.name || null}
+      userEmail={user?.email || null}
+      initialSignatureUrl={user?.signatureUrl || null}
+    >
+      <NavigationProvider>
       <div className="flex h-screen print:h-auto print:block overflow-hidden print:overflow-visible bg-gray-50 transition-colors">
       
       {/* Mobile Sidebar Overlay Backdrop */}
@@ -90,6 +97,7 @@ export function MobileLayoutWrapper({
         </div>
       </div>
     </div>
-    </NavigationProvider>
+      </NavigationProvider>
+    </UserSignatureProvider>
   )
 }

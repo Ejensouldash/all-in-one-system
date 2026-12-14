@@ -1,5 +1,6 @@
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { getBase64Image } from "@/lib/pdf/getBase64Image"
 
 export interface WellFlowratePdfRecord {
   id: string
@@ -14,26 +15,6 @@ export interface WellFlowratePdfRecord {
   remarks: string | null
   performedSignature?: string | null
   createdAt?: string | Date
-}
-
-/**
- * Loads an image from a URL or public path and converts it to a base64 Data URL.
- */
-async function getBase64Image(url: string): Promise<string | null> {
-  try {
-    const response = await fetch(url)
-    if (!response.ok) return null
-    const blob = await response.blob()
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result as string)
-      reader.onerror = () => resolve(null)
-      reader.readAsDataURL(blob)
-    })
-  } catch (e) {
-    console.warn("Could not load logo for PDF generation:", e)
-    return null
-  }
 }
 
 function formatPdfDateTime(dateVal: string | Date | undefined): string {
@@ -229,7 +210,10 @@ export async function generateWellFlowrateSlipPdf(record: WellFlowratePdfRecord)
     format: "a4",
   })
 
-  const logoBase64 = await getBase64Image("/assets/BubblesO2_Logo.png")
+  const [logoBase64, performedSigBase64] = await Promise.all([
+    getBase64Image("/assets/BubblesO2_Logo.png"),
+    getBase64Image(record.performedSignature),
+  ])
 
   const pageWidth = doc.internal.pageSize.getWidth() // 210mm
   const margin = 16
@@ -401,10 +385,16 @@ export async function generateWellFlowrateSlipPdf(record: WellFlowratePdfRecord)
   doc.roundedRect(margin, curY, signBoxWidth, signBoxHeight, 2, 2, "FD")
 
   if (record.performedSignature) {
-    try {
-      doc.addImage(record.performedSignature, "PNG", margin + 5, curY + 3, 70, 22)
-    } catch (e) {
-      console.warn("Could not render signature on slip:", e)
+    if (performedSigBase64) {
+      try {
+        doc.addImage(performedSigBase64, "PNG", margin + 5, curY + 3, 70, 22)
+      } catch (e) {
+        console.warn("Could not render signature on slip:", e)
+        doc.setFontSize(8)
+        doc.setTextColor(148, 163, 184)
+        doc.text("[Digital Signature Recorded]", margin + 15, curY + 15)
+      }
+    } else {
       doc.setFontSize(8)
       doc.setTextColor(148, 163, 184)
       doc.text("[Digital Signature Recorded]", margin + 15, curY + 15)

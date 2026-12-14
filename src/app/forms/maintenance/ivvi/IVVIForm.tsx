@@ -6,6 +6,8 @@ import { ArrowLeft, Check, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { createIVVI } from "./actions"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 
@@ -23,12 +25,13 @@ export function IVVIForm({ userName }: { userName: string }) {
   const [visualInspection, setVisualInspection] = useState(true)
   const [reason, setReason] = useState("")
   const [furtherAction, setFurtherAction] = useState("")
+  const [checkedBy, setCheckedBy] = useState("")
   const [verifiedBy, setVerifiedBy] = useState("")
   const [performedSignature, setPerformedSignature] = useState("")
   const [verifiedSignature, setVerifiedSignature] = useState("")
 
   const draft = useMaintenanceDraft("ivvi", {
-    values: () => ({ date, vehicleNo, companyName, purpose, product, visualInspection, reason, furtherAction, verifiedBy }),
+    values: () => ({ date, vehicleNo, companyName, purpose, product, visualInspection, reason, furtherAction, checkedBy, verifiedBy }),
     apply: (v) => {
       setDate(v.date)
       setVehicleNo(v.vehicleNo)
@@ -38,6 +41,7 @@ export function IVVIForm({ userName }: { userName: string }) {
       setVisualInspection(v.visualInspection)
       setReason(v.reason)
       setFurtherAction(v.furtherAction)
+      setCheckedBy(v.checkedBy || "")
       setVerifiedBy(v.verifiedBy)
     },
   })
@@ -46,8 +50,13 @@ export function IVVIForm({ userName }: { userName: string }) {
     e.preventDefault()
     setError(null)
     
-    if (!date || !vehicleNo || !companyName) {
-      setError("Please fill in all required fields.")
+    if (!date || !vehicleNo || !companyName || !checkedBy.trim()) {
+      setError("Please fill in all required fields, including Checked By.")
+      return
+    }
+
+    if (!performedSignature) {
+      setError("Digital signature for Checked By is required.")
       return
     }
 
@@ -68,7 +77,7 @@ export function IVVIForm({ userName }: { userName: string }) {
         visualInspection,
         reason: visualInspection ? "" : reason,
         furtherAction,
-        checkedBy: userName,
+        checkedBy,
         verifiedBy,
         performedSignature,
         verifiedSignature,
@@ -269,14 +278,20 @@ export function IVVIForm({ userName }: { userName: string }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div className="space-y-4">
                 <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Checked By</label>
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 font-medium">
-                    {userName}
-                  </div>
+                  <label className="text-sm font-medium text-slate-700 block mb-1">Checked By <span className="text-red-500">*</span></label>
+                  <GmpStaffSelect
+                    required
+                    value={checkedBy}
+                    onChange={setCheckedBy}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-900 font-medium"
+                  />
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Digital Signature</label>
-                  <SignaturePadClient onSave={(val) => setPerformedSignature(val || "")} />
+                  <label className="text-sm font-medium text-slate-700 block mb-1">Digital Signature <span className="text-red-500">*</span></label>
+                  <SignaturePadClient
+                    onSave={(val) => setPerformedSignature(val || "")}
+                    autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
+                  />
                 </div>
               </div>
               
@@ -293,7 +308,7 @@ export function IVVIForm({ userName }: { userName: string }) {
                 </div>
                 <div>
                   <label className="text-sm font-medium text-slate-700 block mb-1">Digital Signature (Optional)</label>
-                  <SignaturePadClient onSave={(val) => setVerifiedSignature(val || "")} />
+                  <SignaturePadClient onSave={(val) => setVerifiedSignature(val || "")} autoLoadSaved={false} />
                 </div>
               </div>
             </div>

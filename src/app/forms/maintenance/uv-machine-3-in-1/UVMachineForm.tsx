@@ -16,6 +16,8 @@ import {
   Lightbulb,
 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import {
   getUVMachineRecordByDate,
   saveUVMachineRecord,
@@ -58,15 +60,19 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
   const [line1OperatingHours, setLine1OperatingHours] = useState("")
   const [line1RunningDays, setLine1RunningDays] = useState("")
   const [line1Time, setLine1Time] = useState(getCurrentTimeString())
-  const [line1Pic, setLine1Pic] = useState(userName)
+  const [line1Pic, setLine1Pic] = useState("")
   const [line1Signature, setLine1Signature] = useState<string | null>(null)
+  const [existingLine1Pic, setExistingLine1Pic] = useState<string | null>(null)
+  const [existingLine1Signature, setExistingLine1Signature] = useState<string | null>(null)
   const [line1Remarks, setLine1Remarks] = useState("")
 
   // LINE 2 Fields (Default to unselected so it never falsely completes)
   const [line2MachineStatus, setLine2MachineStatus] = useState<string>("")
   const [line2Time, setLine2Time] = useState(getCurrentTimeString())
-  const [line2Pic, setLine2Pic] = useState(userName)
+  const [line2Pic, setLine2Pic] = useState("")
   const [line2Signature, setLine2Signature] = useState<string | null>(null)
+  const [existingLine2Pic, setExistingLine2Pic] = useState<string | null>(null)
+  const [existingLine2Signature, setExistingLine2Signature] = useState<string | null>(null)
   const [line2Remarks, setLine2Remarks] = useState("")
 
   // Check if Line 1 / Line 2 are filled in existing record
@@ -90,8 +96,10 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setLine1OperatingHours(rec.line1OperatingHours || "")
         setLine1RunningDays(rec.line1RunningDays || "")
         setLine1Time(rec.line1Time || getCurrentTimeString())
-        setLine1Pic(rec.line1Pic || userName)
+        setLine1Pic(rec.line1Pic || "")
+        setExistingLine1Pic(rec.line1Pic || null)
         setLine1Signature(rec.line1Signature || null)
+        setExistingLine1Signature(rec.line1Signature || null)
         setLine1Remarks(rec.line1Remarks || "")
 
         // Line 1 is completed if it has readings and a signature
@@ -104,8 +112,10 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         // Line 2: Only completed if status AND signature exist
         setLine2MachineStatus(rec.line2MachineStatus || "")
         setLine2Time(rec.line2Time || getCurrentTimeString())
-        setLine2Pic(rec.line2Pic || userName)
+        setLine2Pic(rec.line2Pic || "")
+        setExistingLine2Pic(rec.line2Pic || null)
         setLine2Signature(rec.line2Signature || null)
+        setExistingLine2Signature(rec.line2Signature || null)
         setLine2Remarks(rec.line2Remarks || "")
 
         const hasLine2 = Boolean(rec.line2MachineStatus && rec.line2Signature)
@@ -117,15 +127,19 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setLine1OperatingHours("")
         setLine1RunningDays("")
         setLine1Time(getCurrentTimeString())
-        setLine1Pic(userName)
+        setLine1Pic("")
+        setExistingLine1Pic(null)
         setLine1Signature(null)
+        setExistingLine1Signature(null)
         setLine1Remarks("")
         setIsLine1Completed(false)
 
         setLine2MachineStatus("")
         setLine2Time(getCurrentTimeString())
-        setLine2Pic(userName)
+        setLine2Pic("")
+        setExistingLine2Pic(null)
         setLine2Signature(null)
+        setExistingLine2Signature(null)
         setLine2Remarks("")
         setIsLine2Completed(false)
       }
@@ -135,7 +149,7 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
     } finally {
       setIsLoadingDate(false)
     }
-  }, [userName])
+  }, [])
 
   useEffect(() => {
     loadRecordForDate(date)
@@ -402,11 +416,11 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
                 <User className="w-4 h-4 mr-1 text-slate-500" />
                 Line 1 PIC Name
               </label>
-              <input
-                type="text"
+              <GmpStaffSelect
+                required
                 value={line1Pic}
-                onChange={(e) => setLine1Pic(e.target.value)}
-                placeholder="Name of operator"
+                onChange={setLine1Pic}
+                legacyValue={existingLine1Pic}
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
               />
             </div>
@@ -434,7 +448,8 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <SignaturePadClient
                 label="Sign Line 1 Verification"
-                savedSignatureUrl={line1Signature}
+                savedSignatureUrl={existingLine1Signature}
+                autoLoadSaved={isSelectedStaffCurrentUser(line1Pic, userName)}
                 onSave={setLine1Signature}
               />
             </div>
@@ -582,11 +597,11 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
                 <User className="w-4 h-4 mr-1 text-slate-500" />
                 Line 2 PIC Name
               </label>
-              <input
-                type="text"
+              <GmpStaffSelect
+                required
                 value={line2Pic}
-                onChange={(e) => setLine2Pic(e.target.value)}
-                placeholder="Name of operator"
+                onChange={setLine2Pic}
+                legacyValue={existingLine2Pic}
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
               />
             </div>
@@ -614,7 +629,8 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <SignaturePadClient
                 label="Sign Line 2 Verification"
-                savedSignatureUrl={line2Signature}
+                savedSignatureUrl={existingLine2Signature}
+                autoLoadSaved={isSelectedStaffCurrentUser(line2Pic, userName)}
                 onSave={setLine2Signature}
               />
             </div>

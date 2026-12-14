@@ -39,6 +39,7 @@ export interface RawComplianceRecords {
   foodHandler: any[]
   chemicalControl: any[]
   cleaning: any[]
+  cip?: any[]
   maintenanceRecord: any[]
   pmir: any[]
   pmr: any[]
@@ -126,6 +127,7 @@ export function calculateMonthCompliance(
   recordsByForm.set("food-handler", records.foodHandler || [])
   recordsByForm.set("chemical-control", records.chemicalControl || [])
   recordsByForm.set("cleaning", records.cleaning || [])
+  recordsByForm.set("cip", records.cip || [])
   recordsByForm.set("maintenance-record", records.maintenanceRecord || [])
   recordsByForm.set("pmir", records.pmir || [])
   recordsByForm.set("pmr", records.pmr || [])
@@ -616,7 +618,7 @@ function createObligation({
     verificationStatus,
     recordId: matchedRec?.id || null,
     submittedAt: matchedRec?.createdAt ? new Date(matchedRec.createdAt).toISOString() : null,
-    submittedBy: matchedRec?.checkedBy || matchedRec?.performedBy || matchedRec?.doneBy || null,
+    submittedBy: matchedRec?.cleanedBy || matchedRec?.checkedBy || matchedRec?.performedBy || matchedRec?.doneBy || null,
     verifiedBy: matchedRec?.verifiedBy || null,
     verifiedAt: matchedRec?.updatedAt ? new Date(matchedRec.updatedAt).toISOString() : null,
     hasDraft: Boolean(draft),

@@ -1,5 +1,6 @@
 import "server-only"
 
+import { createHash } from "crypto"
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -8,21 +9,33 @@ import {
 } from "@aws-sdk/client-s3"
 import { getR2Client, getR2Config } from "@/lib/sales-ordering/r2"
 
+const VALID_VERSION_REGEX = /^[a-zA-Z0-9_-]{1,64}$/
+
 export function getSignatureObjectKey(userId: string): string {
   return `signatures/${userId}.png`
 }
 
+export function getVersionedSignatureObjectKey(userId: string, version: string): string {
+  return `signatures/${userId}/${version}.png`
+}
+
+export function isValidSignatureVersion(version?: string | null): version is string {
+  return Boolean(version && VALID_VERSION_REGEX.test(version))
+}
+
 /**
- * Uploads a base64 encoded PNG signature directly to Cloudflare R2.
+ * Uploads a base64 encoded PNG signature to an immutable versioned R2 key
+ * so previously signed GMP records never mutate when users update profiles later.
  */
 export async function uploadSignatureToR2(userId: string, base64DataUrl: string): Promise<string> {
   const { bucket } = getR2Config()
   const client = getR2Client()
-  const objectKey = getSignatureObjectKey(userId)
 
   // Strip metadata prefix if present (e.g. data:image/png;base64,...)
   const base64Data = base64DataUrl.replace(/^data:image\/\w+;base64,/, "")
   const buffer = Buffer.from(base64Data, "base64")
+  const version = createHash("sha256").update(buffer).digest("hex").slice(0, 16)
+  const objectKey = getVersionedSignatureObjectKey(userId, version)
 
   await client.send(
     new PutObjectCommand({
@@ -33,17 +46,22 @@ export async function uploadSignatureToR2(userId: string, base64DataUrl: string)
     })
   )
 
-  // Return standard API proxy URL for the signature
-  return `/api/users/${userId}/signature?t=${Date.now()}`
+  return `/api/users/${userId}/signature?v=${version}`
 }
 
 /**
- * Retrieves the signature image buffer from Cloudflare R2.
+ * Retrieves the signature image buffer from Cloudflare R2 (versioned key when `version`
+ * is provided, or legacy unversioned object key otherwise).
  */
-export async function getSignatureBufferFromR2(userId: string): Promise<Buffer | null> {
+export async function getSignatureBufferFromR2(
+  userId: string,
+  version?: string | null
+): Promise<Buffer | null> {
   const { bucket } = getR2Config()
   const client = getR2Client()
-  const objectKey = getSignatureObjectKey(userId)
+  const objectKey = version
+    ? getVersionedSignatureObjectKey(userId, version)
+    : getSignatureObjectKey(userId)
 
   try {
     const response = await client.send(

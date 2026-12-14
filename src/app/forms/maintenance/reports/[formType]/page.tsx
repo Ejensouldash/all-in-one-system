@@ -7,6 +7,8 @@ import { getMonthlyMaintenanceReport } from "@/app/actions/maintenance-reports"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { ArrowLeft, Printer, RefreshCw } from "lucide-react"
 import { SECTION_TASKS } from "../../cleaning/CleaningForm"
+import { getGmpStaffInitial } from "@/lib/gmpStaff"
+import { useGmpStaff } from "@/components/ui/GmpStaffProvider"
 
 const getCleaningMetadata = (sec: string) => {
   switch (sec) {
@@ -33,15 +35,6 @@ const getCleaningMetadata = (sec: string) => {
   }
 }
 
-const formatInitial = (name?: string | null): string => {
-  if (!name) return "-"
-  const trimmed = name.trim().toUpperCase()
-  if (trimmed === "AYU" || trimmed === "AY") return "AY"
-  if (trimmed.includes("FASIHA") || trimmed === "FH" || trimmed === "FS") return "FH"
-  if (trimmed.includes("ISKANDAR") || trimmed === "IZ" || trimmed === "MIZ") return "IZ"
-  if (trimmed.length <= 3) return trimmed
-  return trimmed.split(/\s+/).filter(w => !['BIN', 'BINTI', 'BT', 'B.'].includes(w)).map(w => w[0]).join('').slice(0, 3)
-}
 
 const getShiftRank = (shift?: string | null): number => {
   const s = (shift || "").trim().toLowerCase()
@@ -61,6 +54,8 @@ export default function MaintenanceMonthlyReportPage() {
   const params = useParams()
   const router = useRouter()
   const formType = params?.formType as string
+  const { initialsByUpper } = useGmpStaff()
+  const formatInitial = (name: string) => getGmpStaffInitial(name, initialsByUpper)
 
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())

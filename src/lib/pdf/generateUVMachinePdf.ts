@@ -1,5 +1,6 @@
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { getBase64Image } from "@/lib/pdf/getBase64Image"
 
 export interface UVMachinePdfRecord {
   id: string
@@ -24,26 +25,6 @@ export interface UVMachinePdfRecord {
   verifiedAt?: string | Date | null
   createdAt?: string | Date
   updatedAt?: string | Date
-}
-
-/**
- * Loads an image from a URL or public path and converts it to a base64 Data URL.
- */
-async function getBase64Image(url: string): Promise<string | null> {
-  try {
-    const response = await fetch(url)
-    if (!response.ok) return null
-    const blob = await response.blob()
-    return new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result as string)
-      reader.onerror = () => resolve(null)
-      reader.readAsDataURL(blob)
-    })
-  } catch (e) {
-    console.warn("Could not load logo for PDF generation:", e)
-    return null
-  }
 }
 
 function formatPdfDateOnly(dateVal: string | Date | undefined): string {
@@ -287,7 +268,12 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
     format: "a4",
   })
 
-  const logoBase64 = await getBase64Image("/assets/BubblesO2_Logo.png")
+  const [logoBase64, line1SigBase64, line2SigBase64, verifiedSigBase64] = await Promise.all([
+    getBase64Image("/assets/BubblesO2_Logo.png"),
+    getBase64Image(record.line1Signature),
+    getBase64Image(record.line2Signature),
+    getBase64Image(record.verifiedSignature),
+  ])
 
   const pageWidth = doc.internal.pageSize.getWidth() // 210mm
   const margin = 16
@@ -484,10 +470,16 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
   doc.roundedRect(leftX, curY, boxWidth, boxHeight, 2, 2, "FD")
 
   if (record.line1Signature) {
-    try {
-      doc.addImage(record.line1Signature, "PNG", leftX + 4, curY + 2, boxWidth - 8, 18)
-    } catch (e) {
-      console.warn("Could not render line 1 signature:", e)
+    if (line1SigBase64) {
+      try {
+        doc.addImage(line1SigBase64, "PNG", leftX + 4, curY + 2, boxWidth - 8, 18)
+      } catch (e) {
+        console.warn("Could not render line 1 signature:", e)
+        doc.setFontSize(8)
+        doc.setTextColor(148, 163, 184)
+        doc.text("[Digital Signature Recorded]", leftX + 10, curY + 13)
+      }
+    } else {
       doc.setFontSize(8)
       doc.setTextColor(148, 163, 184)
       doc.text("[Digital Signature Recorded]", leftX + 10, curY + 13)
@@ -519,10 +511,16 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
   doc.roundedRect(rightX, curY, boxWidth, boxHeight, 2, 2, "FD")
 
   if (record.line2Signature) {
-    try {
-      doc.addImage(record.line2Signature, "PNG", rightX + 4, curY + 2, boxWidth - 8, 18)
-    } catch (e) {
-      console.warn("Could not render line 2 signature:", e)
+    if (line2SigBase64) {
+      try {
+        doc.addImage(line2SigBase64, "PNG", rightX + 4, curY + 2, boxWidth - 8, 18)
+      } catch (e) {
+        console.warn("Could not render line 2 signature:", e)
+        doc.setFontSize(8)
+        doc.setTextColor(148, 163, 184)
+        doc.text("[Digital Signature Recorded]", rightX + 10, curY + 13)
+      }
+    } else {
       doc.setFontSize(8)
       doc.setTextColor(148, 163, 184)
       doc.text("[Digital Signature Recorded]", rightX + 10, curY + 13)
@@ -564,9 +562,15 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
   const isVerified = Boolean(record.verifiedBy || record.verifiedSignature)
   if (isVerified) {
     if (record.verifiedSignature) {
-      try {
-        doc.addImage(record.verifiedSignature, "PNG", margin + 6, curY + 2, 55, 17)
-      } catch (e) {
+      if (verifiedSigBase64) {
+        try {
+          doc.addImage(verifiedSigBase64, "PNG", margin + 6, curY + 2, 55, 17)
+        } catch (e) {
+          doc.setFontSize(8)
+          doc.setTextColor(148, 163, 184)
+          doc.text("[Supervisor Signature]", margin + 10, curY + 12)
+        }
+      } else {
         doc.setFontSize(8)
         doc.setTextColor(148, 163, 184)
         doc.text("[Supervisor Signature]", margin + 10, curY + 12)

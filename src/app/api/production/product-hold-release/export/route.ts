@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import ExcelJS from "exceljs"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
-import { LAB_STATUS_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
+import { LAB_STATUS_LABELS, QA_APPROVAL_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
 
 export const runtime = "nodejs"
 
@@ -20,11 +20,14 @@ const HEADERS = [
   "SKU",
   "BATCH NUMBER",
   "QUANTITY",
+  "TOTAL PALLET",
   "DATE VERIFIED",
   "DECISION",
   "QC CHECK (TASTE,SMELL)",
   "LAB TEST STATUS",
   "LAB RESULT",
+  "QA APPROVAL",
+  "REMARKS",
 ]
 
 function getDecisionFillArgb(category: string): string | null {
@@ -47,11 +50,14 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
     { width: 13 }, // E SKU
     { width: 16 }, // F BATCH NUMBER
     { width: 12 }, // G QUANTITY
-    { width: 20 }, // H DATE VERIFIED
-    { width: 30 }, // I DECISION
-    { width: 34 }, // J QC CHECK (TASTE,SMELL)
-    { width: 18 }, // K LAB TEST STATUS
-    { width: 22 }, // L LAB RESULT
+    { width: 14 }, // H TOTAL PALLET
+    { width: 20 }, // I DATE VERIFIED
+    { width: 30 }, // J DECISION
+    { width: 34 }, // K QC CHECK (TASTE,SMELL)
+    { width: 18 }, // L LAB TEST STATUS
+    { width: 22 }, // M LAB RESULT
+    { width: 16 }, // N QA APPROVAL
+    { width: 26 }, // O REMARKS
   ]
 
   // Header on Row 3 (Columns B..L) matching original spreadsheet layout
@@ -93,8 +99,8 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
 
       const sepRow = ws.getRow(currentRowNum)
       sepRow.height = 14
-      ws.mergeCells(currentRowNum, 2, currentRowNum, 12)
-      for (let col = 2; col <= 12; col++) {
+      ws.mergeCells(currentRowNum, 2, currentRowNum, HEADERS.length + 1)
+      for (let col = 2; col <= HEADERS.length + 1; col++) {
         const c = sepRow.getCell(col)
         c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF00B0F0" } }
         c.border = {
@@ -130,11 +136,14 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       row.sku,
       row.batchNo,
       row.quantity,
+      row.totalPalletText,
       row.dateVerifiedText,
       row.decisionLabel,
       row.qcCheckText,
       LAB_STATUS_LABELS[row.labStatus],
       labResultText,
+      row.qaApproval === "PENDING" ? "" : QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
+      row.remarks,
     ]
 
     values.forEach((val, idx) => {
@@ -144,7 +153,12 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       cell.font = { name: "Calibri", size: 10 }
       cell.alignment = {
         vertical: "middle",
-        horizontal: col === 2 || col === 3 || col === 4 || col === 5 || col === 9 ? "center" : col === 7 ? "right" : "left",
+        horizontal:
+          col === 2 || col === 3 || col === 4 || col === 5 || col === 8 || col === 10 || col === 14
+            ? "center"
+            : col === 7
+            ? "right"
+            : "left",
         wrapText: true,
       }
       cell.border = {
@@ -154,8 +168,8 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
         right: { style: "thin", color: { argb: "FF000000" } },
       }
 
-      // Color DECISION cell (Col 9 = I)
-      if (col === 9) {
+      // Color DECISION cell (Col 10 = J)
+      if (col === 10) {
         const argb = getDecisionFillArgb(row.decisionCategory)
         if (argb) {
           cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb } }
@@ -199,7 +213,7 @@ export async function GET() {
     return new Response(Buffer.from(buffer), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="Product-HOLD-and-RELEASE-${today}.xlsx"`,
+        "Content-Disposition": `attachment; filename="Positive-Release-System-${today}.xlsx"`,
         "Cache-Control": "no-store",
       },
     })

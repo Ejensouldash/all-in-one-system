@@ -21,9 +21,11 @@ export async function MainLayout({ children }: { children: React.ReactNode }) {
 
   const freshUser = {
     ...session.user,
+    name: access?.name || session.user.name,
     modules: access?.modules || [],
     role: access?.role || session.user.role,
-    trueRole: access?.role || (session.user as any).trueRole
+    trueRole: access?.role || (session.user as any).trueRole,
+    signatureUrl: access?.signatureUrl || null,
   }
 
   const hasProductionAccess = access?.isSuperAdmin || access?.modules.includes("CHATBOT_PRODUCTION")

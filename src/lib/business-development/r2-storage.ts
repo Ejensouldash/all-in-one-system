@@ -23,7 +23,7 @@ export function sanitizeBdFileName(fileName: string) {
 }
 
 export function buildBdObjectKey(
-  folder: "filing" | "advances" | "claims" | "quotations",
+  folder: "filing" | "advances" | "claims" | "petty-cash",
   scopeId: string,
   fileName: string,
 ) {

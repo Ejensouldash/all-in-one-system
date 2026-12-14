@@ -3,9 +3,10 @@ import { auth } from "@/auth"
 import { getAccessInfo, canViewCustomerCare } from "@/lib/access"
 import { ShieldAlert } from "lucide-react"
 import Link from "next/link"
+import { BdUppercaseScope } from "@/components/business-development/BdUppercaseScope"
 
 export const metadata = {
-  title: "Customer Care — Business Development | Bubbles O2 AIO",
+  title: "Customer Care — Corporate | Bubbles O2 AIO",
 }
 
 export default async function CustomerCareLayout({
@@ -43,7 +44,8 @@ export default async function CustomerCareLayout({
 
   return (
     <div className="min-h-screen bg-slate-50/60 pb-16">
-      {children}
+      {/* Complaints are stored in capitals, so typing looks the same here as it did under BD. */}
+      <BdUppercaseScope>{children}</BdUppercaseScope>
     </div>
   )
 }

@@ -85,16 +85,12 @@ export function CleaningForm({ userName }: { userName: string }) {
   const [signature, setSignature] = useState<string | null>(null)
 
   const [selectedSection, setSelectedSection] = useState("meeting-changing")
-  const [isLineApplicable, setIsLineApplicable] = useState(false)
 
   // Track checklist values locally
   const [checklist, setChecklist] = useState<Record<string, boolean>>({})
 
-  // Update line applicability when section changes
+  // Reset checklist values when section changes
   useEffect(() => {
-    setIsLineApplicable(selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv")
-    
-    // Reset checklist values for new tasks
     const newTasks = SECTION_TASKS[selectedSection] || []
     const initialChecklist: Record<string, boolean> = {}
     newTasks.forEach(task => {
@@ -224,20 +220,15 @@ export function CleaningForm({ userName }: { userName: string }) {
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Line</label>
+          <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Line &amp; SKU <span className="text-red-500">*</span></label>
           <select 
             name="line" 
-            disabled={!isLineApplicable}
-            className={`w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white font-medium ${!isLineApplicable ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed" : ""}`}
+            required
+            defaultValue="Line 1"
+            className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white font-medium"
           >
-            {isLineApplicable ? (
-              <>
-                <option value="Line 1">Line 1</option>
-                <option value="Line 2">Line 2</option>
-              </>
-            ) : (
-              <option value="">Not Applicable</option>
-            )}
+            <option value="Line 1">LINE 1 (800ML)</option>
+            <option value="Line 2">LINE 2 (425ML)</option>
           </select>
         </div>
       </div>
@@ -246,7 +237,7 @@ export function CleaningForm({ userName }: { userName: string }) {
       <div className="space-y-4">
         <h3 className="text-base font-black uppercase tracking-widest text-slate-800 flex items-center">
           <Brush className="w-5 h-5 mr-2 text-blue-700 animate-bounce" />
-          Checklist Items for {selectedSection.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')} {isLineApplicable ? "(Interactive)" : ""}
+          Checklist Items for {selectedSection.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
         </h3>
         
         <div className="grid grid-cols-1 gap-6">

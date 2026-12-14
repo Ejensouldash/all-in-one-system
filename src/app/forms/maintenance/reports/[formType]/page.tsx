@@ -256,16 +256,14 @@ export default function MaintenanceMonthlyReportPage() {
                   <option value="auto-scrambler">Auto Scrambler Area</option>
                 </select>
 
-                {selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv" && (
-                  <select
-                    value={selectedLine}
-                    onChange={(e) => setSelectedLine(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none"
-                  >
-                    <option value="Line 1">Line 1</option>
-                    <option value="Line 2">Line 2</option>
-                  </select>
-                )}
+                <select
+                  value={selectedLine}
+                  onChange={(e) => setSelectedLine(e.target.value)}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none"
+                >
+                  <option value="Line 1">LINE 1 (800ML)</option>
+                  <option value="Line 2">LINE 2 (425ML)</option>
+                </select>
               </>
             )}
 
@@ -328,7 +326,7 @@ export default function MaintenanceMonthlyReportPage() {
               MONTH: <span className="underline ml-1 px-4">{monthNames[month - 1]}</span>
               {formType === "cleaning" && (
                 <span className="ml-6">
-                  KAWASAN / AREA: <span className="underline ml-1 px-4">{selectedSection.replace('-', ' ').toUpperCase()} {selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv" ? `(${selectedLine.toUpperCase()})` : ""}</span>
+                  KAWASAN / AREA: <span className="underline ml-1 px-4">{selectedSection.replace('-', ' ').toUpperCase()} ({selectedLine === "Line 1" ? "LINE 1 - 800ML" : selectedLine === "Line 2" ? "LINE 2 - 425ML" : selectedLine.toUpperCase()})</span>
                 </span>
               )}
             </div>
@@ -818,8 +816,10 @@ export default function MaintenanceMonthlyReportPage() {
                 {/* 7. CLEANING INSPECTION RECORDS */}
                 {formType === "cleaning" && (() => {
                   const tasks = SECTION_TASKS[selectedSection] || []
-                  const isLineApplicable = selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv"
-                  const filteredData = reportData.filter(r => r.section === selectedSection && (!isLineApplicable || r.line === selectedLine))
+                  const filteredData = reportData.filter(r =>
+                    r.section === selectedSection &&
+                    (r.line === selectedLine || (selectedLine === "Line 1" && !r.line))
+                  )
 
                   return (
                     <>

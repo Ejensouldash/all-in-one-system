@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { submitWasteManagementForm } from "./actions"
 import { Loader2, CheckCircle2, Recycle, Trash } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { useMaintenanceFormElementDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 
@@ -179,11 +180,10 @@ export function WasteManagementForm({ userName }: { userName: string }) {
 
       <div className="space-y-2">
         <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Checked By <span className="text-red-500">*</span></label>
-        <input 
-          type="text" 
-          name="checkedBy" 
+        <GmpStaffSelect
+          name="checkedBy"
           required
-          defaultValue={userName}
+          defaultValue=""
           className="w-full md:w-1/2 px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none transition-all"
         />
       </div>
@@ -192,6 +192,8 @@ export function WasteManagementForm({ userName }: { userName: string }) {
         <SignaturePadClient 
           onSave={setSignature}
           label="Staff Signature (Tandatangan Kakitangan) *"
+          watchFieldName="checkedBy"
+          currentUserName={userName}
         />
       </div>
 

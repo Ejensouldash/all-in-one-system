@@ -81,7 +81,7 @@ export function CustomerCareDashboardClient({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-indigo-600 uppercase tracking-wider">
-            <span>Business Development</span>
+            <span>Corporate</span>
             <span>/</span>
             <span>Customer Care</span>
           </div>
@@ -107,7 +107,7 @@ export function CustomerCareDashboardClient({
             </button>
 
             <Link
-              href="/business-development/customer-care/new"
+              href="/corporate/customer-care/new"
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm shadow-indigo-200 transition-all hover:shadow"
             >
               <Plus className="w-4 h-4" />

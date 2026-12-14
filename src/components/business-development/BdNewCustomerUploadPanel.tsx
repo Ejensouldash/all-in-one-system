@@ -119,6 +119,7 @@ export function BdNewCustomerUploadPanel({
 
     const fd = new FormData()
     fd.append("file", file)
+    fd.append("skipExtract", "true")
     if (assignedPicId) fd.append("assignedPicId", assignedPicId)
     if (remarks.trim()) fd.append("remarks", remarks.trim())
 
@@ -128,18 +129,36 @@ export function BdNewCustomerUploadPanel({
     try {
       const result = await uploadOnboardingPdf(
         fd,
-        (fraction) => setProgress(5 + Math.round(fraction * 30)),
+        (fraction) => setProgress(5 + Math.round(fraction * 35)),
         () => {
-          setProgress(40)
-          setStage("EXTRACTING")
-          verifyTimer = window.setTimeout(() => {
-            setStage((curr) => (curr === "EXTRACTING" ? "VERIFYING" : curr))
-          }, 3500)
-          finalizeTimer = window.setTimeout(() => {
-            setStage((curr) => (curr === "VERIFYING" ? "FINALIZING" : curr))
-          }, 8500)
+          setProgress(42)
         },
       )
+
+      setStage("EXTRACTING")
+      setProgress(48)
+      verifyTimer = window.setTimeout(() => {
+        setStage((curr) => (curr === "EXTRACTING" ? "VERIFYING" : curr))
+      }, 4000)
+      finalizeTimer = window.setTimeout(() => {
+        setStage((curr) => (curr === "VERIFYING" ? "FINALIZING" : curr))
+      }, 12000)
+
+      try {
+        const aiRes = await fetch(
+          `/api/business-development/customers/onboarding/${result.registrationId}/reprocess`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ applyToRegistration: true }),
+          },
+        )
+        if (!aiRes.ok) {
+          console.warn("AI extraction returned non-OK; opening review screen for manual/retry:", aiRes.status)
+        }
+      } catch (aiErr) {
+        console.warn("AI extraction request failed; opening review screen for manual/retry:", aiErr)
+      }
 
       if (verifyTimer) window.clearTimeout(verifyTimer)
       if (finalizeTimer) window.clearTimeout(finalizeTimer)

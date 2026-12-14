@@ -3,6 +3,14 @@
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/auth"
+import {
+  canAccessGmpForms,
+  canAccessGmpSummary,
+  getAccessInfo,
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 import { sendEmailWithDetails } from "@/lib/mailer"
 import { generateFUVCalendarInvite } from "@/lib/fuv-calendar"
 import { buildFUVInspectionEmailHtml } from "@/lib/fuv-email"
@@ -23,6 +31,11 @@ import {
 
 export async function getHazardProcessRecordByDateAndShift(dateStr: string, shift: "DAY" | "NIGHT") {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const targetDateStart = new Date(`${dateStr}T00:00:00.000Z`)
     const targetDateEnd = new Date(`${dateStr}T23:59:59.999Z`)
 
@@ -55,6 +68,11 @@ export async function getHazardProcessRecordByDateAndShift(dateStr: string, shif
 
 export async function createOrUpdateHazardProcessRecord(data: FUVFormData) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const targetDate = new Date(`${data.date}T00:00:00.000Z`)
     const targetDateStart = new Date(`${data.date}T00:00:00.000Z`)
     const targetDateEnd = new Date(`${data.date}T23:59:59.999Z`)
@@ -75,6 +93,17 @@ export async function createOrUpdateHazardProcessRecord(data: FUVFormData) {
         success: false,
         error: "This record has been verified and locked by Supervisor / QC. Modifications are not allowed.",
       }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: data.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: data.performedSignature,
+      existingStaffName: existing?.checkedBy,
+      existingSignature: existing?.performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
     }
 
     // Validate CCP parameters server-side: if any non-off reading breaches CCP limits, remarks is mandatory
@@ -98,7 +127,7 @@ export async function createOrUpdateHazardProcessRecord(data: FUVFormData) {
         data: {
           rows: data.rows as unknown as Prisma.InputJsonValue,
           remarks: data.remarks?.trim() || null,
-          checkedBy: data.checkedBy,
+          checkedBy: staffCheck.trimmedStaffName,
           performedSignature: data.performedSignature || existing.performedSignature,
           verifiedBy: data.verifiedBy || existing.verifiedBy,
           verifiedSignature: data.verifiedSignature || existing.verifiedSignature,
@@ -111,7 +140,7 @@ export async function createOrUpdateHazardProcessRecord(data: FUVFormData) {
           shift: data.shift,
           rows: data.rows as unknown as Prisma.InputJsonValue,
           remarks: data.remarks?.trim() || null,
-          checkedBy: data.checkedBy,
+          checkedBy: staffCheck.trimmedStaffName,
           performedSignature: data.performedSignature || null,
           verifiedBy: data.verifiedBy || null,
           verifiedSignature: data.verifiedSignature || null,
@@ -133,6 +162,11 @@ export async function createOrUpdateHazardProcessRecord(data: FUVFormData) {
 
 export async function getHazardProcessRecords(month: number, year: number) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0))
     const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
 
@@ -231,6 +265,14 @@ export async function getHazardProcessRecords(month: number, year: number) {
 
 export async function deleteHazardProcessRecord(id: string) {
   try {
+    const access = await getAccessInfo()
+    if (!access) {
+      return { success: false, error: "Unauthorized. Please log in first." }
+    }
+    if (!access.isSuperAdmin && !canAccessGmpForms(access) && !canAccessGmpSummary(access)) {
+      return { success: false, error: "Forbidden: GMP access required." }
+    }
+
     await prisma.maintenanceHazardProcessControl.delete({
       where: { id },
     })

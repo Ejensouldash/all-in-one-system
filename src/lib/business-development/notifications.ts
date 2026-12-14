@@ -8,6 +8,7 @@ import {
   BD_NOTIFICATION_SETTING_KEYS,
   type BdNotificationStage,
 } from "@/lib/business-development/constants"
+import { escapeHtml } from "@/lib/business-development/text"
 
 const APP_BASE_URL = (
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -22,7 +23,38 @@ const MODULE_TO_STAGE: Record<string, Exclude<BdNotificationStage, "ALL">> = {
   [BD_MODULES.approverHr]: "HR",
   [BD_MODULES.approverFinance]: "FINANCE",
   [BD_MODULES.approverMd]: "MD",
+  [BD_MODULES.carManage]: "CAR_ADMIN",
 }
+
+const RECORD_TYPES = {
+  ADVANCE: {
+    canonicalType: "ADVANCE" as const,
+    title: "Advance Request",
+    path: "/business-development/advances",
+  },
+  CLAIM: {
+    canonicalType: "CLAIM" as const,
+    title: "Staff Claim / TEV",
+    path: "/business-development/claims",
+  },
+  "PETTY CASH": {
+    canonicalType: "PETTY_CASH" as const,
+    title: "Petty Cash Reimbursement",
+    path: "/business-development/petty-cash",
+  },
+  PETTY_CASH: {
+    canonicalType: "PETTY_CASH" as const,
+    title: "Petty Cash Reimbursement",
+    path: "/business-development/petty-cash",
+  },
+  CAR_REQUEST: {
+    canonicalType: "CAR_REQUEST" as const,
+    title: "Car Request",
+    path: "/business-development/cars",
+  },
+} as const
+
+export type BdCanonicalRecordType = "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST"
 
 export interface BdNotificationSettings {
   masterEnabled: boolean
@@ -31,20 +63,11 @@ export interface BdNotificationSettings {
 
 export interface BdOutboxPayload {
   referenceNo?: string | null
-  recordType: "CLAIM" | "ADVANCE" | "TEST"
+  recordType: BdCanonicalRecordType | "TEST"
   stage: string
   to: string
   subject: string
   html: string
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
 }
 
 /**
@@ -101,7 +124,7 @@ export async function getBdNotificationSettings(): Promise<BdNotificationSetting
  * STRICT OPT-IN: Never queries User or SUPERADMIN accounts. Returns [] when unconfigured or on error.
  */
 export async function getConfiguredBdStageEmails(
-  recordType: "ADVANCE" | "CLAIM",
+  recordType: BdCanonicalRecordType,
   stage: Exclude<BdNotificationStage, "ALL">,
 ): Promise<string[]> {
   try {
@@ -125,6 +148,26 @@ export async function getConfiguredBdStageEmails(
     console.warn("[BD Notification] Failed to load configured recipients (Strict Opt-In: 0 sent):", err)
     return []
   }
+}
+
+/**
+ * Backward-compatible Strict Opt-In recipient resolver for BD module callers (e.g., Car Requests).
+ * Respects Master Switch and never falls back to User or SUPERADMIN accounts.
+ */
+export async function getEmailsByBdModule(
+  moduleId: string,
+  recordType?: BdCanonicalRecordType,
+): Promise<string[]> {
+  const settings = await getBdNotificationSettings()
+  if (!settings.masterEnabled) return []
+
+  const stage = resolveBdNotificationStage(moduleId)
+  if (!stage) return []
+
+  const effectiveRecordType: BdCanonicalRecordType =
+    recordType || (stage === "CAR_ADMIN" ? "CAR_REQUEST" : "CLAIM")
+
+  return getConfiguredBdStageEmails(effectiveRecordType, stage)
 }
 
 /**
@@ -279,14 +322,14 @@ export async function retryBdOutboxNotification(outboxId: string) {
 }
 
 /**
- * Dispatches BD Advance or Claim workflow notifications strictly according to configured
- * BD Email Notification settings (Master Switch, Requester Toggle, and Opt-In Stage Recipients).
+ * Dispatches BD Advance, Claim, Petty Cash, or Car Request workflow notifications strictly according
+ * to configured BD Email Notification settings (Master Switch, Requester Toggle, and Opt-In Stage Recipients).
  */
 export async function notifyBdApprovalStage(params: {
   targetModule?: string
   stage?: Exclude<BdNotificationStage, "ALL">
   recipientEmails?: string[]
-  recordType: "ADVANCE" | "CLAIM"
+  recordType: keyof typeof RECORD_TYPES
   referenceNo: string
   requesterName: string
   stageLabel: string
@@ -300,13 +343,15 @@ export async function notifyBdApprovalStage(params: {
       return
     }
 
+    const record = RECORD_TYPES[params.recordType]
+    const canonicalRecordType = record.canonicalType
     const resolvedStage = resolveBdNotificationStage(params.targetModule, params.stage)
     const emails = new Set<string>()
     let outboxStage = "REQUESTER"
 
     if (resolvedStage) {
       outboxStage = resolvedStage
-      const configuredEmails = await getConfiguredBdStageEmails(params.recordType, resolvedStage)
+      const configuredEmails = await getConfiguredBdStageEmails(canonicalRecordType, resolvedStage)
       configuredEmails.forEach((e) => emails.add(e))
     } else if (params.recipientEmails && params.recipientEmails.length > 0) {
       if (!settings.notifyRequester) {
@@ -321,10 +366,7 @@ export async function notifyBdApprovalStage(params: {
 
     if (emails.size === 0) return
 
-    const url =
-      params.recordType === "ADVANCE"
-        ? `${APP_BASE_URL}/business-development/advances`
-        : `${APP_BASE_URL}/business-development/claims`
+    const url = `${APP_BASE_URL}${record.path}`
 
     const safeRef = escapeHtml(params.referenceNo)
     const safeRequester = escapeHtml(params.requesterName)
@@ -339,7 +381,7 @@ export async function notifyBdApprovalStage(params: {
           <div style="font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #2dd4bf; font-weight: 700;">
             Bubbles O2 &bull; Business Development System
           </div>
-          <h2 style="margin: 6px 0 0 0; font-size: 18px;">${params.recordType === "ADVANCE" ? "Advance Request" : "Staff Claim / TEV"}: ${safeRef}</h2>
+          <h2 style="margin: 6px 0 0 0; font-size: 18px;">${record.title}: ${safeRef}</h2>
         </div>
         <div style="padding: 20px 22px; color: #1e293b; font-size: 14px; line-height: 1.5;">
           <p style="margin-top: 0;"><strong>Status / Action Required:</strong> <span style="color: #0f766e;">${safeStageLabel}</span></p>
@@ -362,7 +404,7 @@ export async function notifyBdApprovalStage(params: {
       Array.from(emails).map((to) =>
         queueBdEmailNotification({
           referenceNo: params.referenceNo,
-          recordType: params.recordType,
+          recordType: canonicalRecordType,
           stage: outboxStage,
           to,
           subject,

@@ -1,8 +1,12 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 export interface SubmitWaterQualityROResult {
   success: boolean
@@ -12,13 +16,13 @@ export interface SubmitWaterQualityROResult {
 
 export async function submitWaterQualityRO(formData: FormData): Promise<SubmitWaterQualityROResult> {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized. Please log in first." }
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
     }
 
     const dateTimeStr = formData.get("dateTime") as string
-    const picName = (formData.get("picName") as string)?.trim()
+    const picName = (formData.get("picName") as string)?.trim() || ""
     const phSelection = (formData.get("phSelection") as string)?.trim()
     const phCustom = (formData.get("phCustom") as string)?.trim()
     const turbidity = (formData.get("turbidity") as string)?.trim() || "No"
@@ -54,8 +58,13 @@ export async function submitWaterQualityRO(formData: FormData): Promise<SubmitWa
       return { success: false, error: "Please select or enter pH value." }
     }
 
-    if (!performedSignature) {
-      return { success: false, error: "Please provide your digital signature before submitting." }
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: picName,
+      fieldLabel: "PIC Name",
+      signatureValue: performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
     }
 
     const parsedDate = new Date(dateTimeStr)
@@ -77,7 +86,7 @@ export async function submitWaterQualityRO(formData: FormData): Promise<SubmitWa
     const record = await prisma.productionWaterQualityRO.create({
       data: {
         dateTime: parsedDate,
-        picName,
+        picName: staffCheck.trimmedStaffName,
         ph: finalPh,
         turbidity,
         colour,
@@ -94,6 +103,7 @@ export async function submitWaterQualityRO(formData: FormData): Promise<SubmitWa
     })
 
     revalidatePath("/forms/maintenance/reports/water-quality-ro")
+    revalidatePath("/forms/maintenance/summary")
     revalidatePath("/forms/maintenance")
 
     return { success: true, id: record.id }
@@ -113,9 +123,9 @@ export interface WaterQualityROFilterParams {
 
 export async function getWaterQualityRORecords(params: WaterQualityROFilterParams = {}) {
   try {
-    const session = await auth()
-    if (!session?.user) {
-      return { success: false, error: "Unauthorized", data: [] }
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error, data: [] }
     }
 
     const where: any = {}

@@ -89,26 +89,50 @@ export const BD_CLAIM_CATEGORIES = [
   { id: "OTHERS_TOLL_PARKING_TAXI", label: "Others (Toll / Parking / Taxi)" },
 ] as const
 
-export const BD_ADVANCE_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
+const BD_CLOSED_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
   DRAFT: { label: "Draft", badgeClass: "bg-slate-100 text-slate-700" },
-  PENDING_HOD: { label: "Pending HOD", badgeClass: "bg-amber-50 text-amber-800" },
-  PENDING_COO: { label: "Pending COO (Sample)", badgeClass: "bg-purple-50 text-purple-800" },
-  PENDING_FINANCE: { label: "Pending Finance", badgeClass: "bg-cyan-50 text-cyan-800" },
-  APPROVED: { label: "Approved & Processed", badgeClass: "bg-emerald-50 text-emerald-700" },
+  APPROVED: { label: "Approved", badgeClass: "bg-emerald-50 text-emerald-700" },
+  PAID: { label: "Paid", badgeClass: "bg-emerald-50 text-emerald-700" },
   REJECTED: { label: "Rejected", badgeClass: "bg-rose-50 text-rose-700" },
-  RETURNED_FOR_AMENDMENT: { label: "Returned for Amendment", badgeClass: "bg-blue-50 text-blue-700" },
+  RETURNED_FOR_AMENDMENT: { label: "Returned to edit", badgeClass: "bg-blue-50 text-blue-700" },
 }
 
-export const BD_CLAIM_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
-  DRAFT: { label: "Draft", badgeClass: "bg-slate-100 text-slate-700" },
-  PENDING_ADMIN_CHECK: { label: "Pending Admin Check", badgeClass: "bg-sky-50 text-sky-800" },
-  PENDING_HOD: { label: "Pending HOD", badgeClass: "bg-amber-50 text-amber-800" },
-  PENDING_HR: { label: "Pending HR Review", badgeClass: "bg-violet-50 text-violet-800" },
-  PENDING_ACCOUNTANT: { label: "Pending Accountant", badgeClass: "bg-cyan-50 text-cyan-800" },
-  PENDING_MD: { label: "Pending DM / MD Final", badgeClass: "bg-indigo-50 text-indigo-800" },
-  APPROVED: { label: "Approved & Filed", badgeClass: "bg-emerald-50 text-emerald-700" },
-  REJECTED: { label: "Rejected", badgeClass: "bg-rose-50 text-rose-700" },
-  RETURNED_FOR_AMENDMENT: { label: "Returned for Amendment", badgeClass: "bg-blue-50 text-blue-700" },
+export type BdStage = { status: string; label: string }
+
+/** Advance: HOD → COO (only when samples are bought) → Finance. */
+export function bdAdvanceStages(requiresCooApproval: boolean): BdStage[] {
+  return [
+    { status: "PENDING_HOD", label: "HOD" },
+    ...(requiresCooApproval ? [{ status: "PENDING_COO", label: "COO" }] : []),
+    { status: "PENDING_FINANCE", label: "Finance" },
+  ]
+}
+
+/** Claim / TEV: the same four signatures as the ISO form, in order. */
+export const BD_CLAIM_STAGES: BdStage[] = [
+  { status: "PENDING_HOD", label: "HOD" },
+  { status: "PENDING_HR", label: "HR" },
+  { status: "PENDING_ACCOUNTANT", label: "Accountant" },
+  { status: "PENDING_MD", label: "GM / MD" },
+]
+
+/** One status line for a request, e.g. "Waiting for HOD · 1 of 4". */
+export function describeBdStatus(rawStatus: string, stages: BdStage[]): { label: string; badgeClass: string } {
+  // Claims filed before the Admin Check stage was dropped are waiting for HOD.
+  const status = rawStatus === "PENDING_ADMIN_CHECK" ? "PENDING_HOD" : rawStatus
+  const index = stages.findIndex((stage) => stage.status === status)
+  if (index >= 0) {
+    return {
+      label: `Waiting for ${stages[index].label} · ${index + 1} of ${stages.length}`,
+      badgeClass: "bg-amber-50 text-amber-800",
+    }
+  }
+  return (
+    BD_CLOSED_STATUS_META[status] || {
+      label: status.replace(/_/g, " "),
+      badgeClass: "bg-slate-100 text-slate-700",
+    }
+  )
 }
 
 export const BD_NOTIFICATION_SETTING_KEYS = {
@@ -117,21 +141,24 @@ export const BD_NOTIFICATION_SETTING_KEYS = {
 } as const
 
 export const BD_NOTIFICATION_RECORD_TYPES = [
-  { id: "ALL", label: "All BD Forms", shortLabel: "All Forms", description: "Both Claims / TEV and Advance Requests" },
+  { id: "ALL", label: "All BD Forms", shortLabel: "All Forms", description: "Claims, Advances, Petty Cash & Car Requests" },
   { id: "CLAIM", label: "Claims & TEV Only", shortLabel: "Claims & TEV", description: "Staff Expense Claims & Team Event TEV" },
   { id: "ADVANCE", label: "Advance Requests Only", shortLabel: "Advances", description: "Staff & Event Advance Requests" },
+  { id: "PETTY_CASH", label: "Petty Cash Only", shortLabel: "Petty Cash", description: "Petty Cash Reimbursement Requests" },
+  { id: "CAR_REQUEST", label: "Car Requests Only", shortLabel: "Car Requests", description: "Company Car & Key Handover Requests" },
 ] as const
 
 export type BdNotificationRecordType = (typeof BD_NOTIFICATION_RECORD_TYPES)[number]["id"]
 
 export const BD_NOTIFICATION_STAGES = [
-  { id: "ALL", label: "All Approval Stages", shortLabel: "All Stages", appliesTo: ["CLAIM", "ADVANCE"] as const },
+  { id: "ALL", label: "All Approval Stages", shortLabel: "All Stages", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH", "CAR_REQUEST"] as const },
   { id: "ADMIN_CHECK", label: "Admin Check", shortLabel: "Admin Check", appliesTo: ["CLAIM"] as const },
-  { id: "HOD", label: "HOD Approval", shortLabel: "HOD", appliesTo: ["CLAIM", "ADVANCE"] as const },
+  { id: "HOD", label: "HOD Approval", shortLabel: "HOD", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
   { id: "COO", label: "COO (Sample Allocation)", shortLabel: "COO", appliesTo: ["ADVANCE"] as const },
   { id: "HR", label: "HR Review", shortLabel: "HR", appliesTo: ["CLAIM"] as const },
-  { id: "FINANCE", label: "Finance / Accountant", shortLabel: "Finance", appliesTo: ["CLAIM", "ADVANCE"] as const },
-  { id: "MD", label: "DM / MD Final Approval", shortLabel: "DM / MD", appliesTo: ["CLAIM"] as const },
+  { id: "FINANCE", label: "Finance / Accountant", shortLabel: "Finance", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
+  { id: "MD", label: "GM / MD Final Approval", shortLabel: "GM / MD", appliesTo: ["CLAIM"] as const },
+  { id: "CAR_ADMIN", label: "Car Admin (Key Handover)", shortLabel: "Car Admin", appliesTo: ["CAR_REQUEST"] as const },
 ] as const
 
 export type BdNotificationStage = (typeof BD_NOTIFICATION_STAGES)[number]["id"]
@@ -143,7 +170,8 @@ export const BD_OUTBOX_STAGE_LABELS: Record<string, string> = {
   COO: "COO (Sample)",
   HR: "HR Review",
   FINANCE: "Finance / Accountant",
-  MD: "DM / MD Final",
+  MD: "GM / MD Final",
+  CAR_ADMIN: "Car Admin",
   REQUESTER: "Requester Update",
   TEST: "Test Verification",
 }

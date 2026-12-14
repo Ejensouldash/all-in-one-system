@@ -8,6 +8,7 @@ import {
   normalizeBdSku,
 } from "./constants"
 import type { BdExtractedDocument } from "./ai-document-extractor"
+import { toBdUpper, toBdUpperOrNull } from "./text"
 
 /**
  * Attempts to match an extracted customer name / reg no to an existing Customer Master record.
@@ -139,12 +140,12 @@ export async function fileAndLinkBdDocument(params: {
   remarks?: string | null
 }) {
   const category = (params.overrideCategory || params.extracted.category) as BdDocumentCategory
-  const poNumber = (params.overridePoNumber ?? params.extracted.poNumber ?? "").trim()
-  const soNumber = (params.overrideSoNumber ?? params.extracted.soNumber ?? "").trim()
-  const doNumber = (params.overrideDoNumber ?? params.extracted.doNumber ?? "").trim()
+  const poNumber = toBdUpper(params.overridePoNumber ?? params.extracted.poNumber)
+  const soNumber = toBdUpper(params.overrideSoNumber ?? params.extracted.soNumber)
+  const doNumber = toBdUpper(params.overrideDoNumber ?? params.extracted.doNumber)
 
   let customerId = params.overrideCustomerId || null
-  let customerName = params.extracted.customerName || "Unmatched Customer"
+  let customerName = params.extracted.customerName || "UNMATCHED CUSTOMER"
 
   if (customerId) {
     const c = await prisma.customer.findUnique({
@@ -174,7 +175,7 @@ export async function fileAndLinkBdDocument(params: {
     data: {
       customerId,
       category,
-      title: params.extracted.title || params.fileName,
+      title: params.extracted.title || toBdUpper(params.fileName),
       documentNumber,
       documentDate: parsedDate,
       paymentTerms: params.extracted.paymentTerms || null,
@@ -185,7 +186,7 @@ export async function fileAndLinkBdDocument(params: {
       aiExtractedJson: params.extracted as unknown as object,
       aiConfidence: params.extracted.confidence,
       aiModel: params.aiModel,
-      remarks: params.remarks || params.extracted.remarks || null,
+      remarks: toBdUpperOrNull(params.remarks || params.extracted.remarks),
       uploadedById: params.uploadedById,
     },
   })
@@ -231,7 +232,7 @@ export async function fileAndLinkBdDocument(params: {
           poDocumentId: category === "PURCHASE_ORDER" ? doc.id : null,
           paymentTerms: params.extracted.paymentTerms || null,
           isHistorical: true,
-          bdRemarks: params.remarks || params.extracted.remarks || null,
+          bdRemarks: toBdUpperOrNull(params.remarks || params.extracted.remarks),
           createdById: params.uploadedById,
           lines: initialLines.length > 0 ? { create: initialLines } : undefined,
         },
@@ -282,7 +283,7 @@ export async function fileAndLinkBdDocument(params: {
             documentId: doc.id,
             totalAmount: params.extracted.totalAmount || null,
             itemsJson: params.extracted.lines as unknown as object,
-            remarks: params.remarks || params.extracted.remarks || null,
+            remarks: toBdUpperOrNull(params.remarks || params.extracted.remarks),
           },
         })
       }
@@ -311,7 +312,7 @@ export async function fileAndLinkBdDocument(params: {
           documentId: doc.id,
           itemsJson: deliveredItems as unknown as object,
           totalQty,
-          remarks: params.remarks || params.extracted.remarks || null,
+          remarks: toBdUpperOrNull(params.remarks || params.extracted.remarks),
         },
       })
 

@@ -4,6 +4,8 @@ import { useState } from "react"
 import { ShieldCheck, CheckCircle2, ChevronLeft, Save, Plus, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createFPIR, type FPIRRow } from "./actions"
@@ -33,7 +35,7 @@ const EMPTY_ROW: FPIRRow = {
 
 export function FPIRForm({ userName }: { userName: string }) {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0])
-  const [checkedBy, setCheckedBy] = useState(userName)
+  const [checkedBy, setCheckedBy] = useState("")
   const [remarks, setRemarks] = useState("")
   const [rows, setRows] = useState<FPIRRow[]>([{ ...EMPTY_ROW }])
 
@@ -63,13 +65,17 @@ export function FPIRForm({ userName }: { userName: string }) {
     values: () => ({ date, checkedBy, remarks, rows }),
     apply: (v) => {
       setDate(v.date)
-      setCheckedBy(v.checkedBy)
+      setCheckedBy(v.checkedBy || "")
       setRemarks(v.remarks)
       setRows(v.rows)
     },
   })
 
   async function handleSubmit() {
+    if (!checkedBy.trim()) {
+      setError("Please select Checked By staff name.")
+      return
+    }
     if (!signature) {
       setError("Digital signature is required.")
       return
@@ -158,11 +164,11 @@ export function FPIRForm({ userName }: { userName: string }) {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-black uppercase tracking-wider text-gray-500">Checked By</label>
-              <input
-                type="text"
+              <GmpStaffSelect
+                required
                 value={checkedBy}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold uppercase focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                onChange={setCheckedBy}
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
           </div>
@@ -297,6 +303,7 @@ export function FPIRForm({ userName }: { userName: string }) {
             <SignaturePadClient
               onSave={setSignature}
               label="Staff Signature *"
+              autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
             />
           </div>
 

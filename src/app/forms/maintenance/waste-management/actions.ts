@@ -2,17 +2,32 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { requireGmpFormActionAccess, validateGmpStaffSubmission } from "@/lib/access"
 
 export async function submitWasteManagementForm(formData: FormData) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const dateStr = formData.get("date") as string
     const line = (formData.get("line") as string) || "800ML"
     const shift = (formData.get("shift") as string) || "Pagi"
-    const checkedBy = formData.get("checkedBy") as string
+    const checkedBy = (formData.get("checkedBy") as string) || ""
     const performedSignature = formData.get("performedSignature") as string
 
-    if (!dateStr || !checkedBy || !performedSignature) {
-      return { success: false, error: "Please fill in all required fields and provide signature." }
+    if (!dateStr) {
+      return { success: false, error: "Please fill in all required fields." }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
     }
 
     // Recycle fields
@@ -56,7 +71,7 @@ export async function submitWasteManagementForm(formData: FormData) {
         disposalLabel: disposalLabel || null,
         disposalOthers: disposalOthers || null,
         
-        checkedBy,
+        checkedBy: staffCheck.trimmedStaffName,
         performedSignature,
         verifiedBy: null,
         verifiedSignature: null,

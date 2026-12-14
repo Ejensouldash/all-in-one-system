@@ -14,7 +14,7 @@ export default async function NewComplaintPage() {
   const access = await getAccessInfo()
 
   if (!canManageCustomerCare(access)) {
-    redirect("/business-development/customer-care")
+    redirect("/corporate/customer-care")
   }
 
   return (
@@ -22,7 +22,7 @@ export default async function NewComplaintPage() {
       {/* Top Breadcrumb & Title */}
       <div>
         <Link
-          href="/business-development/customer-care"
+          href="/corporate/customer-care"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors mb-2"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

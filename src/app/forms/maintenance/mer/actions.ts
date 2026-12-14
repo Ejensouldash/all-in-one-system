@@ -2,6 +2,11 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 import type { MerEquipmentKey, MerEquipmentStatus, MerLine, MerShift } from "./constants"
 
 function toUtcDayDate(dateStr: string): Date {
@@ -15,6 +20,11 @@ function toUtcDayDate(dateStr: string): Date {
 
 export async function getMonitoringEquipmentDayStatus(dateStr: string) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error, data: [] }
+    }
+
     const dayStart = toUtcDayDate(dateStr)
     const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1)
 
@@ -49,12 +59,36 @@ export type SaveMonitoringEquipmentInput = {
 
 export async function saveMonitoringEquipmentRecord(input: SaveMonitoringEquipmentInput) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     if (!input.date) return { success: false, error: "Inspection date is required." }
     if (!input.inspectionTime.trim()) return { success: false, error: "Inspection time is required." }
-    if (!input.checkedBy.trim()) return { success: false, error: "Checked By name is required." }
-    if (!input.performedSignature) return { success: false, error: "Digital signature is required." }
 
     const normalizedDate = toUtcDayDate(input.date)
+    const existing = await prisma.maintenanceMonitoringEquipment.findUnique({
+      where: {
+        date_line_shift: {
+          date: normalizedDate,
+          line: input.line,
+          shift: input.shift,
+        },
+      },
+      select: { checkedBy: true, performedSignature: true },
+    })
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: input.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: input.performedSignature,
+      existingStaffName: existing?.checkedBy,
+      existingSignature: existing?.performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
+    }
 
     const payload = {
       inspectionTime: input.inspectionTime.trim(),
@@ -72,7 +106,7 @@ export async function saveMonitoringEquipmentRecord(input: SaveMonitoringEquipme
       rawTank: input.statuses.rawTank,
       filteredTank: input.statuses.filteredTank,
       remarks: input.remarks?.trim() || null,
-      checkedBy: input.checkedBy.trim(),
+      checkedBy: staffCheck.trimmedStaffName,
       performedSignature: input.performedSignature,
     }
 
@@ -113,6 +147,11 @@ export async function getMonitoringEquipmentReport(
   shiftFilter: "ALL" | "AM" | "PM" = "ALL"
 ) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error, data: [] }
+    }
+
     const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0))
     const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
 

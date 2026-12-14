@@ -134,7 +134,7 @@ export default async function BdCustomersPage({
           Customer Master Folders &amp; Onboarding Tracker
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Shared Customer Master with Sales Ordering (zero duplicate database). Centralise SSM, Bank Header, Payment Terms, TTA, LED, Quotations, and PO/SO/DO files.
+          Shared Customer Master with Sales Ordering (zero duplicate database). Centralise SSM, Bank Header, Payment Terms, TTA, LED, quotations, and PO/SO/DO files.
         </p>
       </header>
 

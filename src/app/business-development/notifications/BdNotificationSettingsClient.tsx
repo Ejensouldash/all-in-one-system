@@ -78,12 +78,12 @@ type GlobalSettings = {
 }
 
 const COVERAGE_STAGES = [
-  { id: "ADMIN_CHECK", label: "Admin Check", workflows: ["CLAIM"] as const },
-  { id: "HOD", label: "HOD Approval", workflows: ["CLAIM", "ADVANCE"] as const },
+  { id: "HOD", label: "HOD Approval", workflows: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
   { id: "COO", label: "COO (Sample)", workflows: ["ADVANCE"] as const },
   { id: "HR", label: "HR Review", workflows: ["CLAIM"] as const },
-  { id: "FINANCE", label: "Finance / Accountant", workflows: ["CLAIM", "ADVANCE"] as const },
-  { id: "MD", label: "DM / MD Final", workflows: ["CLAIM"] as const },
+  { id: "FINANCE", label: "Finance / Accountant", workflows: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
+  { id: "MD", label: "GM / MD Final", workflows: ["CLAIM"] as const },
+  { id: "CAR_ADMIN", label: "Car Admin", workflows: ["CAR_REQUEST"] as const },
 ] as const
 
 function getRecordTypeBadge(recordType: string) {
@@ -92,6 +92,10 @@ function getRecordTypeBadge(recordType: string) {
       return { label: "Claims & TEV", className: "bg-teal-50 text-teal-700 border-teal-200" }
     case "ADVANCE":
       return { label: "Advances", className: "bg-indigo-50 text-indigo-700 border-indigo-200" }
+    case "PETTY_CASH":
+      return { label: "Petty Cash", className: "bg-amber-50 text-amber-800 border-amber-200" }
+    case "CAR_REQUEST":
+      return { label: "Car Requests", className: "bg-sky-50 text-sky-700 border-sky-200" }
     case "TEST":
       return { label: "Test", className: "bg-slate-100 text-slate-700 border-slate-200" }
     default:
@@ -116,6 +120,8 @@ function getStageBadge(stage: string) {
       return { label, className: "bg-cyan-50 text-cyan-800 border-cyan-200" }
     case "MD":
       return { label, className: "bg-indigo-50 text-indigo-800 border-indigo-200" }
+    case "CAR_ADMIN":
+      return { label, className: "bg-blue-50 text-blue-700 border-blue-200" }
     case "REQUESTER":
       return { label, className: "bg-emerald-50 text-emerald-700 border-emerald-200" }
     default:
@@ -211,7 +217,10 @@ export function BdNotificationSettingsClient({
   // Stage coverage matrix
   const stageCoverage = useMemo(() => {
     const active = recipients.filter((r) => r.isEnabled)
-    const countFor = (recordType: "CLAIM" | "ADVANCE", stage: string) => {
+    const countFor = (
+      recordType: "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST",
+      stage: string,
+    ) => {
       const uniqueEmails = new Set(
         active
           .filter(
@@ -228,6 +237,12 @@ export function BdNotificationSettingsClient({
       ...st,
       claimCount: (st.workflows as readonly string[]).includes("CLAIM") ? countFor("CLAIM", st.id) : null,
       advanceCount: (st.workflows as readonly string[]).includes("ADVANCE") ? countFor("ADVANCE", st.id) : null,
+      pettyCashCount: (st.workflows as readonly string[]).includes("PETTY_CASH")
+        ? countFor("PETTY_CASH", st.id)
+        : null,
+      carCount: (st.workflows as readonly string[]).includes("CAR_REQUEST")
+        ? countFor("CAR_REQUEST", st.id)
+        : null,
     }))
   }, [recipients])
 
@@ -467,7 +482,7 @@ export function BdNotificationSettingsClient({
             BD Email Notifications
           </h1>
           <p className="max-w-2xl text-sm text-slate-600">
-            Control exactly who receives automated workflow emails for BD Claims / TEV and Advance Requests. SuperAdmins and unconfigured stages will not receive emails unless explicitly listed below.
+            Control exactly who receives automated workflow emails for BD Claims / TEV, Advance Requests, Petty Cash, and Car Requests. SuperAdmins and unconfigured stages will not receive emails unless explicitly listed below.
           </p>
         </div>
 
@@ -688,6 +703,34 @@ export function BdNotificationSettingsClient({
                     </span>
                   </div>
                 )}
+                {st.pettyCashCount !== null && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Petty Cash</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-bold ${
+                        st.pettyCashCount > 0
+                          ? "bg-amber-200 text-amber-900"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {st.pettyCashCount}
+                    </span>
+                  </div>
+                )}
+                {st.carCount !== null && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Car Req</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-bold ${
+                        st.carCount > 0
+                          ? "bg-sky-100 text-sky-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {st.carCount}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -759,6 +802,8 @@ export function BdNotificationSettingsClient({
                 <option value="ALL">All Record Types</option>
                 <option value="CLAIM">Claims &amp; TEV Only</option>
                 <option value="ADVANCE">Advances Only</option>
+                <option value="PETTY_CASH">Petty Cash Only</option>
+                <option value="CAR_REQUEST">Car Requests Only</option>
               </select>
 
               <select

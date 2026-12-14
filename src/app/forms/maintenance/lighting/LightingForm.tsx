@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { submitLightingInspection } from "./actions"
 import { Loader2, CheckCircle2 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { applyFormValues, readFormValues, useMaintenanceDraft, type FormValues } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 
@@ -156,11 +157,10 @@ export function LightingForm({ userName }: { userName: string }) {
 
         <div className="space-y-2 md:col-span-2">
           <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Performed By <span className="text-red-500">*</span></label>
-          <input 
-            type="text" 
-            name="performedBy" 
+          <GmpStaffSelect
+            name="performedBy"
             required
-            defaultValue={userName}
+            defaultValue=""
             className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 outline-none transition-all"
           />
         </div>
@@ -169,6 +169,8 @@ export function LightingForm({ userName }: { userName: string }) {
           <SignaturePadClient 
             onSave={setSignature}
             label="Staff Signature (Tandatangan Kakitangan) *"
+            watchFieldName="performedBy"
+            currentUserName={userName}
           />
         </div>
       </div>

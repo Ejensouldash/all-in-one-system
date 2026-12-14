@@ -6,6 +6,7 @@ import { getAccessInfo, canViewCustomerCare, canManageCustomerCare } from "@/lib
 import { lookupProductionBatches, MatchedProductionRecord } from "@/lib/customer-care/batch-lookup"
 import { revalidatePath } from "next/cache"
 import { ComplaintCategory, ComplaintStatus, BatchMatchStatus } from "@prisma/client"
+import { toBdUpper, toBdUpperOrNull } from "@/lib/business-development/text"
 
 export type CreateComplaintInput = {
   companyName: string
@@ -79,9 +80,9 @@ export async function createComplaintCase(input: CreateComplaintInput) {
   }
 
   try {
-    const cleanCompany = input.companyName?.trim()
-    const cleanContact = input.contactName?.trim()
-    const cleanPhone = input.contactPhone?.trim()
+    const cleanCompany = toBdUpper(input.companyName)
+    const cleanContact = toBdUpper(input.contactName)
+    const cleanPhone = toBdUpper(input.contactPhone)
 
     if (!cleanCompany || !cleanContact || !cleanPhone) {
       return { success: false, error: "Company name, contact name, and phone number are required." }
@@ -105,7 +106,7 @@ export async function createComplaintCase(input: CreateComplaintInput) {
       itemsToCreate.push({
         productSize: "425ml",
         reportedQtyBottles: qty425,
-        reportedBatchNo: input.batchNo425ml?.trim() || null,
+        reportedBatchNo: toBdUpperOrNull(input.batchNo425ml),
         cleanBatchNo: lookup425.cleanBatchNo,
         matchStatus: lookup425.matchStatus as BatchMatchStatus,
         matchedProductionId: lookup425.matches.length === 1 ? lookup425.matches[0].batchId : null,
@@ -119,7 +120,7 @@ export async function createComplaintCase(input: CreateComplaintInput) {
       itemsToCreate.push({
         productSize: "800ml",
         reportedQtyBottles: qty800,
-        reportedBatchNo: input.batchNo800ml?.trim() || null,
+        reportedBatchNo: toBdUpperOrNull(input.batchNo800ml),
         cleanBatchNo: lookup800.cleanBatchNo,
         matchStatus: lookup800.matchStatus as BatchMatchStatus,
         matchedProductionId: lookup800.matches.length === 1 ? lookup800.matches[0].batchId : null,
@@ -131,15 +132,15 @@ export async function createComplaintCase(input: CreateComplaintInput) {
       data: {
         caseNumber,
         companyName: cleanCompany,
-        outletName: input.outletName?.trim() || null,
+        outletName: toBdUpperOrNull(input.outletName),
         contactName: cleanContact,
         contactPhone: cleanPhone,
         state: input.state?.trim() || "",
-        goodsLocationAddress: input.goodsLocationAddress?.trim() || "",
+        goodsLocationAddress: toBdUpper(input.goodsLocationAddress),
         categories: input.categories,
-        otherIssueDescription: input.otherIssueDescription?.trim() || null,
+        otherIssueDescription: toBdUpperOrNull(input.otherIssueDescription),
         picDepartment: input.picDepartment || "Customer Care",
-        internalNotes: input.internalNotes?.trim() || null,
+        internalNotes: toBdUpperOrNull(input.internalNotes),
         status: ComplaintStatus.NEW,
         createdById: session?.user?.id || null,
         items: {
@@ -151,7 +152,7 @@ export async function createComplaintCase(input: CreateComplaintInput) {
       },
     })
 
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return { success: true, data: complaint }
   } catch (error: any) {
     console.error("[Customer Care] Failed to create complaint case:", error)
@@ -294,7 +295,7 @@ export async function updateComplaintStatus(
   try {
     const updateData: any = { status }
     if (internalNotes !== undefined) {
-      updateData.internalNotes = internalNotes
+      updateData.internalNotes = toBdUpper(internalNotes)
     }
 
     const updated = await prisma.customerComplaint.update({
@@ -302,8 +303,8 @@ export async function updateComplaintStatus(
       data: updateData,
     })
 
-    revalidatePath("/business-development/customer-care")
-    revalidatePath(`/business-development/customer-care/${id}`)
+    revalidatePath("/corporate/customer-care")
+    revalidatePath(`/corporate/customer-care/${id}`)
     return { success: true, data: updated }
   } catch (error: any) {
     console.error("[Customer Care] Failed to update complaint status:", error)
@@ -339,11 +340,11 @@ export async function manuallyRelinkBatch(
         matchedProductionId: productionBatchId,
         matchStatus: BatchMatchStatus.MANUAL_OVERRIDE,
         cleanBatchNo: productionBatch.batchNo,
-        matchRemarks: remarks || `Manually linked to Daily Report on ${productionBatch.productionOutput.report.date.toISOString().slice(0, 10)}.`,
+        matchRemarks: toBdUpperOrNull(remarks) || `Manually linked to Daily Report on ${productionBatch.productionOutput.report.date.toISOString().slice(0, 10)}.`,
       },
     })
 
-    revalidatePath(`/business-development/customer-care/${updated.complaintId}`)
+    revalidatePath(`/corporate/customer-care/${updated.complaintId}`)
     return { success: true, data: updated }
   } catch (error: any) {
     console.error("[Customer Care] Failed to relink batch:", error)

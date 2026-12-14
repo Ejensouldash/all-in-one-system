@@ -106,13 +106,14 @@ const staffLinks: NavLink[] = [
     icon: Briefcase,
     subLinks: [
       { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Warehouse Dashboard", href: "/business-development/warehouse", modules: BD_ALL_NAV_MODULES },
       { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
       { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
-      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
+      { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
+      { name: "Car Requests", href: "/business-development/cars", module: "BD_CAR_MANAGE" },
       { name: "Email Notifications", href: "/business-development/notifications", modules: ["BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
   {
@@ -121,6 +122,7 @@ const staffLinks: NavLink[] = [
     subLinks: [
       { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
       { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Care", href: "/corporate/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
   {
@@ -139,6 +141,8 @@ const staffLinks: NavLink[] = [
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
+      { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },
@@ -182,7 +186,7 @@ const staffLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
-      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
+      { name: "Product Release System", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },
@@ -211,13 +215,14 @@ const adminLinks: NavLink[] = [
     icon: Briefcase,
     subLinks: [
       { name: "BD Dashboard", href: "/business-development", modules: BD_ALL_NAV_MODULES },
+      { name: "Warehouse Dashboard", href: "/business-development/warehouse", modules: BD_ALL_NAV_MODULES },
       { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
       { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
-      { name: "Quotations", href: "/business-development/quotations", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
+      { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
+      { name: "Car Requests", href: "/business-development/cars", module: "BD_CAR_MANAGE" },
       { name: "Email Notifications", href: "/business-development/notifications", modules: ["BD_ADMIN_CHECK", "BD_APPROVER_HOD"] },
-      { name: "Customer Care", href: "/business-development/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
   {
@@ -226,6 +231,7 @@ const adminLinks: NavLink[] = [
     subLinks: [
       { name: "Executive Directory", href: "/corporate/executives", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
       { name: "Customer Sources", href: "/corporate/organizations", modules: ["CORPORATE_VIEW", "CORPORATE_MANAGE"] },
+      { name: "Customer Care", href: "/corporate/customer-care", modules: ["CUSTOMER_CARE_VIEW", "CUSTOMER_CARE_MANAGE"] },
     ],
   },
   {
@@ -244,6 +250,8 @@ const adminLinks: NavLink[] = [
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
+      { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
+      { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },
@@ -287,7 +295,7 @@ const adminLinks: NavLink[] = [
     icon: Factory,
     subLinks: [
       { name: "Daily Report (Rantau)", href: "/forms/production", modules: ["FORMS", "PRODUCTION_STOCK", "HANDOVER"] },
-      { name: "QC Lab Test", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
+      { name: "Product Release System", href: "/forms/production/product-hold-release", module: "PRODUCT_HOLD_RELEASE" },
       { name: "KBP — Batch QR (Pedas)", href: "/kbp", module: "KBP" },
     ],
   },
@@ -357,6 +365,7 @@ export function Sidebar({
       if (activePathname.startsWith("/organization")) next["Organization"] = true;
       if (activePathname.startsWith("/nrho-project")) next["NRHO Project"] = true;
       if (activePathname.startsWith("/procurement")) next["Procurement"] = true;
+      if (activePathname.startsWith("/corporate")) next["Corporate"] = true;
       return next;
   
     });

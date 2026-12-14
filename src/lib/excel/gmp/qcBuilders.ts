@@ -250,7 +250,7 @@ export async function buildDQIPSheet(wb: ExcelJS.Workbook, filter: GmpExportFilt
   const sheetName = sanitizeSheetName("SGMP-18 DQIP", wb)
   const ws = wb.addWorksheet(sheetName)
   const headers = [
-    "No", "Date", "Cap 1881", "Empty Bottle 425ml", "Empty Bottle 800ml",
+    "No", "Date", "CAP", "Empty Bottle 425ml", "Empty Bottle 800ml",
     "Filled Bottle 425ml", "Filled Bottle 800ml", "Taste", "Smell", "Particle",
     "Checked By", "Verified By",
   ]

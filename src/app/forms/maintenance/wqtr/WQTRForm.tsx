@@ -9,6 +9,7 @@ import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createWQTR, type WQTRRow } from "./actions"
+import { hasWQTRTDS, WQTR_DOC_META } from "./constants"
 
 const EMPTY_ROW: WQTRRow = {
   time: "",
@@ -29,6 +30,7 @@ export function WQTRForm({ userName }: { userName: string }) {
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState("")
   const [signature, setSignature] = useState<string | null>(null)
+  const showTDS = hasWQTRTDS(date)
 
   function updateRow(index: number, field: keyof WQTRRow, value: string) {
     setRows(prev => prev.map((r, i) => i === index ? { ...r, [field]: value } : r))
@@ -70,9 +72,19 @@ export function WQTRForm({ userName }: { userName: string }) {
     setIsSubmitting(true)
     setError("")
 
+    const payloadRows: WQTRRow[] = showTDS
+      ? filledRows
+      : filledRows.map(({ time, phUnfiltered, phFiltered, turbidity, colour }) => ({
+          time,
+          phUnfiltered,
+          phFiltered,
+          turbidity,
+          colour,
+        }))
+
     const res = await createWQTR({
       date: new Date(date),
-      rows: filledRows,
+      rows: payloadRows,
       checkedBy,
       performedSignature: signature,
     })
@@ -113,11 +125,18 @@ export function WQTRForm({ userName }: { userName: string }) {
                   <ChevronLeft className="w-4 h-4 text-white" />
                 </Link>
                 <div className="inline-flex items-center px-3 py-1 rounded-full bg-sky-500/20 text-sky-200 text-xs font-bold uppercase tracking-widest backdrop-blur-sm border border-sky-400/20">
-                  <Droplets className="w-3.5 h-3.5 mr-2" /> SGMP/18/WQTR
+                  <Droplets className="w-3.5 h-3.5 mr-2" /> {WQTR_DOC_META.recNo}
                 </div>
+                <span className="text-xs font-semibold text-slate-300">
+                  Rev {WQTR_DOC_META.revNo} &middot; Effective {WQTR_DOC_META.effectiveDate}
+                </span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-black tracking-tight mb-2 uppercase">Water Quality Testing Record</h1>
-              <p className="text-slate-400 font-medium">Record pH and TDS before and after filtration, turbidity and colour per reading.</p>
+              <p className="text-slate-400 font-medium">
+                {showTDS
+                  ? "Record pH and TDS before and after filtration, turbidity and colour per reading."
+                  : "Record pH before and after filtration, turbidity and colour per reading."}
+              </p>
             </div>
           </div>
         </div>
@@ -164,13 +183,21 @@ export function WQTRForm({ userName }: { userName: string }) {
               </button>
             </div>
 
+            {!showTDS && (
+              <div className="bg-amber-50 text-amber-900 px-4 py-3 rounded-xl border border-amber-200 text-xs font-semibold">
+                Records dated before 26/10/2026 do not include TDS readings. TDS columns apply from 26/10/2026 onwards.
+              </div>
+            )}
+
             <div className="overflow-x-auto rounded-2xl border border-gray-200 shadow-sm">
-              <table className="w-full text-sm text-left min-w-[950px]">
+              <table className={`w-full text-sm text-left ${showTDS ? "min-w-[950px]" : "min-w-[720px]"}`}>
                 <thead className="bg-slate-50 border-b border-gray-200">
                   <tr>
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600" rowSpan={2}>Time</th>
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 text-center border-b border-gray-200" colSpan={2}>pH</th>
-                    <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 text-center border-b border-gray-200" colSpan={2}>TDS</th>
+                    {showTDS && (
+                      <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600 text-center border-b border-gray-200" colSpan={2}>TDS</th>
+                    )}
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600" rowSpan={2}>Turbidity</th>
                     <th className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-600" rowSpan={2}>Colour</th>
                     <th className="px-2 py-3 w-10" rowSpan={2}></th>
@@ -178,8 +205,12 @@ export function WQTRForm({ userName }: { userName: string }) {
                   <tr>
                     <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Unfiltered</th>
                     <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Filtered</th>
-                    <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Unfiltered</th>
-                    <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Filtered</th>
+                    {showTDS && (
+                      <>
+                        <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Unfiltered</th>
+                        <th className="px-4 py-2 font-black uppercase tracking-wider text-[10px] text-slate-500 text-center">Filtered</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
@@ -213,26 +244,30 @@ export function WQTRForm({ userName }: { userName: string }) {
                           className="w-full p-2 outline-none bg-transparent focus:bg-blue-50 font-medium text-slate-700 rounded-lg"
                         />
                       </td>
-                      <td className="p-1 border-r border-gray-100">
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={row.tdsUnfiltered || ""}
-                          onChange={(e) => updateRow(index, "tdsUnfiltered", e.target.value)}
-                          placeholder="e.g. 150"
-                          className="w-full p-2 outline-none bg-transparent focus:bg-blue-50 font-medium text-slate-700 rounded-lg"
-                        />
-                      </td>
-                      <td className="p-1 border-r border-gray-100">
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={row.tdsFiltered || ""}
-                          onChange={(e) => updateRow(index, "tdsFiltered", e.target.value)}
-                          placeholder="e.g. 120"
-                          className="w-full p-2 outline-none bg-transparent focus:bg-blue-50 font-medium text-slate-700 rounded-lg"
-                        />
-                      </td>
+                      {showTDS && (
+                        <>
+                          <td className="p-1 border-r border-gray-100">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={row.tdsUnfiltered || ""}
+                              onChange={(e) => updateRow(index, "tdsUnfiltered", e.target.value)}
+                              placeholder="e.g. 150"
+                              className="w-full p-2 outline-none bg-transparent focus:bg-blue-50 font-medium text-slate-700 rounded-lg"
+                            />
+                          </td>
+                          <td className="p-1 border-r border-gray-100">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={row.tdsFiltered || ""}
+                              onChange={(e) => updateRow(index, "tdsFiltered", e.target.value)}
+                              placeholder="e.g. 120"
+                              className="w-full p-2 outline-none bg-transparent focus:bg-blue-50 font-medium text-slate-700 rounded-lg"
+                            />
+                          </td>
+                        </>
+                      )}
                       <td className="p-1 border-r border-gray-100">
                         <input
                           type="text"

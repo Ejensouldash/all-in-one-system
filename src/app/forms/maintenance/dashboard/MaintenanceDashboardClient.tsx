@@ -4,7 +4,7 @@ import React, { useState } from "react"
 import { MaintenanceNavTabs } from "@/components/forms/MaintenanceNavTabs"
 import { 
   Plus, Minus, FileText, Search, PackageOpen, AlertCircle, 
-  Trash2, ArrowUpDown, RefreshCw, X, Calendar, Printer, User, MessageSquare,
+  Trash2, ArrowUpDown, RefreshCw, X, Calendar, Printer, Download, User, MessageSquare,
   Image as ImageIcon, Upload, Tag, Pencil, ChevronLeft, ChevronRight
 } from "lucide-react"
 import { 
@@ -52,12 +52,23 @@ type StockLog = {
   itemId: string
   type: string
   quantity: number
+  balanceAfter?: number
   totalPrice?: number | null
   pricePerUnit?: number | null
   department?: string | null
   handledBy: string
   remarks: string | null
-  createdAt: Date
+  createdAt: Date | string
+  dateStr?: string
+  partNo?: string
+  partName?: string
+  inDate?: string
+  inQuantity?: string
+  inBalance?: string
+  outDate?: string
+  outQuantity?: string
+  outBalance?: string
+  pic?: string
   item: {
     name: string
     unit: string
@@ -131,7 +142,9 @@ export function MaintenanceDashboardClient({
   const [reportStartDate, setReportStartDate] = useState("")
   const [reportEndDate, setReportEndDate] = useState("")
   const [reportLogs, setReportLogs] = useState<StockLog[]>([])
+  const [hasFilteredReport, setHasFilteredReport] = useState(false)
   const [loadingReport, setLoadingReport] = useState(false)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
@@ -356,27 +369,66 @@ export function MaintenanceDashboardClient({
   }
 
   // Generate Report
-  const handleGenerateReport = async () => {
+  const handleGenerateReport = async (override?: { startDate?: string; endDate?: string }) => {
     setLoadingReport(true)
     setErrorMsg("")
+    const startVal = override !== undefined ? override.startDate : reportStartDate || undefined
+    const endVal = override !== undefined ? override.endDate : reportEndDate || undefined
     const res = await getMaintenanceStockReport({
-      startDate: reportStartDate || undefined,
-      endDate: reportEndDate || undefined,
+      startDate: startVal || undefined,
+      endDate: endVal || undefined,
       departments: ["BOS", "BOM"]
     })
 
     if (res.success && res.data) {
-      setReportLogs(res.data as any)
+      setReportLogs(res.data as StockLog[])
+      setHasFilteredReport(true)
     } else {
       setErrorMsg(res.error || "Failed to generate report.")
     }
     setLoadingReport(false)
   }
 
+  // Download Official PDF (BOSB-MNT-P-850-001-QR02)
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true)
+    setErrorMsg("")
+    try {
+      const params = new URLSearchParams()
+      params.set("departments", "BOS,BOM")
+      if (reportStartDate) params.set("startDate", reportStartDate)
+      if (reportEndDate) params.set("endDate", reportEndDate)
+
+      const response = await fetch(`/api/forms/maintenance/inventory/report/pdf?${params.toString()}`)
+      if (!response.ok) {
+        const errData = await response.json().catch(() => null)
+        throw new Error(errData?.error || "Failed to generate PDF report.")
+      }
+
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      const suffix =
+        reportStartDate || reportEndDate
+          ? `${reportStartDate || "start"}_to_${reportEndDate || "latest"}`
+          : new Date().toISOString().split("T")[0]
+      link.href = url
+      link.download = `BOSB-MNT-P-850-001-QR02_Spare_Part_Inventory_${suffix}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to download PDF report.")
+    } finally {
+      setDownloadingPdf(false)
+    }
+  }
+
   // Print Report
   const handlePrintReport = () => {
     const originalTitle = document.title
-    document.title = `Maintenance_Stock_Report_${new Date().toISOString().split('T')[0]}`
+    document.title = `BOSB-MNT-P-850-001-QR02_Spare_Part_Inventory_${new Date().toISOString().split("T")[0]}`
     window.print()
     document.title = originalTitle
   }
@@ -419,101 +471,167 @@ export function MaintenanceDashboardClient({
           </div>
         )}
 
-        {/* Printable Report View (Visible only during printing) */}
+        {/* Printable Report View (Visible only during printing — BOSB-MNT-P-850-001-QR02 A4 Landscape) */}
         <div className="hidden print:block font-sans text-black">
-          <div className="w-full bg-white mb-6">
-            <table className="w-full border-collapse border-2 border-black text-[11px] text-black font-sans bg-white">
+          <style>{`
+            @media print {
+              @page {
+                size: A4 landscape;
+                margin: 10mm 12mm;
+              }
+              * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              .fms-qr02-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                table-layout: fixed !important;
+                border: 1px solid #000000 !important;
+                font-size: 9.5px !important;
+              }
+              .fms-qr02-table thead {
+                display: table-header-group !important;
+              }
+              .fms-qr02-table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+              .fms-qr02-table th,
+              .fms-qr02-table td {
+                border: 1px solid #000000 !important;
+                padding: 4px 4px !important;
+                color: #000000 !important;
+                word-wrap: break-word !important;
+              }
+              .fms-qr02-sig {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+            }
+          `}</style>
+          <div className="w-full bg-white mb-5">
+            <table className="w-full border-collapse border border-black text-[10px] text-black font-sans bg-white table-fixed">
               <tbody>
                 <tr>
-                  <td className="border-2 border-black p-2 text-center w-[20%] align-middle" rowSpan={2}>
-                    <img src="/assets/BubblesO2_Logo.png" alt="BubblesO2 Logo" className="h-10 mx-auto object-contain" />
-                    <div className="text-[9px] mt-2 font-medium text-gray-700">
-                      Co. No. 201601013208<br />(1184139-H)
+                  <td className="border border-black p-2 text-center w-[21%] align-middle" rowSpan={4}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/assets/BubblesO2_Logo.png" alt="BubblesO2 Logo" className="h-9 mx-auto object-contain" />
+                    <div className="text-[9px] mt-1.5 font-normal text-black leading-tight">
+                      Co. No.201601013208<br />(1184139-H)
                     </div>
                   </td>
-                  <td className="border-2 border-black p-2 text-center font-bold w-[30%]">
-                    Document Type: Level 4<br />SUPPORTING DOCUMENTATION
+                  <td className="border border-black p-1.5 text-center w-[28%]">
+                    <div>Document Type: Level 4</div>
+                    <div className="font-bold">SUPPORTING DOCUMENTATION</div>
                   </td>
-                  <td className="border-2 border-black p-2 text-center font-bold w-[25%] uppercase">
-                    Document Title:<br />SPARE PART INVENTORY
+                  <td className="border border-black p-1.5 text-center w-[24%]">
+                    <div>Document Title:</div>
+                    <div className="font-bold uppercase">SPARE PART INVENTORY</div>
                   </td>
-                  <td className="border-2 border-black p-2 text-center font-bold w-[25%]">
-                    Document Number:<br />BOSB-MNT-P-850-001-QR02
+                  <td className="border border-black p-1.5 text-center w-[27%]" colSpan={2}>
+                    <div>Document Number:</div>
+                    <div className="font-bold">BOSB-MNT-P-850-001-QR02</div>
                   </td>
                 </tr>
                 <tr>
-                  <td colSpan={2} className="border-2 border-black p-2 text-center font-bold uppercase align-middle">
+                  <td colSpan={2} rowSpan={3} className="border border-black p-2 text-center font-bold uppercase align-middle leading-snug">
                     HEAD OF MAINTENANCE DEPARTMENT<br />
                     BUBBLES O2 SDN BHD (BOSB)
                   </td>
-                  <td className="border-2 border-black p-0 align-top">
-                    <table className="w-full h-full border-collapse">
-                      <tbody>
-                        <tr>
-                          <td className="p-1 pl-2 font-bold border-b border-black">Page: <span className="font-normal ml-1">1 of 1</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-1 pl-2 font-bold border-b border-black">Issue: <span className="font-normal ml-1">03</span></td>
-                        </tr>
-                        <tr>
-                          <td className="p-1 pl-2 font-bold">Date: <span className="font-normal ml-1">16/07/2026</span></td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </td>
+                  <td className="border border-black px-2 py-1 w-[8%] text-left">Page:</td>
+                  <td className="border border-black px-2 py-1 w-[19%] text-left">1 of 1</td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-2 py-1 text-left">Issue:</td>
+                  <td className="border border-black px-2 py-1 text-left">03</td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-2 py-1 text-left">Date:</td>
+                  <td className="border border-black px-2 py-1 text-left">01/07/2026</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          {/* Period info if filtered */}
-          {(reportStartDate || reportEndDate) && (
-            <div className="mb-4 text-xs font-bold text-gray-700">
-              Report Period: {reportStartDate ? new Date(reportStartDate).toLocaleDateString("en-GB") : "Beginning"} - {reportEndDate ? new Date(reportEndDate).toLocaleDateString("en-GB") : "Today"}
-            </div>
-          )}
-          <table className="w-full border-collapse border border-gray-400 text-xs table-fixed">
+          <table className="fms-qr02-table w-full border-collapse border border-black text-[10px] table-fixed">
+            <colgroup>
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "22%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "12%" }} />
+            </colgroup>
             <thead>
-              <tr className="bg-gray-100">
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[15%]">Date & Time</th>
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[18%]">Item Name</th>
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[12%]">Location</th>
-                <th className="border border-gray-400 p-2 text-center font-bold uppercase w-[7%]">Type</th>
-                <th className="border border-gray-400 p-2 text-right font-bold uppercase w-[10%]">Quantity</th>
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[8%]">Unit</th>
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[18%]">Handled By</th>
-                <th className="border border-gray-400 p-2 text-left font-bold uppercase w-[12%]">Remarks</th>
+              <tr className="text-center">
+                <th className="border border-black p-1.5 font-normal" rowSpan={2}>Date</th>
+                <th className="border border-black p-1.5 font-normal" rowSpan={2}>Part No</th>
+                <th className="border border-black p-1.5 font-normal" rowSpan={2}>Part Name</th>
+                <th className="border border-black p-1 font-normal" colSpan={3}>IN</th>
+                <th className="border border-black p-1 font-normal" colSpan={3}>OUT</th>
+                <th className="border border-black p-1.5 font-normal" rowSpan={2}>PIC</th>
+              </tr>
+              <tr className="text-center">
+                <th className="border border-black p-1 font-normal">Date</th>
+                <th className="border border-black p-1 font-normal">Quantity</th>
+                <th className="border border-black p-1 font-normal">Balance</th>
+                <th className="border border-black p-1 font-normal">Date</th>
+                <th className="border border-black p-1 font-normal">Quantity</th>
+                <th className="border border-black p-1 font-normal">Balance</th>
               </tr>
             </thead>
             <tbody>
-              {reportLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="border border-gray-400 p-4 text-center font-medium text-gray-500">
-                    No stock logs recorded for the selected period.
-                  </td>
-                </tr>
-              ) : (
-                reportLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-gray-50/50">
-                    <td className="border border-gray-400 p-2 break-words whitespace-normal">{new Date(log.createdAt).toLocaleString("en-GB")}</td>
-                    <td className="border border-gray-400 p-2 font-semibold break-words whitespace-normal">{log.item?.name}</td>
-                    <td className="border border-gray-400 p-2 font-semibold break-words whitespace-normal">{log.item?.location}</td>
-                    <td className="border border-gray-400 p-2 text-center break-words whitespace-normal">
-                      <span className={`px-2 py-0.5 rounded font-black ${
-                        log.type === "IN" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
-                      }`}>
-                        {log.type}
-                      </span>
-                    </td>
-                    <td className="border border-gray-400 p-2 text-right font-semibold break-words whitespace-normal">{log.quantity}</td>
-                    <td className="border border-gray-400 p-2 break-words whitespace-normal">{log.item?.unit}</td>
-                    <td className="border border-gray-400 p-2 font-medium break-words whitespace-normal">{log.handledBy}</td>
-                    <td className="border border-gray-400 p-2 break-words whitespace-normal">{log.remarks || "-"}</td>
+              {reportLogs.map((log) => {
+                const isIn = log.type?.toUpperCase() === "IN"
+                const dateDisplay = log.dateStr || new Date(log.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })
+                const balanceDisplay = log.balanceAfter !== undefined ? String(log.balanceAfter) : ""
+                return (
+                  <tr key={log.id} className="text-center">
+                    <td className="border border-black p-1.5">{dateDisplay}</td>
+                    <td className="border border-black p-1.5">{log.partNo || ""}</td>
+                    <td className="border border-black p-1.5 text-left">{log.partName || log.item?.name || ""}</td>
+                    <td className="border border-black p-1.5">{log.inDate ?? (isIn ? dateDisplay : "")}</td>
+                    <td className="border border-black p-1.5">{log.inQuantity ?? (isIn ? String(log.quantity) : "")}</td>
+                    <td className="border border-black p-1.5">{log.inBalance ?? (isIn ? balanceDisplay : "")}</td>
+                    <td className="border border-black p-1.5">{log.outDate ?? (!isIn ? dateDisplay : "")}</td>
+                    <td className="border border-black p-1.5">{log.outQuantity ?? (!isIn ? String(log.quantity) : "")}</td>
+                    <td className="border border-black p-1.5">{log.outBalance ?? (!isIn ? balanceDisplay : "")}</td>
+                    <td className="border border-black p-1.5">{log.pic || log.handledBy}</td>
                   </tr>
-                ))
-              )}
+                )
+              })}
+              {Array.from({ length: Math.max(0, 18 - reportLogs.length) }).map((_, idx) => (
+                <tr key={`print-pad-${idx}`} className="h-6">
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                  <td className="border border-black p-1.5">&nbsp;</td>
+                </tr>
+              ))}
             </tbody>
           </table>
+
+          <div className="fms-qr02-sig mt-10 px-24 flex items-end justify-between text-[10px] text-black font-sans">
+            <div className="w-40 text-center">
+              <div className="border-b border-dotted border-black h-8 mb-1"></div>
+              <div>Checked by:</div>
+            </div>
+            <div className="w-40 text-center">
+              <div className="border-b border-dotted border-black h-8 mb-1"></div>
+              <div>Verified by:</div>
+            </div>
+          </div>
         </div>
 
         {/* Dashboard Panels - Hidden in Print */}
@@ -602,8 +720,11 @@ export function MaintenanceDashboardClient({
 
             <button
               onClick={() => {
-                setIsReportSectionOpen(!isReportSectionOpen)
-                setReportLogs([])
+                const nextOpen = !isReportSectionOpen
+                setIsReportSectionOpen(nextOpen)
+                if (nextOpen && !hasFilteredReport) {
+                  void handleGenerateReport()
+                }
               }}
               className={`flex items-center px-4 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider transition-all shadow-md ${
                 isReportSectionOpen 
@@ -619,11 +740,24 @@ export function MaintenanceDashboardClient({
           {/* Report Generation Section */}
           {isReportSectionOpen && (
             <div className="bg-white p-6 rounded-2xl shadow-md border border-gray-200/60 animate-in slide-in-from-top-4 duration-300">
-              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-indigo-600" />
-                Generate Stock Movement Report
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-end mb-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-indigo-600" />
+                    Generate Stock Movement Report
+                  </h2>
+                  <p className="text-xs font-semibold text-gray-500 mt-0.5">
+                    BOSB-MNT-P-850-001-QR02 &middot; Spare Part Inventory &middot; Issue 03 &middot; Date 01/07/2026
+                  </p>
+                </div>
+                {hasFilteredReport && (
+                  <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-black uppercase tracking-wider border border-indigo-100">
+                    {reportLogs.length} {reportLogs.length === 1 ? "Record" : "Records"}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end mb-6">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Start Date</label>
                   <input
@@ -642,11 +776,12 @@ export function MaintenanceDashboardClient({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none focus:border-indigo-500"
                   />
                 </div>
-                <div className="flex gap-2">
+                <div className="sm:col-span-2 flex flex-wrap gap-2">
                   <button
-                    onClick={handleGenerateReport}
+                    type="button"
+                    onClick={() => handleGenerateReport()}
                     disabled={loadingReport}
-                    className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-1"
+                    className="flex-1 min-w-[130px] px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-1.5"
                   >
                     {loadingReport ? (
                       <RefreshCw className="w-4 h-4 animate-spin" />
@@ -654,70 +789,120 @@ export function MaintenanceDashboardClient({
                       "Filter Logs"
                     )}
                   </button>
-                  {reportLogs.length > 0 && (
-                    <button
-                      onClick={handlePrintReport}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-sm flex items-center gap-1.5"
-                    >
-                      <Printer className="w-4 h-4" /> Print
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleDownloadPdf}
+                    disabled={downloadingPdf}
+                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {downloadingPdf ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    Download PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintReport}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-sm flex items-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4" /> Print
+                  </button>
                 </div>
               </div>
 
-              {/* Report Preview Table */}
-              {reportLogs.length > 0 && (
-                <div className="overflow-x-auto border border-gray-200 rounded-xl">
-                  <table className="w-full text-sm text-left text-gray-700">
-                    <thead className="bg-gray-50 border-b border-gray-200 text-xs font-black uppercase tracking-wider text-gray-500">
+              {/* Report Preview / Empty State */}
+              {loadingReport ? (
+                <div className="py-10 text-center text-gray-500 font-bold text-sm flex items-center justify-center gap-2 border border-gray-200 rounded-xl bg-gray-50/50">
+                  <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" />
+                  Loading stock movement records...
+                </div>
+              ) : hasFilteredReport && reportLogs.length === 0 ? (
+                <div className="py-10 px-6 text-center border border-dashed border-gray-300 rounded-xl bg-gray-50/60">
+                  <p className="text-sm font-bold text-gray-800">
+                    No stock movement logs found{reportStartDate || reportEndDate ? " for the selected date range" : ""}.
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {reportStartDate || reportEndDate
+                      ? "Clear the date filter to view all historical stock movements, or click Download PDF to export a blank official form."
+                      : "Stock IN/OUT movements will appear here once recorded. You can still click Download PDF to export the blank official form."}
+                  </p>
+                  {(reportStartDate || reportEndDate) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportStartDate("")
+                        setReportEndDate("")
+                        void handleGenerateReport({ startDate: "", endDate: "" })
+                      }}
+                      className="mt-3 px-4 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 rounded-lg text-xs font-black uppercase tracking-wider transition-colors"
+                    >
+                      Show All Logs
+                    </button>
+                  )}
+                </div>
+              ) : reportLogs.length > 0 ? (
+                <div className="overflow-x-auto border border-gray-300 rounded-xl">
+                  <table className="w-full text-xs text-left text-gray-800 border-collapse min-w-[900px]">
+                    <thead className="bg-gray-100 text-[11px] font-bold text-gray-800 text-center">
                       <tr>
-                        <th className="px-6 py-3">Date & Time</th>
-                        <th className="px-6 py-3">Item Name</th>
-                        <th className="px-6 py-3">Location</th>
-                        <th className="px-6 py-3 text-center">Type</th>
-                        <th className="px-6 py-3 text-right">Quantity</th>
-                        <th className="px-6 py-3">Unit</th>
-                        <th className="px-6 py-3">Handled By</th>
-                        <th className="px-6 py-3">Remarks</th>
+                        <th className="border border-gray-300 px-3 py-2" rowSpan={2}>Date</th>
+                        <th className="border border-gray-300 px-3 py-2" rowSpan={2}>Part No</th>
+                        <th className="border border-gray-300 px-3 py-2" rowSpan={2}>Part Name</th>
+                        <th className="border border-gray-300 px-3 py-1.5 bg-emerald-50/70 text-emerald-900" colSpan={3}>IN</th>
+                        <th className="border border-gray-300 px-3 py-1.5 bg-rose-50/70 text-rose-900" colSpan={3}>OUT</th>
+                        <th className="border border-gray-300 px-3 py-2" rowSpan={2}>PIC</th>
+                      </tr>
+                      <tr>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-emerald-50/40">Date</th>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-emerald-50/40">Quantity</th>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-emerald-50/40">Balance</th>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-rose-50/40">Date</th>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-rose-50/40">Quantity</th>
+                        <th className="border border-gray-300 px-2 py-1.5 bg-rose-50/40">Balance</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200 font-medium">
-                      {reportLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-gray-50/50">
-                          <td className="px-6 py-4 whitespace-nowrap text-gray-500">
-                            {new Date(log.createdAt).toLocaleString("en-GB")}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900">
-                            {log.item?.name}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap font-semibold text-gray-700">
-                            {log.item?.location}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-center">
-                            <span className={`px-2.5 py-1 rounded-full text-xs font-black tracking-wide uppercase ${
-                              log.type === "IN" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
-                            }`}>
-                              {log.type}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right font-black text-gray-900">
-                            {log.quantity}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-gray-500">
-                            {log.item?.unit}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap font-semibold">
-                            {log.handledBy}
-                          </td>
-                          <td className="px-6 py-4 text-gray-500 max-w-[200px] truncate">
-                            {log.remarks || "-"}
-                          </td>
-                        </tr>
-                      ))}
+                    <tbody className="font-medium">
+                      {reportLogs.map((log) => {
+                        const isIn = log.type?.toUpperCase() === "IN"
+                        const dateDisplay = log.dateStr || new Date(log.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })
+                        const balanceDisplay = log.balanceAfter !== undefined ? String(log.balanceAfter) : ""
+                        return (
+                          <tr key={log.id} className="hover:bg-gray-50/70 text-center">
+                            <td className="border border-gray-300 px-2.5 py-2 whitespace-nowrap">{dateDisplay}</td>
+                            <td className="border border-gray-300 px-2.5 py-2 text-gray-400">{log.partNo || ""}</td>
+                            <td className="border border-gray-300 px-3 py-2 text-left font-bold text-gray-900">
+                              {log.partName || log.item?.name}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 whitespace-nowrap text-emerald-800">
+                              {log.inDate ?? (isIn ? dateDisplay : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 font-black text-emerald-800">
+                              {log.inQuantity ?? (isIn ? String(log.quantity) : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 font-semibold text-gray-900">
+                              {log.inBalance ?? (isIn ? balanceDisplay : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 whitespace-nowrap text-rose-800">
+                              {log.outDate ?? (!isIn ? dateDisplay : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 font-black text-rose-800">
+                              {log.outQuantity ?? (!isIn ? String(log.quantity) : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2 py-2 font-semibold text-gray-900">
+                              {log.outBalance ?? (!isIn ? balanceDisplay : "")}
+                            </td>
+                            <td className="border border-gray-300 px-2.5 py-2 whitespace-nowrap font-semibold">
+                              {log.pic || log.handledBy}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
 

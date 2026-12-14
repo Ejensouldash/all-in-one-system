@@ -6,6 +6,7 @@ import { auth } from "@/auth"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { logUserAction } from "./audit"
 import { uploadMaintenanceItemPhoto } from "@/lib/maintenance-r2"
+import { fetchMaintenanceStockReport } from "@/lib/maintenance-inventory-report"
 
 export async function getMaintenanceItems() {
   try {
@@ -204,6 +205,7 @@ export async function withdrawMaintenanceStock(data: {
           quantity: data.quantity,
           pricePerUnit: item.pricePerUnit,
           totalPrice: withdrawalTotal,
+          department: item.department || "BOS",
           handledBy: data.handledBy,
           remarks: data.remarks || null
         }
@@ -234,42 +236,14 @@ export async function getMaintenanceStockReport(filters: {
   departments?: string[]
 }) {
   try {
-    const where: any = {}
-
-    if (filters.startDate || filters.endDate) {
-      where.createdAt = {}
-      if (filters.startDate) {
-        where.createdAt.gte = new Date(filters.startDate)
-      }
-      if (filters.endDate) {
-        // Set to end of the day
-        const end = new Date(filters.endDate)
-        end.setHours(23, 59, 59, 999)
-        where.createdAt.lte = end
-      }
-    }
-
-    if (filters.departments && filters.departments.length > 0) {
-      where.OR = [
-        { department: { in: filters.departments } },
-        { department: null }
-      ]
-    } else if (filters.department) {
-      where.department = filters.department
-    }
-
-    const logs = await prisma.maintenanceStockLog.findMany({
-      where,
-      include: {
-        item: true
-      },
-      orderBy: { createdAt: "desc" }
-    })
-
+    const logs = await fetchMaintenanceStockReport(filters)
     return { success: true, data: logs }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to fetch maintenance stock report:", error)
-    return { success: false, error: error.message }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to fetch maintenance stock report.",
+    }
   }
 }
 

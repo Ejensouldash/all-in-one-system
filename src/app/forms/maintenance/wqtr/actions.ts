@@ -7,8 +7,9 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
+import { hasWQTRTDS } from "./constants"
 
-// pH and TDS are read twice per sample: before and after filtration.
+// pH and TDS (from 26/10/2026 onwards) are read twice per sample: before and after filtration.
 export type WQTRRow = {
   time: string
   phUnfiltered: string
@@ -40,21 +41,35 @@ export async function createWQTR(data: {
       return { success: false, error: staffCheck.error }
     }
 
+    const includeTDS = hasWQTRTDS(data.date)
+    const sanitizedRows: WQTRRow[] = data.rows.map((row) =>
+      includeTDS
+        ? row
+        : {
+            time: row.time,
+            phUnfiltered: row.phUnfiltered,
+            phFiltered: row.phFiltered,
+            turbidity: row.turbidity,
+            colour: row.colour,
+          }
+    )
+
     const record = await prisma.maintenanceWQTR.create({
       data: {
         date: data.date,
-        rows: data.rows,
+        rows: sanitizedRows,
         checkedBy: staffCheck.trimmedStaffName,
         performedSignature: data.performedSignature,
       }
     })
 
     revalidatePath("/forms/maintenance/wqtr")
+    revalidatePath("/forms/maintenance/reports/wqtr")
     revalidatePath("/forms/maintenance/summary")
     return { success: true, data: record }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error creating MaintenanceWQTR:", error)
-    return { success: false, error: error.message }
+    return { success: false, error: error instanceof Error ? error.message : "Failed to create record." }
   }
 }
 
@@ -64,8 +79,9 @@ export async function getWQTRRecords(month: number, year: number) {
     if (!guard.authorized) {
       return { success: false, error: guard.error }
     }
-    const startDate = new Date(year, month - 1, 1)
-    const endDate = new Date(year, month, 0)
+
+    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0))
+    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
 
     const records = await prisma.maintenanceWQTR.findMany({
       where: {
@@ -77,8 +93,8 @@ export async function getWQTRRecords(month: number, year: number) {
       orderBy: { date: "asc" }
     })
     return { success: true, data: records }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error fetching MaintenanceWQTR:", error)
-    return { success: false, error: error.message }
+    return { success: false, error: error instanceof Error ? error.message : "Failed to fetch records." }
   }
 }

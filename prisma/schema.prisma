@@ -2359,6 +2359,58 @@ model ProductionUVMachineChecklist {
   @@index([date])
 }
 
+model ProductionInstrumentMasterList {
+  id                                String    @id @default(uuid())
+  date                              DateTime  @default(now())
+  srNo                              Int?
+  instrumentEquipmentName           String
+  model                             String?
+  location                          String?
+  qualificationStatus               String?
+  operationCalibrationSop           String?
+  historyCard                       String?
+  updateExternalCalibrationSchedule String?
+
+  // Sign-off (Prepared by / Approved by)
+  preparedBy                        String
+  performedSignature                String?   @db.Text
+  verifiedBy                        String?
+  verifiedSignature                 String?   @db.Text
+  verifiedAt                        DateTime?
+
+  createdAt                         DateTime  @default(now())
+  updatedAt                         DateTime  @updatedAt
+
+  @@index([date])
+  @@index([createdAt])
+}
+
+model ProductionExternalCalibrationSchedule {
+  id                  String    @id @default(uuid())
+  date                DateTime  @default(now())
+  srNo                Int?
+  instrumentEquipment String
+  thirdParty          String
+  frequency           String
+  tolerance           String?
+  calibrationDueSign  String?
+  calibrationDueDate  DateTime?
+
+  // Sign-off (Prepared by / Approved by)
+  preparedBy          String
+  performedSignature  String?   @db.Text
+  verifiedBy          String?
+  verifiedSignature   String?   @db.Text
+  verifiedAt          DateTime?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([date])
+  @@index([calibrationDueDate])
+  @@index([createdAt])
+}
+
 // ============================================================
 // Reminder Calendar (scheduled email reminders)
 // ============================================================

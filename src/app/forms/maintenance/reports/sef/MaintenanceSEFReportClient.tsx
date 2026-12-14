@@ -1,16 +1,25 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Printer, Calendar, FileSpreadsheet, ChevronLeft, ShieldCheck, CheckCircle2, Clock } from "lucide-react"
+import { Printer, Calendar, FileSpreadsheet, ChevronLeft, CheckCircle2, Clock, Pencil, Check, X } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
-import { getSEFRecords, verifySEFRecord } from "../../sef/actions"
-import type { BatchEvaluation, SampleEvaluation } from "../../sef/types"
+import { getSEFRecords, verifySEFRecord, updateSEFVerifiedAt } from "../../sef/actions"
+import type { BatchEvaluation } from "../../sef/types"
 
 function formatSignatureDate(d: string | Date | null | undefined) {
   if (!d) return ""
-  return new Date(d).toLocaleDateString("en-GB")
+  return new Date(d).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })
+}
+
+function toDateInputValue(d: string | Date | null | undefined): string {
+  if (!d) return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
+  const parsed = new Date(d)
+  if (Number.isNaN(parsed.getTime())) {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
+  }
+  return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
 }
 
 export function MaintenanceSEFReportClient({ currentUserName }: { currentUserName: string }) {
@@ -19,6 +28,9 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
   const [records, setRecords] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [verifyingRecordId, setVerifyingRecordId] = useState<string | null>(null)
+  const [editingDateRecordId, setEditingDateRecordId] = useState<string | null>(null)
+  const [editingDateValue, setEditingDateValue] = useState<string>("")
+  const [savingDate, setSavingDate] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
   const monthNames = [
@@ -44,14 +56,34 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
     document.title = "All in One System"
   }
 
-  async function handleVerify(signature: string) {
+  async function handleVerify(signature: string, selectedDate?: string) {
     if (!verifyingRecordId) return
-    const res = await verifySEFRecord(verifyingRecordId, currentUserName, signature)
+    const res = await verifySEFRecord(verifyingRecordId, currentUserName, signature, selectedDate)
     if (res.success) {
       setVerifyingRecordId(null)
       fetchRecords()
     } else {
       alert(res.error || "Failed to verify record")
+    }
+  }
+
+  function startEditApprovedDate(record: { id: string; verifiedAt?: string | Date | null }) {
+    setEditingDateRecordId(record.id)
+    setEditingDateValue(toDateInputValue(record.verifiedAt))
+  }
+
+  async function saveApprovedDate(recordId: string) {
+    if (!editingDateValue) return
+    setSavingDate(true)
+    const res = await updateSEFVerifiedAt(recordId, editingDateValue)
+    setSavingDate(false)
+    if (res.success) {
+      setRecords((prev) =>
+        prev.map((r) => (r.id === recordId ? { ...r, verifiedAt: res.data?.verifiedAt ?? editingDateValue } : r))
+      )
+      setEditingDateRecordId(null)
+    } else {
+      alert(res.error || "Failed to update approval date.")
     }
   }
 
@@ -352,9 +384,56 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
                                   className="h-10 object-contain inline-block"
                                 />
                               </div>
-                              <p>
-                                <span className="font-bold">Date/Time:</span> {formatSignatureDate(record.verifiedAt)}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold">Date/Time:</span>
+                                {editingDateRecordId === record.id ? (
+                                  <>
+                                    <span className="hidden print:inline">
+                                      {formatSignatureDate(editingDateValue || record.verifiedAt)}
+                                    </span>
+                                    <div className="inline-flex items-center gap-1.5 print:hidden">
+                                      <input
+                                        type="date"
+                                        value={editingDateValue}
+                                        onChange={(e) => setEditingDateValue(e.target.value)}
+                                        disabled={savingDate}
+                                        className="px-2 py-0.5 border border-teal-600 rounded-md text-xs font-bold text-slate-900 bg-white outline-none focus:ring-2 focus:ring-teal-500/30"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => saveApprovedDate(record.id)}
+                                        disabled={savingDate || !editingDateValue}
+                                        title="Save approval date"
+                                        className="inline-flex items-center px-2 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded-md text-[11px] font-bold disabled:opacity-50"
+                                      >
+                                        <Check className="w-3.5 h-3.5 mr-0.5" />
+                                        {savingDate ? "..." : "Save"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingDateRecordId(null)}
+                                        disabled={savingDate}
+                                        title="Cancel"
+                                        className="inline-flex items-center p-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>{formatSignatureDate(record.verifiedAt)}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => startEditApprovedDate(record)}
+                                      title="Edit QA approval date"
+                                      className="print:hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-bold transition-colors"
+                                    >
+                                      <Pencil className="w-3 h-3" /> Edit Date
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </>
                           ) : (
                             <>
@@ -403,6 +482,8 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
         role="Quality Assurance (QA) Supervisor"
         title="Approve Sensory Evaluation Record"
         description="By signing, you confirm that you have reviewed the sensory test attributes, 72-hour hold status, and approve the product release or hold action according to GMP standards."
+        allowDateEdit
+        dateLabel="QA Approval Date"
       />
     </div>
   )

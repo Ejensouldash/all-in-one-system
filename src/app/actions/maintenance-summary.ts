@@ -164,6 +164,18 @@ export async function getMaintenanceSummaryRecords(
       case "uv-machine-3-in-1":
         data = await prisma.productionUVMachineChecklist.findMany({ where, orderBy: { date: "desc" } })
         break
+      case "ieml":
+        data = await prisma.productionInstrumentMasterList.findMany({
+          where,
+          orderBy: [{ date: "desc" }, { srNo: "asc" }],
+        })
+        break
+      case "excs":
+        data = await prisma.productionExternalCalibrationSchedule.findMany({
+          where,
+          orderBy: [{ date: "desc" }, { srNo: "asc" }],
+        })
+        break
       case "mer": {
         const merRecords = await prisma.maintenanceMonitoringEquipment.findMany({
           where,
@@ -522,6 +534,76 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
       return { success: true }
     }
 
+    if (formType === "ieml") {
+      const updateData: Prisma.ProductionInstrumentMasterListUpdateInput = {}
+      if (data.srNo !== undefined) {
+        const n = Number(data.srNo)
+        updateData.srNo =
+          data.srNo === "" || data.srNo === null || Number.isNaN(n) || n <= 0 ? null : Math.floor(n)
+      }
+      if (data.instrumentEquipmentName !== undefined) {
+        updateData.instrumentEquipmentName = String(data.instrumentEquipmentName ?? "").trim()
+      }
+      if (data.model !== undefined) updateData.model = String(data.model ?? "").trim() || null
+      if (data.location !== undefined) updateData.location = String(data.location ?? "").trim() || null
+      if (data.qualificationStatus !== undefined) {
+        updateData.qualificationStatus = String(data.qualificationStatus ?? "").trim() || null
+      }
+      if (data.operationCalibrationSop !== undefined) {
+        updateData.operationCalibrationSop = String(data.operationCalibrationSop ?? "").trim() || null
+      }
+      if (data.historyCard !== undefined) updateData.historyCard = String(data.historyCard ?? "").trim() || null
+      if (data.updateExternalCalibrationSchedule !== undefined) {
+        updateData.updateExternalCalibrationSchedule =
+          String(data.updateExternalCalibrationSchedule ?? "").trim() || null
+      }
+      if (data.preparedBy !== undefined) updateData.preparedBy = String(data.preparedBy ?? "").trim()
+
+      await prisma.productionInstrumentMasterList.update({ where: { id }, data: updateData })
+      revalidatePath("/forms/maintenance/ieml")
+      revalidatePath("/forms/maintenance/reports/ieml")
+      revalidatePath("/forms/maintenance/summary")
+      revalidatePath("/forms/maintenance/compliance")
+      return { success: true }
+    }
+
+    if (formType === "excs") {
+      const updateData: Prisma.ProductionExternalCalibrationScheduleUpdateInput = {}
+      if (data.srNo !== undefined) {
+        const n = Number(data.srNo)
+        updateData.srNo =
+          data.srNo === "" || data.srNo === null || Number.isNaN(n) || n <= 0 ? null : Math.floor(n)
+      }
+      if (data.instrumentEquipment !== undefined) {
+        updateData.instrumentEquipment = String(data.instrumentEquipment ?? "").trim()
+      }
+      if (data.thirdParty !== undefined) updateData.thirdParty = String(data.thirdParty ?? "").trim()
+      if (data.frequency !== undefined) updateData.frequency = String(data.frequency ?? "").trim()
+      if (data.tolerance !== undefined) updateData.tolerance = String(data.tolerance ?? "").trim() || null
+      if (data.calibrationDueSign !== undefined) {
+        updateData.calibrationDueSign = String(data.calibrationDueSign ?? "").trim() || null
+      }
+      if (data.calibrationDueDate !== undefined) {
+        if (!data.calibrationDueDate) {
+          updateData.calibrationDueDate = null
+        } else if (typeof data.calibrationDueDate === "string") {
+          const [y, m, d] = data.calibrationDueDate.split("-").map(Number)
+          updateData.calibrationDueDate =
+            y && m && d
+              ? new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0))
+              : new Date(data.calibrationDueDate)
+        }
+      }
+      if (data.preparedBy !== undefined) updateData.preparedBy = String(data.preparedBy ?? "").trim()
+
+      await prisma.productionExternalCalibrationSchedule.update({ where: { id }, data: updateData })
+      revalidatePath("/forms/maintenance/excs")
+      revalidatePath("/forms/maintenance/reports/excs")
+      revalidatePath("/forms/maintenance/summary")
+      revalidatePath("/forms/maintenance/compliance")
+      return { success: true }
+    }
+
     const config = SUMMARY_UPDATE_CONFIGS[formType]
     if (!config) {
       return { success: false, error: "Invalid form type" }
@@ -748,6 +830,16 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
         break
+      case "ieml":
+        await prisma.productionInstrumentMasterList.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/ieml")
+        revalidatePath("/forms/maintenance/reports/ieml")
+        break
+      case "excs":
+        await prisma.productionExternalCalibrationSchedule.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/excs")
+        revalidatePath("/forms/maintenance/reports/excs")
+        break
       case "mer":
         await prisma.maintenanceMonitoringEquipment.delete({ where: { id } })
         revalidatePath("/forms/maintenance/mer")
@@ -922,6 +1014,30 @@ export async function verifyMaintenanceRecord(
         })
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+        break
+      case "ieml":
+        await prisma.productionInstrumentMasterList.update({
+          where: { id },
+          data: {
+            verifiedBy,
+            verifiedSignature,
+            verifiedAt: new Date(),
+          },
+        })
+        revalidatePath("/forms/maintenance/ieml")
+        revalidatePath("/forms/maintenance/reports/ieml")
+        break
+      case "excs":
+        await prisma.productionExternalCalibrationSchedule.update({
+          where: { id },
+          data: {
+            verifiedBy,
+            verifiedSignature,
+            verifiedAt: new Date(),
+          },
+        })
+        revalidatePath("/forms/maintenance/excs")
+        revalidatePath("/forms/maintenance/reports/excs")
         break
       case "mer":
         await prisma.maintenanceMonitoringEquipment.update({
@@ -1102,6 +1218,22 @@ export async function batchVerifyMaintenanceRecords(
         })
         revalidatePath("/forms/maintenance/reports/uv-machine-3-in-1")
         revalidatePath("/forms/maintenance/uv-machine-3-in-1")
+        break
+      case "ieml":
+        await prisma.productionInstrumentMasterList.updateMany({
+          where: { id: { in: ids } },
+          data: { verifiedBy, verifiedSignature, verifiedAt: new Date() },
+        })
+        revalidatePath("/forms/maintenance/ieml")
+        revalidatePath("/forms/maintenance/reports/ieml")
+        break
+      case "excs":
+        await prisma.productionExternalCalibrationSchedule.updateMany({
+          where: { id: { in: ids } },
+          data: { verifiedBy, verifiedSignature, verifiedAt: new Date() },
+        })
+        revalidatePath("/forms/maintenance/excs")
+        revalidatePath("/forms/maintenance/reports/excs")
         break
       case "mer":
         await prisma.maintenanceMonitoringEquipment.updateMany({

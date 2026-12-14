@@ -8,12 +8,15 @@ import { useUserSignature } from "@/components/providers/UserSignatureContext"
 interface GenericSignatureModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: (signature: string) => Promise<void>
+  onConfirm: (signature: string, selectedDate?: string) => Promise<void>
   userName: string
   role: string
   title: string
   description?: string
   defaultSignatureUrl?: string | null
+  allowDateEdit?: boolean
+  defaultDate?: string
+  dateLabel?: string
 }
 
 export function GenericSignatureModal(props: GenericSignatureModalProps) {
@@ -32,6 +35,9 @@ export function GenericSignatureModal(props: GenericSignatureModalProps) {
       title={props.title}
       description={props.description}
       resolvedDefaultUrl={resolvedDefaultUrl}
+      allowDateEdit={props.allowDateEdit}
+      defaultDate={props.defaultDate}
+      dateLabel={props.dateLabel}
     />
   )
 }
@@ -44,25 +50,34 @@ function GenericSignatureModalContent({
   title,
   description,
   resolvedDefaultUrl,
+  allowDateEdit = false,
+  defaultDate,
+  dateLabel = "Approval Date",
 }: {
   onClose: () => void
-  onConfirm: (signature: string) => Promise<void>
+  onConfirm: (signature: string, selectedDate?: string) => Promise<void>
   userName: string
   role: string
   title: string
   description?: string
   resolvedDefaultUrl: string | null
+  allowDateEdit?: boolean
+  defaultDate?: string
+  dateLabel?: string
 }) {
   const [signature, setSignature] = useState<string | null>(resolvedDefaultUrl)
   const [useCustomPad, setUseCustomPad] = useState<boolean>(!resolvedDefaultUrl)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
+  const [selectedDate, setSelectedDate] = useState<string>(
+    () => defaultDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleConfirm = async () => {
     if (!signature) return
     setIsSubmitting(true)
     try {
-      await onConfirm(signature)
+      await onConfirm(signature, allowDateEdit ? selectedDate : undefined)
     } finally {
       setIsSubmitting(false)
     }
@@ -83,6 +98,20 @@ function GenericSignatureModalContent({
         <p className="text-sm font-bold text-gray-600 mb-6 uppercase tracking-wider">
           {description || "By signing below, you verify the accuracy of this document."}
         </p>
+
+        {allowDateEdit && (
+          <div className="mb-5 space-y-1.5">
+            <label className="block text-xs font-black uppercase tracking-wider text-gray-600">
+              {dateLabel}
+            </label>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full px-3.5 py-2.5 border-2 border-black text-sm font-bold text-gray-900 bg-gray-50 outline-none focus:bg-white"
+            />
+          </div>
+        )}
 
         {resolvedDefaultUrl && !useCustomPad && !imageLoadFailed ? (
           <div className="mb-6 space-y-3">

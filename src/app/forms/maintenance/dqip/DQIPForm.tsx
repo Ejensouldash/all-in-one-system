@@ -13,7 +13,7 @@ import { MaterialRowsEditor, emptyMaterialRows } from "./MaterialRowsEditor"
 import { SensoryRowsEditor, emptySensoryRows } from "./SensoryRowsEditor"
 
 const MATERIAL_SECTIONS: { key: keyof Pick<DQIPEntries, "cap1881" | "emptyBottle425" | "emptyBottle800" | "filledBottle425" | "filledBottle800">, label: string }[] = [
-  { key: "cap1881", label: "Cap 1881" },
+  { key: "cap1881", label: "CAP" },
   { key: "emptyBottle425", label: "Empty Bottle 425ML (18.5G)" },
   { key: "emptyBottle800", label: "Empty Bottle 800ML (31.0G)" },
   { key: "filledBottle425", label: "Filled Bottle 425ML" },

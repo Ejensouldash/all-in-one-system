@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getWQTRRecords, type WQTRRow } from "../../wqtr/actions"
 import { formatWQTRDate, hasWQTRTDS, WQTR_DOC_META } from "../../wqtr/constants"
 
@@ -85,6 +86,8 @@ export function MaintenanceWQTRReportClient() {
               {[year - 1, year, year + 1].map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="wqtr" month={month} year={year} />
 
           <button
             onClick={handlePrint}

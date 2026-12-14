@@ -7,6 +7,7 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
+import { normalizePmirMrVerifier, isValidPmirMrVerifier } from "@/lib/maintenanceVerifiers"
 
 export async function createPreventiveMaintenanceInspection(data: {
   date: Date
@@ -32,6 +33,8 @@ export async function createPreventiveMaintenanceInspection(data: {
   well: boolean
   checkedBy: string
   performedSignature?: string
+  verifiedBy?: string
+  verifiedSignature?: string
 }) {
   try {
     const guard = await requireGmpFormActionAccess()
@@ -48,10 +51,20 @@ export async function createPreventiveMaintenanceInspection(data: {
       return { success: false, error: staffCheck.error }
     }
 
+    let cleanVerifiedBy: string | undefined = undefined
+    if (data.verifiedBy && data.verifiedBy.trim()) {
+      if (!isValidPmirMrVerifier(data.verifiedBy)) {
+        return { success: false, error: "Verified By untuk SGMP/03/PMIR mestilah Firdaus atau Hasmi." }
+      }
+      cleanVerifiedBy = normalizePmirMrVerifier(data.verifiedBy) || undefined
+    }
+
     const record = await prisma.maintenancePreventiveInspection.create({
       data: {
         ...data,
         checkedBy: staffCheck.trimmedStaffName,
+        verifiedBy: cleanVerifiedBy,
+        verifiedSignature: cleanVerifiedBy ? data.verifiedSignature : undefined,
       },
     })
 

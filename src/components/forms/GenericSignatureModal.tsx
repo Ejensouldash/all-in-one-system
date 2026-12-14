@@ -8,7 +8,12 @@ import { useUserSignature } from "@/components/providers/UserSignatureContext"
 interface GenericSignatureModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: (signature: string, selectedDate?: string) => Promise<void>
+  /**
+   * Second argument: the chosen date (YYYY-MM-DD) when `allowDateEdit` is set,
+   * otherwise the chosen verifier when `verifierOptions` is given.
+   * A caller uses one of the two, never both.
+   */
+  onConfirm: (signature: string, selection?: string) => Promise<void>
   userName: string
   role: string
   title: string
@@ -17,6 +22,8 @@ interface GenericSignatureModalProps {
   allowDateEdit?: boolean
   defaultDate?: string
   dateLabel?: string
+  verifierOptions?: readonly string[]
+  defaultVerifier?: string
 }
 
 export function GenericSignatureModal(props: GenericSignatureModalProps) {
@@ -38,6 +45,8 @@ export function GenericSignatureModal(props: GenericSignatureModalProps) {
       allowDateEdit={props.allowDateEdit}
       defaultDate={props.defaultDate}
       dateLabel={props.dateLabel}
+      verifierOptions={props.verifierOptions}
+      defaultVerifier={props.defaultVerifier}
     />
   )
 }
@@ -53,9 +62,11 @@ function GenericSignatureModalContent({
   allowDateEdit = false,
   defaultDate,
   dateLabel = "Approval Date",
+  verifierOptions,
+  defaultVerifier,
 }: {
   onClose: () => void
-  onConfirm: (signature: string, selectedDate?: string) => Promise<void>
+  onConfirm: (signature: string, selection?: string) => Promise<void>
   userName: string
   role: string
   title: string
@@ -64,6 +75,8 @@ function GenericSignatureModalContent({
   allowDateEdit?: boolean
   defaultDate?: string
   dateLabel?: string
+  verifierOptions?: readonly string[]
+  defaultVerifier?: string
 }) {
   const [signature, setSignature] = useState<string | null>(resolvedDefaultUrl)
   const [useCustomPad, setUseCustomPad] = useState<boolean>(!resolvedDefaultUrl)
@@ -71,13 +84,22 @@ function GenericSignatureModalContent({
   const [selectedDate, setSelectedDate] = useState<string>(
     () => defaultDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
   )
+  const [selectedVerifier, setSelectedVerifier] = useState<string>(
+    defaultVerifier || (verifierOptions && verifierOptions.length > 0 ? verifierOptions[0] : "")
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const effectiveVerifier =
+    verifierOptions && verifierOptions.length > 0
+      ? selectedVerifier || defaultVerifier || verifierOptions[0]
+      : undefined
 
   const handleConfirm = async () => {
     if (!signature) return
+    if (verifierOptions && verifierOptions.length > 0 && !effectiveVerifier) return
     setIsSubmitting(true)
     try {
-      await onConfirm(signature, allowDateEdit ? selectedDate : undefined)
+      await onConfirm(signature, allowDateEdit ? selectedDate : effectiveVerifier)
     } finally {
       setIsSubmitting(false)
     }
@@ -110,6 +132,25 @@ function GenericSignatureModalContent({
               onChange={(e) => setSelectedDate(e.target.value)}
               className="w-full px-3.5 py-2.5 border-2 border-black text-sm font-bold text-gray-900 bg-gray-50 outline-none focus:bg-white"
             />
+          </div>
+        )}
+
+        {verifierOptions && verifierOptions.length > 0 && (
+          <div className="mb-5 space-y-1.5">
+            <label className="block text-xs font-black uppercase tracking-wider text-gray-600">
+              Verified By *
+            </label>
+            <select
+              value={effectiveVerifier || ""}
+              onChange={(e) => setSelectedVerifier(e.target.value)}
+              className="w-full px-4 py-2.5 border-2 border-black rounded-lg text-sm font-black uppercase bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              {verifierOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 

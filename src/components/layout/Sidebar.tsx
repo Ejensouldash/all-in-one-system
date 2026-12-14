@@ -140,8 +140,8 @@ const staffLinks: NavLink[] = [
     icon: ClipboardCheck,
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -249,8 +249,8 @@ const adminLinks: NavLink[] = [
     icon: ClipboardCheck,
     subLinks: [
       { name: "GMP Checklists", href: "/forms/maintenance", modules: ["GMP_FORMS", "MAINTENANCE_FORMS"] },
-      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
+      { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
       { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
@@ -356,6 +356,8 @@ export function Sidebar({
         activePathname.startsWith("/forms/maintenance/assets")
       ) {
         next["Facilities Maintenance"] = true;
+      } else if (activePathname.startsWith("/forms/maintenance")) {
+        next["GMP & Quality"] = true;
       }
       if (activePathname.startsWith("/business-development/marketing") || activePathname.startsWith("/marketing")) {
         next["Marketing"] = true;

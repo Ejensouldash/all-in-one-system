@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@prisma/client"
 import { revalidatePath } from "next/cache"
+import { isPmirOrMrForm, isValidPmirMrVerifier, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 import {
   getAccessInfo,
   hasAnyModule,
@@ -232,6 +233,100 @@ export async function getMaintenanceSummaryRecords(
         })
         break
       }
+      case "product-recall": {
+        const recallWhere: any = {}
+        if (startDate && endDate) {
+          recallWhere.recallDate = {
+            gte: new Date(startDate),
+            lte: new Date(endDate + "T23:59:59"),
+          }
+        }
+        const recalls = await prisma.productRecall.findMany({
+          where: recallWhere,
+          include: { items: true },
+          orderBy: { recallDate: "desc" },
+        })
+        data = recalls.map((r) => ({
+          ...r,
+          date: r.recallDate,
+          itemCount: r.items.length,
+          totalQty: r.items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0),
+          verifiedBy: "Recorded",
+        }))
+        break
+      }
+      case "well-flowrate": {
+        const wfWhere: any = {}
+        if (startDate && endDate) {
+          wfWhere.dateTime = {
+            gte: new Date(startDate),
+            lte: new Date(endDate + "T23:59:59"),
+          }
+        }
+        const rows = await prisma.productionWellFlowrate.findMany({
+          where: wfWhere,
+          orderBy: { dateTime: "desc" },
+        })
+        data = rows.map((r) => ({
+          ...r,
+          date: r.dateTime,
+          verifiedBy: "Recorded",
+        }))
+        break
+      }
+      case "water-quality-ro": {
+        const roWhere: any = {}
+        if (startDate && endDate) {
+          roWhere.dateTime = {
+            gte: new Date(startDate),
+            lte: new Date(endDate + "T23:59:59"),
+          }
+        }
+        const rows = await prisma.productionWaterQualityRO.findMany({
+          where: roWhere,
+          orderBy: { dateTime: "desc" },
+        })
+        data = rows.map((r) => ({
+          ...r,
+          date: r.dateTime,
+          verifiedBy: "Recorded",
+        }))
+        break
+      }
+      case "pallet-transfer": {
+        const ptWhere: any = {}
+        if (startDate && endDate) {
+          ptWhere.occurredAt = {
+            gte: new Date(startDate),
+            lte: new Date(endDate + "T23:59:59"),
+          }
+        }
+        const transfers = await prisma.palletTransfer.findMany({
+          where: ptWhere,
+          include: {
+            fromCustodian: { select: { name: true } },
+            toCustodian: { select: { name: true } },
+            lines: { select: { quantity: true } },
+          },
+          orderBy: { occurredAt: "desc" },
+        })
+        data = transfers.map((t) => ({
+          id: t.id,
+          date: t.occurredAt,
+          transferNo: t.transferNo,
+          movementType: t.movementType,
+          fromCustodianName: t.fromCustodian?.name || "-",
+          toCustodianName: t.toCustodian?.name || "-",
+          totalPallets: t.lines.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0),
+          driverName: t.driverName || "-",
+          vehicleNo: t.vehicleNo || "-",
+          status: t.status,
+          remarks: t.remarks || "",
+          verifiedBy: t.status,
+          isLocked: true,
+        }))
+        break
+      }
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -450,6 +545,25 @@ const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
     nullableStringFields: ["line1Intensity", "line1OperatingHours", "line1RunningDays", "line2MachineStatus"],
     nullableStaffFields: ["line1Pic", "line2Pic"],
     revalidatePaths: ["/forms/maintenance/reports/uv-machine-3-in-1", "/forms/maintenance/uv-machine-3-in-1"],
+  },
+  "product-recall": {
+    delegate: () => prisma.productRecall as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["recallNo", "reason", "remarks"],
+    stringFields: ["preparedByName"],
+    revalidatePaths: ["/forms/maintenance/product-recall", "/forms/maintenance/reports/product-recall"],
+  },
+  "well-flowrate": {
+    delegate: () => prisma.productionWellFlowrate as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    nullableStringFields: ["well2", "well3", "well4", "well7", "well8", "well12", "remarks"],
+    staffFields: ["picName"],
+    revalidatePaths: ["/forms/maintenance/well-flowrate", "/forms/maintenance/reports/well-flowrate"],
+  },
+  "water-quality-ro": {
+    delegate: () => prisma.productionWaterQualityRO as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
+    stringFields: ["ph", "turbidity", "colour", "smell"],
+    nullableStringFields: ["uvIntensity", "uvOperatingHours", "uvRunningDays", "remarks"],
+    staffFields: ["picName"],
+    revalidatePaths: ["/forms/maintenance/water-quality-ro", "/forms/maintenance/reports/water-quality-ro"],
   },
 }
 
@@ -845,6 +959,23 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         revalidatePath("/forms/maintenance/mer")
         revalidatePath("/forms/maintenance/reports/mer")
         break
+      case "product-recall":
+        await prisma.productRecall.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/product-recall")
+        revalidatePath("/forms/maintenance/reports/product-recall")
+        break
+      case "well-flowrate":
+        await prisma.productionWellFlowrate.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/well-flowrate")
+        revalidatePath("/forms/maintenance/reports/well-flowrate")
+        break
+      case "water-quality-ro":
+        await prisma.productionWaterQualityRO.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/water-quality-ro")
+        revalidatePath("/forms/maintenance/reports/water-quality-ro")
+        break
+      case "pallet-transfer":
+        return { success: false, error: "Sila urus atau batalkan rekod Pallet Ledger terus di tab Pallet Ledger." }
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -867,6 +998,13 @@ export async function verifyMaintenanceRecord(
     const authCheck = await requireGmpSummaryAccess()
     if (!authCheck.ok) {
       return { success: false, error: authCheck.error }
+    }
+
+    if (isPmirOrMrForm(formType)) {
+      if (!isValidPmirMrVerifier(verifiedBy)) {
+        return { success: false, error: "Verified By untuk SGMP/03/PMIR dan SGMP/04/MR mestilah Firdaus atau Hasmi." }
+      }
+      verifiedBy = normalizePmirMrVerifier(verifiedBy) || "Firdaus"
     }
 
     const data = { verifiedBy, verifiedSignature }
@@ -1078,6 +1216,13 @@ export async function batchVerifyMaintenanceRecords(
       return { success: false, error: "Tiada rekod dipilih untuk disahkan." }
     }
 
+    if (isPmirOrMrForm(formType)) {
+      if (!isValidPmirMrVerifier(verifiedBy)) {
+        return { success: false, error: "Verified By untuk SGMP/03/PMIR dan SGMP/04/MR mestilah Firdaus atau Hasmi." }
+      }
+      verifiedBy = normalizePmirMrVerifier(verifiedBy) || "Firdaus"
+    }
+
     const data = { verifiedBy, verifiedSignature }
 
     switch (formType) {
@@ -1138,6 +1283,8 @@ export async function batchVerifyMaintenanceRecords(
         break
       case "pmir":
         await prisma.maintenancePreventiveInspection.updateMany({ where: { id: { in: ids } }, data })
+        revalidatePath("/forms/maintenance/pmir")
+        revalidatePath("/forms/maintenance/reports/pmir")
         break
       case "pmr":
         await prisma.maintenancePreventiveRecord.updateMany({ where: { id: { in: ids } }, data })

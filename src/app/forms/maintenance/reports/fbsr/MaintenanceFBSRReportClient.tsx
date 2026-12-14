@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getFiltrationBackwashRecords } from "../../fbsr/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -85,6 +86,8 @@ export function MaintenanceFBSRReportClient() {
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="fbsr" month={month} year={year} />
 
           <button 
             onClick={handlePrint}

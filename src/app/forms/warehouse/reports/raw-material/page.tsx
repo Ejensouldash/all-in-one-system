@@ -28,7 +28,7 @@ export default async function RawMaterialListPage() {
         <div>
           <h2 className="text-xl font-black uppercase tracking-tight">Daily Raw Material (Warehouse)</h2>
           <p className="text-sm text-gray-500 font-medium">
-            SGMP/15/DRM (W) · Rev 3 · Baki bahan mentah warehouse dan stock out ke production.
+            SGMP/15/DRM (W) · Rev 3 · Baki bahan mentah warehouse &amp; auto-sync daripada borang Transfer In.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -74,17 +74,21 @@ export default async function RawMaterialListPage() {
                   <th className="px-4 py-3 text-left">Shift</th>
                   <th className="px-4 py-3 text-left">#</th>
                   <th className="px-4 py-3 text-left">Status</th>
+                  <th className="px-4 py-3 text-left">Sumber</th>
                   <th className="px-4 py-3 text-right">Baris</th>
-                  <th className="px-4 py-3 text-right">Jumlah Stock Out</th>
-                  <th className="px-4 py-3 text-left">DO Dijana</th>
+                  <th className="px-4 py-3 text-right">Jumlah In</th>
+                  <th className="px-4 py-3 text-right">Jumlah Out</th>
+                  <th className="px-4 py-3 text-left">DO Rujukan</th>
                   <th className="px-4 py-3 text-left">Prepared By</th>
                   <th className="px-4 py-3 w-[60px]" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {reports.map(r => {
+                  const totalIn = r.items.reduce((s, i) => s + i.qtyIn, 0)
                   const totalOut = r.items.reduce((s, i) => s + i.qtyOut, 0)
                   const isVoid = r.status === "VOID"
+                  const isFromTransferIn = !!r.sourceTransferInId
                   return (
                     <tr key={r.id} className={isVoid ? "bg-gray-50/80 text-gray-400" : "hover:bg-gray-50/60"}>
                       <td className={`px-4 py-3 text-xs font-black ${isVoid ? "text-gray-400 line-through" : "text-gray-900"}`}>
@@ -118,7 +122,21 @@ export default async function RawMaterialListPage() {
                           </span>
                         )}
                       </td>
+                      <td className="px-4 py-3">
+                        {isFromTransferIn ? (
+                          <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black">
+                            Transfer In
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black">
+                            Manual DRM
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-xs text-right text-gray-700">{r.items.length}</td>
+                      <td className={`px-4 py-3 text-xs text-right font-black ${isVoid ? "text-gray-400" : "text-emerald-700"}`}>
+                        {totalIn.toLocaleString("en-MY")}
+                      </td>
                       <td className={`px-4 py-3 text-xs text-right font-black ${isVoid ? "text-gray-400" : "text-red-700"}`}>
                         {totalOut.toLocaleString("en-MY")}
                       </td>

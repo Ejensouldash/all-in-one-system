@@ -89,6 +89,9 @@ export function ProductionHandoverForm({ userId, userName, eligibleReports }: { 
 
   const onSubmit = async (data: any) => {
     if (!data.dailyReportId) return alert("Please select a Daily Report.")
+    if (!data.date || !/^\d{4}-\d{2}-\d{2}$/.test(String(data.date))) {
+      return alert("Sila pilih Tarikh Handover yang sah.")
+    }
     
     if (!data.items || data.items.length === 0) {
       return alert("Laporan harian ini tidak mengandungi sebarang kumpulan pengeluaran (batch). Handover tidak boleh dicipta.")
@@ -172,7 +175,12 @@ export function ProductionHandoverForm({ userId, userName, eligibleReports }: { 
             </div>
             <div>
               <label className="block text-xs font-black uppercase tracking-wider mb-2">Handover Date</label>
-              <input type="date" {...register("date")} className="w-full border-2 border-black p-3 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 bg-gray-50" readOnly />
+              <input
+                type="date"
+                {...register("date", { required: true })}
+                required
+                className="w-full border-2 border-black p-3 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white cursor-pointer"
+              />
             </div>
           </div>
         </div>

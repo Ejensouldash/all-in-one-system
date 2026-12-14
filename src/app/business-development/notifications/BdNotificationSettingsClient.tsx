@@ -84,6 +84,7 @@ const COVERAGE_STAGES = [
   { id: "FINANCE", label: "Finance / Accountant", workflows: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
   { id: "MD", label: "GM / MD Final", workflows: ["CLAIM"] as const },
   { id: "CAR_ADMIN", label: "Car Admin", workflows: ["CAR_REQUEST"] as const },
+  { id: "CREDIT_HOLD", label: "Credit Hold Alert", workflows: ["CREDIT_CHECK"] as const },
 ] as const
 
 function getRecordTypeBadge(recordType: string) {
@@ -96,6 +97,8 @@ function getRecordTypeBadge(recordType: string) {
       return { label: "Petty Cash", className: "bg-amber-50 text-amber-800 border-amber-200" }
     case "CAR_REQUEST":
       return { label: "Car Requests", className: "bg-sky-50 text-sky-700 border-sky-200" }
+    case "CREDIT_CHECK":
+      return { label: "Credit Check", className: "bg-rose-50 text-rose-700 border-rose-200" }
     case "TEST":
       return { label: "Test", className: "bg-slate-100 text-slate-700 border-slate-200" }
     default:
@@ -122,6 +125,8 @@ function getStageBadge(stage: string) {
       return { label, className: "bg-indigo-50 text-indigo-800 border-indigo-200" }
     case "CAR_ADMIN":
       return { label, className: "bg-blue-50 text-blue-700 border-blue-200" }
+    case "CREDIT_HOLD":
+      return { label, className: "bg-rose-50 text-rose-700 border-rose-200" }
     case "REQUESTER":
       return { label, className: "bg-emerald-50 text-emerald-700 border-emerald-200" }
     default:
@@ -218,7 +223,7 @@ export function BdNotificationSettingsClient({
   const stageCoverage = useMemo(() => {
     const active = recipients.filter((r) => r.isEnabled)
     const countFor = (
-      recordType: "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST",
+      recordType: "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK",
       stage: string,
     ) => {
       const uniqueEmails = new Set(
@@ -242,6 +247,9 @@ export function BdNotificationSettingsClient({
         : null,
       carCount: (st.workflows as readonly string[]).includes("CAR_REQUEST")
         ? countFor("CAR_REQUEST", st.id)
+        : null,
+      creditCount: (st.workflows as readonly string[]).includes("CREDIT_CHECK")
+        ? countFor("CREDIT_CHECK", st.id)
         : null,
     }))
   }, [recipients])
@@ -482,7 +490,7 @@ export function BdNotificationSettingsClient({
             BD Email Notifications
           </h1>
           <p className="max-w-2xl text-sm text-slate-600">
-            Control exactly who receives automated workflow emails for BD Claims / TEV, Advance Requests, Petty Cash, and Car Requests. SuperAdmins and unconfigured stages will not receive emails unless explicitly listed below.
+            Control exactly who receives automated workflow emails for BD Claims / TEV, Advance Requests, Petty Cash, Car Requests, and Credit Check Rejections. SuperAdmins and unconfigured stages will not receive emails unless explicitly listed below.
           </p>
         </div>
 
@@ -667,7 +675,7 @@ export function BdNotificationSettingsClient({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {stageCoverage.map((st) => (
             <div
               key={st.id}
@@ -728,6 +736,20 @@ export function BdNotificationSettingsClient({
                       }`}
                     >
                       {st.carCount}
+                    </span>
+                  </div>
+                )}
+                {st.creditCount !== null && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Credit Hold</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-bold ${
+                        st.creditCount > 0
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {st.creditCount}
                     </span>
                   </div>
                 )}
@@ -804,6 +826,7 @@ export function BdNotificationSettingsClient({
                 <option value="ADVANCE">Advances Only</option>
                 <option value="PETTY_CASH">Petty Cash Only</option>
                 <option value="CAR_REQUEST">Car Requests Only</option>
+                <option value="CREDIT_CHECK">Credit Check Rejected Only</option>
               </select>
 
               <select

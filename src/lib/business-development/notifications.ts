@@ -1,7 +1,7 @@
 import "server-only"
 
 import { prisma } from "@/lib/prisma"
-import { sendEmailNotification } from "@/lib/email"
+import { generateCreditCheckRejectedEmail, sendEmailNotification } from "@/lib/email"
 import { formatMalaysiaDateTime } from "@/lib/dateTime"
 import { BD_MODULES } from "@/lib/business-development/access"
 import {
@@ -52,9 +52,14 @@ const RECORD_TYPES = {
     title: "Car Request",
     path: "/business-development/cars",
   },
+  CREDIT_CHECK: {
+    canonicalType: "CREDIT_CHECK" as const,
+    title: "PO Credit Check Rejected",
+    path: "/forms/sales-ordering",
+  },
 } as const
 
-export type BdCanonicalRecordType = "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST"
+export type BdCanonicalRecordType = "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK"
 
 export interface BdNotificationSettings {
   masterEnabled: boolean
@@ -414,6 +419,49 @@ export async function notifyBdApprovalStage(params: {
     )
   } catch (err) {
     console.warn("[BD Notification] Email dispatch failed:", err)
+  }
+}
+
+/**
+ * Dispatches PO Credit Check Rejected notifications strictly to configured BD recipients
+ * (Record Type: CREDIT_CHECK or ALL, Stage: CREDIT_HOLD or ALL). Respects Master Switch
+ * and logs every delivery attempt to BdNotificationOutbox. Never queries User or SUPERADMIN.
+ */
+export async function notifyBdCreditCheckRejected(params: {
+  referenceNo: string
+  poNumber: string
+  customerName: string
+  financeRemarks: string
+}) {
+  try {
+    const settings = await getBdNotificationSettings()
+    if (!settings.masterEnabled) return
+
+    const emails = await getConfiguredBdStageEmails("CREDIT_CHECK", "CREDIT_HOLD")
+    if (emails.length === 0) return
+
+    const subject = `[CREDIT REJECTED] PO ${params.poNumber} - Credit Check Rejected`
+    const html = generateCreditCheckRejectedEmail(
+      "Team BD",
+      escapeHtml(params.poNumber),
+      escapeHtml(params.customerName),
+      escapeHtml(params.financeRemarks),
+    )
+
+    await Promise.allSettled(
+      emails.map((to) =>
+        queueBdEmailNotification({
+          referenceNo: params.referenceNo,
+          recordType: "CREDIT_CHECK",
+          stage: "CREDIT_HOLD",
+          to,
+          subject,
+          html,
+        }),
+      ),
+    )
+  } catch (err) {
+    console.warn("[BD Notification] Credit check rejection dispatch failed:", err)
   }
 }
 

@@ -13,11 +13,13 @@ import {
   FolderKanban,
   Clock,
   Info,
+  Bell,
 } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import {
   canAccessBdPettyCash,
+  canManageBdNotifications,
   canReviewBdPettyCash,
   canViewBdDashboard,
   hasBdRole,
@@ -37,6 +39,7 @@ export default async function BdDashboardPage() {
   if (!canViewBdDashboard(access)) redirect("/dashboard")
 
   const canOpenPettyCash = canAccessBdPettyCash(access)
+  const canOpenNotifications = canManageBdNotifications(access)
   // Same rule as the petty cash page: staff count their own requests, reviewers count everyone's.
   const visiblePettyCash = canReviewBdPettyCash(access) ? {} : { requesterId: access.userId }
   const myPettyCashStages = [
@@ -246,16 +249,27 @@ export default async function BdDashboardPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-4">
-        <p className="text-xs font-black uppercase tracking-[0.24em] text-teal-700">
-          Bubbles O2 • Business Development Department
-        </p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
-          BD Management Dashboard
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Live operational overview across Customer Filing, AI PO/UBS SO Tracking, Warehouse Stock, Petty Cash, Advance Requests, and Claims/TEV.
-        </p>
+      <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.24em] text-teal-700">
+            Bubbles O2 • Business Development Department
+          </p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
+            BD Management Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Live operational overview across Customer Filing, AI PO/UBS SO Tracking, Warehouse Stock, Petty Cash, Advance Requests, and Claims/TEV.
+          </p>
+        </div>
+        {canOpenNotifications && (
+          <Link
+            href="/business-development/notifications"
+            className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-black text-slate-900 shadow-xs transition hover:border-teal-300 hover:bg-teal-50/60 hover:text-teal-800 sm:self-auto"
+          >
+            <Bell className="h-4 w-4 text-teal-600" />
+            Email Notifications
+          </Link>
+        )}
       </header>
 
       <div className="mb-6">
@@ -334,6 +348,11 @@ export default async function BdDashboardPage() {
             <Link href="/business-development/tracking" className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-black text-white hover:bg-white/20">
               <PackageSearch className="h-3.5 w-3.5" /> PO &amp; SO Tracking
             </Link>
+            {canOpenNotifications && (
+              <Link href="/business-development/notifications" className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-black text-white hover:bg-white/20">
+                <Bell className="h-3.5 w-3.5" /> Email Notifications
+              </Link>
+            )}
           </div>
         </div>
       </section>

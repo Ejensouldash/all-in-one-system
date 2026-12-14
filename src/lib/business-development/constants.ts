@@ -141,17 +141,18 @@ export const BD_NOTIFICATION_SETTING_KEYS = {
 } as const
 
 export const BD_NOTIFICATION_RECORD_TYPES = [
-  { id: "ALL", label: "All BD Forms", shortLabel: "All Forms", description: "Claims, Advances, Petty Cash & Car Requests" },
+  { id: "ALL", label: "All BD Forms", shortLabel: "All Forms", description: "Claims, Advances, Petty Cash, Car Requests & Credit Checks" },
   { id: "CLAIM", label: "Claims & TEV Only", shortLabel: "Claims & TEV", description: "Staff Expense Claims & Team Event TEV" },
   { id: "ADVANCE", label: "Advance Requests Only", shortLabel: "Advances", description: "Staff & Event Advance Requests" },
   { id: "PETTY_CASH", label: "Petty Cash Only", shortLabel: "Petty Cash", description: "Petty Cash Reimbursement Requests" },
   { id: "CAR_REQUEST", label: "Car Requests Only", shortLabel: "Car Requests", description: "Company Car & Key Handover Requests" },
+  { id: "CREDIT_CHECK", label: "Credit Check Rejected Only", shortLabel: "Credit Check", description: "Sales Ordering PO Credit Hold Rejections" },
 ] as const
 
 export type BdNotificationRecordType = (typeof BD_NOTIFICATION_RECORD_TYPES)[number]["id"]
 
 export const BD_NOTIFICATION_STAGES = [
-  { id: "ALL", label: "All Approval Stages", shortLabel: "All Stages", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH", "CAR_REQUEST"] as const },
+  { id: "ALL", label: "All Approval Stages", shortLabel: "All Stages", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH", "CAR_REQUEST", "CREDIT_CHECK"] as const },
   { id: "ADMIN_CHECK", label: "Admin Check", shortLabel: "Admin Check", appliesTo: ["CLAIM"] as const },
   { id: "HOD", label: "HOD Approval", shortLabel: "HOD", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
   { id: "COO", label: "COO (Sample Allocation)", shortLabel: "COO", appliesTo: ["ADVANCE"] as const },
@@ -159,6 +160,7 @@ export const BD_NOTIFICATION_STAGES = [
   { id: "FINANCE", label: "Finance / Accountant", shortLabel: "Finance", appliesTo: ["CLAIM", "ADVANCE", "PETTY_CASH"] as const },
   { id: "MD", label: "GM / MD Final Approval", shortLabel: "GM / MD", appliesTo: ["CLAIM"] as const },
   { id: "CAR_ADMIN", label: "Car Admin (Key Handover)", shortLabel: "Car Admin", appliesTo: ["CAR_REQUEST"] as const },
+  { id: "CREDIT_HOLD", label: "Credit Hold Alert", shortLabel: "Credit Hold", appliesTo: ["CREDIT_CHECK"] as const },
 ] as const
 
 export type BdNotificationStage = (typeof BD_NOTIFICATION_STAGES)[number]["id"]
@@ -172,6 +174,7 @@ export const BD_OUTBOX_STAGE_LABELS: Record<string, string> = {
   FINANCE: "Finance / Accountant",
   MD: "GM / MD Final",
   CAR_ADMIN: "Car Admin",
+  CREDIT_HOLD: "Credit Hold Alert",
   REQUESTER: "Requester Update",
   TEST: "Test Verification",
 }

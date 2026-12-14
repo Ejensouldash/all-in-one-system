@@ -4381,6 +4381,40 @@ model BdQuotationItem {
   @@index([quotationId, sortOrder])
 }
 
+model BdNotificationRecipient {
+  id         String   @id @default(uuid())
+  name       String
+  email      String
+  recordType String   @default("ALL") // ALL | CLAIM | ADVANCE
+  stage      String   @default("ALL") // ALL | ADMIN_CHECK | HOD | COO | HR | FINANCE | MD
+  isEnabled  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isEnabled])
+  @@index([recordType, stage])
+}
+
+model BdNotificationOutbox {
+  id          String    @id @default(uuid())
+  referenceNo String?   // CLM-YYYY-XXXX, ADV-YYYY-XXXX, or TEST
+  recordType  String    // CLAIM | ADVANCE | TEST
+  stage       String    // ADMIN_CHECK | HOD | COO | HR | FINANCE | MD | REQUESTER | TEST
+  to          String
+  subject     String
+  html        String    @db.Text
+  status      String    @default("PENDING") // PENDING | SENT | FAILED
+  error       String?   @db.Text
+  attempts    Int       @default(0)
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status])
+  @@index([recordType, stage])
+  @@index([createdAt])
+}
+
 // ==========================================
 // CORPORATE DEPARTMENT — EXECUTIVE DIRECTORY
 // ==========================================

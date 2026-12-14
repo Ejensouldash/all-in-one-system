@@ -111,6 +111,43 @@ export const BD_CLAIM_STATUS_META: Record<string, { label: string; badgeClass: s
   RETURNED_FOR_AMENDMENT: { label: "Returned for Amendment", badgeClass: "bg-blue-50 text-blue-700" },
 }
 
+export const BD_NOTIFICATION_SETTING_KEYS = {
+  masterEnabled: "BD_EMAIL_NOTIFICATIONS_ENABLED",
+  notifyRequester: "BD_EMAIL_NOTIFY_REQUESTER",
+} as const
+
+export const BD_NOTIFICATION_RECORD_TYPES = [
+  { id: "ALL", label: "All BD Forms", shortLabel: "All Forms", description: "Both Claims / TEV and Advance Requests" },
+  { id: "CLAIM", label: "Claims & TEV Only", shortLabel: "Claims & TEV", description: "Staff Expense Claims & Team Event TEV" },
+  { id: "ADVANCE", label: "Advance Requests Only", shortLabel: "Advances", description: "Staff & Event Advance Requests" },
+] as const
+
+export type BdNotificationRecordType = (typeof BD_NOTIFICATION_RECORD_TYPES)[number]["id"]
+
+export const BD_NOTIFICATION_STAGES = [
+  { id: "ALL", label: "All Approval Stages", shortLabel: "All Stages", appliesTo: ["CLAIM", "ADVANCE"] as const },
+  { id: "ADMIN_CHECK", label: "Admin Check", shortLabel: "Admin Check", appliesTo: ["CLAIM"] as const },
+  { id: "HOD", label: "HOD Approval", shortLabel: "HOD", appliesTo: ["CLAIM", "ADVANCE"] as const },
+  { id: "COO", label: "COO (Sample Allocation)", shortLabel: "COO", appliesTo: ["ADVANCE"] as const },
+  { id: "HR", label: "HR Review", shortLabel: "HR", appliesTo: ["CLAIM"] as const },
+  { id: "FINANCE", label: "Finance / Accountant", shortLabel: "Finance", appliesTo: ["CLAIM", "ADVANCE"] as const },
+  { id: "MD", label: "DM / MD Final Approval", shortLabel: "DM / MD", appliesTo: ["CLAIM"] as const },
+] as const
+
+export type BdNotificationStage = (typeof BD_NOTIFICATION_STAGES)[number]["id"]
+
+export const BD_OUTBOX_STAGE_LABELS: Record<string, string> = {
+  ALL: "All Stages",
+  ADMIN_CHECK: "Admin Check",
+  HOD: "HOD Approval",
+  COO: "COO (Sample)",
+  HR: "HR Review",
+  FINANCE: "Finance / Accountant",
+  MD: "DM / MD Final",
+  REQUESTER: "Requester Update",
+  TEST: "Test Verification",
+}
+
 /**
  * Pure helper: Normalizes raw SKU or product description text into a canonical key for delivery matching.
  */

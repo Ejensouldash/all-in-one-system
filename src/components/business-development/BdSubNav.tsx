@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   Wallet,
   Receipt,
+  Bell,
 } from "lucide-react"
 
 const NAV_ITEMS = [
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { href: "/business-development/quotations", label: "Quotations", icon: FileSpreadsheet },
   { href: "/business-development/advances", label: "Advance Requests", icon: Wallet },
   { href: "/business-development/claims", label: "Claims & TEV", icon: Receipt },
+  { href: "/business-development/notifications", label: "Email Notifications", icon: Bell },
 ]
 
 export function BdSubNav() {

@@ -148,3 +148,14 @@ export function canApproveBdCustomerRegistration(access: AccessInfo | null): boo
     ])
   )
 }
+
+export function canManageBdNotifications(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [
+      BD_MODULES.adminCheck,
+      BD_MODULES.approverHod,
+    ])
+  )
+}

@@ -7,6 +7,7 @@ import {
   findPotentialDuplicateCustomers,
   parseCreditTermDays,
 } from "@/lib/business-development/customer-onboarding"
+import { upperBdFields } from "@/lib/business-development/text"
 
 export const runtime = "nodejs"
 
@@ -29,7 +30,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Registration record not found." }, { status: 404 })
     }
 
-    const body = (await request.json()) as Record<string, unknown>
+    const body = upperBdFields((await request.json()) as Record<string, unknown>)
     const str = (val: unknown) => (typeof val === "string" ? val.trim() : val == null ? "" : String(val).trim())
 
     const companyName = str(body.companyName) || existing.companyName

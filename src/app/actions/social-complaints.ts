@@ -124,7 +124,7 @@ export async function updateSocialComplaint(
       },
     })
 
-    revalidatePath("/business-development/customer-care")
+    revalidatePath("/corporate/customer-care")
     return {
       success: true,
       data: {

@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { submitFlyTrapDailyForm } from "./actions"
 import { Loader2, CheckCircle2, CheckSquare } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { useMaintenanceFormElementDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 
@@ -77,11 +78,10 @@ export function FTDMForm({ userName }: { userName: string }) {
 
         <div className="space-y-2">
           <label className="text-sm font-bold text-gray-700 uppercase tracking-wide">Checked By <span className="text-red-500">*</span></label>
-          <input
-            type="text"
+          <GmpStaffSelect
             name="checkedBy"
             required
-            defaultValue={userName}
+            defaultValue=""
             className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
           />
         </div>
@@ -123,6 +123,8 @@ export function FTDMForm({ userName }: { userName: string }) {
           <SignaturePadClient
             onSave={setSignature}
             label="Staff Signature *"
+            watchFieldName="checkedBy"
+            currentUserName={userName}
           />
         </div>
       </div>

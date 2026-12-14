@@ -90,12 +90,12 @@ export function ManualComplaintModal({
 
     const platformToSave =
       customerPlatform === "Other (Please Specify)"
-        ? customPlatform.trim()
+        ? customPlatform.trim().toUpperCase()
         : customerPlatform
 
     const picToSave =
       picHandling === "Other" && customPic.trim()
-        ? customPic.trim()
+        ? customPic.trim().toUpperCase()
         : picHandling
 
     setIsSubmitting(true)
@@ -266,6 +266,7 @@ export function ManualComplaintModal({
                 <div className="relative">
                   <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    data-keep-case
                     type="text"
                     placeholder="e.g. @sitiaminah_99 or order link"
                     value={customerSocials}

@@ -2,6 +2,8 @@ import { cache } from "react"
 import { unstable_cache, revalidateTag } from "next/cache"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { isAllowedGmpStaffNameFromDb } from "@/lib/gmpStaffServer"
 
 // Dedupes auth() across every call within a single request's render tree.
 export const getSession = cache(async () => auth())
@@ -13,6 +15,7 @@ export const FORM_MODULES = [
   "GMP_FORMS",
   "GMP_REPORTS",
   "GMP_SUMMARY",
+  "GMP_STAFF_SETTINGS",
   "MAINTENANCE_FORMS",
   "MAINTENANCE_DASHBOARD",
   "MAINTENANCE_REPORTS",
@@ -79,7 +82,7 @@ export type AccessInfo = {
 const USER_ACCESS_CACHE_TAG = "user-access"
 
 async function fetchDbUserAccess(userId: string) {
-  return prisma.user.findUnique({
+  const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       name: true,
@@ -87,16 +90,28 @@ async function fetchDbUserAccess(userId: string) {
       modules: true,
       unitId: true,
       signatureUrl: true,
+      password: true,
       branch: { select: { name: true } },
       unit: { select: { name: true } },
     },
   })
+  if (!user) return null
+  return {
+    name: user.name,
+    role: user.role,
+    modules: user.modules,
+    unitId: user.unitId,
+    signatureUrl: user.signatureUrl,
+    branch: user.branch,
+    unit: user.unit,
+    isDisabled: !user.password || user.password.startsWith("!DISABLED_"),
+  }
 }
 
 function getCachedDbUserAccess(userId: string) {
   return unstable_cache(
     () => fetchDbUserAccess(userId),
-    ["user-access-v1", userId],
+    ["user-access-v2", userId],
     {
       revalidate: 300,
       tags: [USER_ACCESS_CACHE_TAG, `${USER_ACCESS_CACHE_TAG}:${userId}`],
@@ -127,22 +142,22 @@ export const getAccessInfo = cache(async (): Promise<AccessInfo | null> => {
   if (!session?.user?.id) return null
 
   const dbUser = await getCachedDbUserAccess(session.user.id)
+  if (!dbUser || dbUser.isDisabled) return null
 
   const isSuperAdmin =
-    dbUser?.role === "SUPERADMIN" ||
-    dbUser?.unit?.name === "Information Technology" ||
-    session.user.role === "SUPERADMIN"
+    dbUser.role === "SUPERADMIN" ||
+    dbUser.unit?.name === "Information Technology"
 
   return {
     userId: session.user.id,
-    role: dbUser?.role || session.user.role,
+    role: dbUser.role,
     isSuperAdmin,
-    modules: dbUser?.modules || [],
-    branchName: dbUser?.branch?.name || (session.user as any).branchName || null,
-    unitId: dbUser?.unitId || null,
-    unitName: dbUser?.unit?.name || (session.user as any).unitName || null,
-    name: dbUser?.name || session.user.name || null,
-    signatureUrl: dbUser?.signatureUrl || null,
+    modules: dbUser.modules || [],
+    branchName: dbUser.branch?.name || (session.user as any).branchName || null,
+    unitId: dbUser.unitId || null,
+    unitName: dbUser.unit?.name || (session.user as any).unitName || null,
+    name: dbUser.name || session.user.name || null,
+    signatureUrl: dbUser.signatureUrl || null,
   }
 })
 
@@ -243,10 +258,12 @@ export function canAccessProductionChatbot(access: AccessInfo | null): boolean {
 export const GMP_FORMS_MODULES = ["GMP_FORMS", "MAINTENANCE_FORMS"]
 export const GMP_REPORTS_MODULES = ["GMP_REPORTS", "MAINTENANCE_REPORTS"]
 export const GMP_SUMMARY_MODULES = ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"]
+export const GMP_STAFF_SETTINGS_MODULE = "GMP_STAFF_SETTINGS"
 export const GMP_ALL_MODULES = [
   ...GMP_FORMS_MODULES,
   ...GMP_REPORTS_MODULES,
   ...GMP_SUMMARY_MODULES,
+  GMP_STAFF_SETTINGS_MODULE,
   "RETENTION_SAMPLE_MANAGE",
   "PALLET_LEDGER",
 ]
@@ -264,6 +281,131 @@ export function canAccessGmpReports(access: AccessInfo | null): boolean {
 export function canAccessGmpSummary(access: AccessInfo | null): boolean {
   if (!access) return false
   return access.isSuperAdmin || hasAnyModule(access, GMP_SUMMARY_MODULES)
+}
+
+export function canManageGmpStaffSettings(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(GMP_STAFF_SETTINGS_MODULE)
+}
+
+/**
+ * Shared server-action authorization guard for GMP maintenance forms.
+ */
+export async function requireGmpFormActionAccess(): Promise<
+  { authorized: true; access: AccessInfo } | { authorized: false; error: string }
+> {
+  const access = await getAccessInfo()
+  if (!access) {
+    return { authorized: false, error: "Unauthorized. Please log in first." }
+  }
+  if (!canAccessGmpForms(access)) {
+    return { authorized: false, error: "Forbidden: GMP form access required." }
+  }
+  return { authorized: true, access }
+}
+
+/**
+ * Shared read guard for GMP form/report actions (allows forms, reports, and summary users).
+ */
+export async function requireGmpReadAccess(): Promise<
+  { authorized: true; access: AccessInfo } | { authorized: false; error: string }
+> {
+  const access = await getAccessInfo()
+  if (!access) {
+    return { authorized: false, error: "Unauthorized. Please log in first." }
+  }
+  if (!canAccessGmpForms(access) && !canAccessGmpReports(access) && !canAccessGmpSummary(access)) {
+    return { authorized: false, error: "Forbidden: GMP access required." }
+  }
+  return { authorized: true, access }
+}
+
+const MAX_SIGNATURE_DATA_URI_LENGTH = 3_000_000
+const API_SIGNATURE_PATH_REGEX =
+  /^\/api\/users\/([^/?#]+)\/signature(?:\?(?:v|t)=([a-zA-Z0-9_-]+))?$/
+
+/**
+ * Verifies submitted signature integrity:
+ * - Preserves an unchanged persisted DB signature when editing existing records
+ * - Accepts manual PNG canvas captures (`data:image/png;base64,...`)
+ * - Rejects `/api/users/<id>/signature` profile URLs unless `<id>` matches selected staff
+ */
+export async function verifySignatureSignerMatchesStaff(
+  signatureValue: string | null | undefined,
+  staffName: string,
+  existingPersistedSignature?: string | null
+): Promise<boolean> {
+  if (!signatureValue) return false
+  const sig = signatureValue.trim()
+  if (!sig) return false
+
+  if (existingPersistedSignature && sig === existingPersistedSignature.trim()) {
+    return true
+  }
+
+  if (sig.startsWith("data:image/png;base64,")) {
+    return sig.length <= MAX_SIGNATURE_DATA_URI_LENGTH
+  }
+
+  const match = API_SIGNATURE_PATH_REGEX.exec(sig)
+  if (!match) return false
+
+  const signerUserId = match[1]
+  const signer = await prisma.user.findUnique({
+    where: { id: signerUserId },
+    select: { name: true },
+  })
+  if (!signer?.name) return false
+
+  return isSelectedStaffCurrentUser(staffName, signer.name)
+}
+
+/**
+ * Unified server-side validation for GMP operator attribution & signature binding.
+ * Enforces 22-name roster (or DB-loaded legacy fallback on edit) and blocks
+ * submitting another colleague's profile signature URL.
+ */
+export async function validateGmpStaffSubmission(opts: {
+  staffName: string | null | undefined
+  fieldLabel: string
+  signatureValue: string | null | undefined
+  requireSignature?: boolean
+  existingStaffName?: string | null
+  existingSignature?: string | null
+}): Promise<{ valid: true; trimmedStaffName: string } | { valid: false; error: string }> {
+  const trimmedStaffName = (opts.staffName || "").trim()
+  if (!trimmedStaffName) {
+    return { valid: false, error: `${opts.fieldLabel} is required.` }
+  }
+
+  if (!(await isAllowedGmpStaffNameFromDb(trimmedStaffName, opts.existingStaffName))) {
+    return {
+      valid: false,
+      error: `Invalid ${opts.fieldLabel} selection. Please choose a staff member from the approved dropdown list.`,
+    }
+  }
+
+  const submittedSig = (opts.signatureValue || "").trim()
+  const effectiveSig = submittedSig || (opts.existingSignature || "").trim()
+  if (opts.requireSignature !== false && !effectiveSig) {
+    return { valid: false, error: "Digital signature is required." }
+  }
+
+  if (effectiveSig) {
+    const signerValid = await verifySignatureSignerMatchesStaff(
+      effectiveSig,
+      trimmedStaffName,
+      opts.existingSignature
+    )
+    if (!signerValid) {
+      return {
+        valid: false,
+        error: "Profile signature does not match selected staff name. Please sign manually.",
+      }
+    }
+  }
+
+  return { valid: true, trimmedStaffName }
 }
 
 export const PROCUREMENT_MODULES = [

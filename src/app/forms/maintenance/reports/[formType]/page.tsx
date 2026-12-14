@@ -7,6 +7,8 @@ import { getMonthlyMaintenanceReport } from "@/app/actions/maintenance-reports"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { ArrowLeft, Printer, RefreshCw } from "lucide-react"
 import { SECTION_TASKS } from "../../cleaning/CleaningForm"
+import { getGmpStaffInitial } from "@/lib/gmpStaff"
+import { useGmpStaff } from "@/components/ui/GmpStaffProvider"
 
 const getCleaningMetadata = (sec: string) => {
   switch (sec) {
@@ -33,15 +35,6 @@ const getCleaningMetadata = (sec: string) => {
   }
 }
 
-const formatInitial = (name?: string | null): string => {
-  if (!name) return "-"
-  const trimmed = name.trim().toUpperCase()
-  if (trimmed === "AYU" || trimmed === "AY") return "AY"
-  if (trimmed.includes("FASIHA") || trimmed === "FH" || trimmed === "FS") return "FH"
-  if (trimmed.includes("ISKANDAR") || trimmed === "IZ" || trimmed === "MIZ") return "IZ"
-  if (trimmed.length <= 3) return trimmed
-  return trimmed.split(/\s+/).filter(w => !['BIN', 'BINTI', 'BT', 'B.'].includes(w)).map(w => w[0]).join('').slice(0, 3)
-}
 
 const getShiftRank = (shift?: string | null): number => {
   const s = (shift || "").trim().toLowerCase()
@@ -61,6 +54,8 @@ export default function MaintenanceMonthlyReportPage() {
   const params = useParams()
   const router = useRouter()
   const formType = params?.formType as string
+  const { initialsByUpper } = useGmpStaff()
+  const formatInitial = (name: string) => getGmpStaffInitial(name, initialsByUpper)
 
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
@@ -261,16 +256,14 @@ export default function MaintenanceMonthlyReportPage() {
                   <option value="auto-scrambler">Auto Scrambler Area</option>
                 </select>
 
-                {selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv" && (
-                  <select
-                    value={selectedLine}
-                    onChange={(e) => setSelectedLine(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none"
-                  >
-                    <option value="Line 1">Line 1</option>
-                    <option value="Line 2">Line 2</option>
-                  </select>
-                )}
+                <select
+                  value={selectedLine}
+                  onChange={(e) => setSelectedLine(e.target.value)}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none"
+                >
+                  <option value="Line 1">LINE 1 (800ML)</option>
+                  <option value="Line 2">LINE 2 (425ML)</option>
+                </select>
               </>
             )}
 
@@ -333,7 +326,7 @@ export default function MaintenanceMonthlyReportPage() {
               MONTH: <span className="underline ml-1 px-4">{monthNames[month - 1]}</span>
               {formType === "cleaning" && (
                 <span className="ml-6">
-                  KAWASAN / AREA: <span className="underline ml-1 px-4">{selectedSection.replace('-', ' ').toUpperCase()} {selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv" ? `(${selectedLine.toUpperCase()})` : ""}</span>
+                  KAWASAN / AREA: <span className="underline ml-1 px-4">{selectedSection.replace('-', ' ').toUpperCase()} ({selectedLine === "Line 1" ? "LINE 1 - 800ML" : selectedLine === "Line 2" ? "LINE 2 - 425ML" : selectedLine.toUpperCase()})</span>
                 </span>
               )}
             </div>
@@ -823,8 +816,10 @@ export default function MaintenanceMonthlyReportPage() {
                 {/* 7. CLEANING INSPECTION RECORDS */}
                 {formType === "cleaning" && (() => {
                   const tasks = SECTION_TASKS[selectedSection] || []
-                  const isLineApplicable = selectedSection !== "meeting-changing" && selectedSection !== "filtration-uv"
-                  const filteredData = reportData.filter(r => r.section === selectedSection && (!isLineApplicable || r.line === selectedLine))
+                  const filteredData = reportData.filter(r =>
+                    r.section === selectedSection &&
+                    (r.line === selectedLine || (selectedLine === "Line 1" && !r.line))
+                  )
 
                   return (
                     <>

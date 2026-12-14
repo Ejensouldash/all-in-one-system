@@ -1,12 +1,12 @@
 /* eslint-disable jsx-a11y/alt-text */
+// Reproduces the company's controlled (ISO) ADVANCE FORM. Positions, wording and rules are measured
+// from the approved template: do not restyle it or add fields that are not on the paper form.
 import React from "react"
 import { Document, Page, Text, View, Image, StyleSheet } from "@react-pdf/renderer"
-import { BD_COMPANY_ENTITIES, type BdCompanyEntityCode } from "@/lib/business-development/constants"
+import { formatNumber, upper, wholeWords } from "@/lib/pdf/bdIsoFormat"
 
 export type BdAdvancePdfData = {
   referenceNo: string
-  companyEntity: string
-  submissionMode: string
   requesterName: string
   staffNo?: string | null
   icNo?: string | null
@@ -15,33 +15,25 @@ export type BdAdvancePdfData = {
   division?: string | null
   department: string
   deptCode?: string | null
-  eventName?: string | null
   destination: string
-  activityDateFrom: string
-  activityDateTo: string
+  activityDate: string
   personLabel?: string | null
   accommodationAmount: number
+  accommodationNote?: string | null
   mealAllowanceTotal: number
   tollParkingAmount: number
+  tollParkingNote?: string | null
   petrolDieselAmount: number
+  petrolDieselNote?: string | null
   sampleAllocationAmount: number
   otherAmount: number
   totalAmount: number
-  requiresCooApproval: boolean
   remarks?: string | null
-  status: string
-  submittedAt: string
+  requestedAt: string
   requesterSignature?: string | null
   hodApproverName?: string | null
   hodSignature?: string | null
   hodApprovedAt?: string | null
-  cooApproverName?: string | null
-  cooSignature?: string | null
-  cooApprovedAt?: string | null
-  financeProcessorName?: string | null
-  financeProcessedAt?: string | null
-  cashReceivedBy?: string | null
-  cashReceivedAt?: string | null
   participants: Array<{
     staffName: string
     dailyRate: number
@@ -52,496 +44,274 @@ export type BdAdvancePdfData = {
   logoUrl?: string
 }
 
+const BOLD = "Helvetica-Bold"
+const INK = "#000000"
+const SHADE = "#c4c4c4"
+const THICK = 1.4
+const THIN = 0.7
+
+const ROW_HEIGHT = 14.45
+const TEMPLATE_ROWS = 16
+const MIN_REMARK_ROWS = 3
+
 const styles = StyleSheet.create({
-  page: {
-    padding: 28,
-    fontSize: 9,
-    fontFamily: "Helvetica",
-    color: "#0f172a",
-    backgroundColor: "#ffffff",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: 2,
-    borderBottomColor: "#0284c7",
-    paddingBottom: 10,
-    marginBottom: 12,
-  },
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  logo: {
-    width: 36,
-    height: 36,
-    objectFit: "contain",
-  },
-  companyName: {
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-  },
-  docSubtitle: {
-    fontSize: 8.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0284c7",
-    marginTop: 2,
-    letterSpacing: 0.6,
-  },
-  metaBox: {
-    alignItems: "flex-end",
-  },
-  badge: {
-    backgroundColor: "#e0f2fe",
-    color: "#0369a1",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    fontSize: 8,
-    fontFamily: "Helvetica-Bold",
-    marginBottom: 4,
-  },
-  metaText: {
-    fontSize: 8,
-    color: "#475569",
-    marginTop: 1,
-  },
-  infoGrid: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    marginBottom: 12,
-  },
-  infoRow: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
-  },
-  infoRowLast: {
-    flexDirection: "row",
-  },
-  infoLabel: {
-    width: "16%",
-    backgroundColor: "#f8fafc",
-    padding: 5,
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8,
-    borderRightWidth: 1,
-    borderRightColor: "#cbd5e1",
-    color: "#334155",
-  },
-  infoValue: {
-    width: "34%",
-    padding: 5,
-    fontSize: 8.5,
-    borderRightWidth: 1,
-    borderRightColor: "#cbd5e1",
-  },
-  infoValueRight: {
-    width: "34%",
-    padding: 5,
-    fontSize: 8.5,
-  },
-  sectionTitle: {
-    fontSize: 9.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-    marginBottom: 5,
-    marginTop: 4,
-  },
-  table: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    marginBottom: 12,
-  },
+  page: { paddingTop: 56, paddingBottom: 22, fontSize: 8.2, fontFamily: "Helvetica", color: INK, backgroundColor: "#ffffff" },
+  logo: { width: 230.6, height: 60.5, marginLeft: 198.4 },
+  title: { fontFamily: BOLD, fontSize: 10.2, textAlign: "center", marginTop: -7.5, marginLeft: 4 },
+  fields: { marginTop: 24.5, marginLeft: 51 },
+  fieldRow: { flexDirection: "row", alignItems: "flex-end", minHeight: 14.6 },
+  fieldLabel: { fontFamily: BOLD, paddingBottom: 2.2 },
+  fieldColon: { paddingBottom: 2.2 },
+  fieldValue: { borderBottomWidth: THIN, borderBottomColor: INK, paddingLeft: 1.8, paddingBottom: 2.6 },
+  sectionA: { fontFamily: BOLD, fontSize: 7.5, marginTop: 14.5, marginLeft: 51.4, marginBottom: 7 },
+  table: { marginLeft: 32.3, width: 530.8, fontSize: 7.5 },
   tableHead: {
     flexDirection: "row",
-    backgroundColor: "#0f172a",
-    color: "#ffffff",
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8.5,
+    height: 15.6,
+    backgroundColor: SHADE,
+    borderWidth: THICK,
+    borderColor: INK,
+    fontFamily: BOLD,
   },
-  thNo: { width: "8%", padding: 6, borderRightWidth: 1, borderRightColor: "#334155" },
-  thDetails: { width: "72%", padding: 6, borderRightWidth: 1, borderRightColor: "#334155" },
-  thAmount: { width: "20%", padding: 6, textAlign: "right" },
-  bannerRow: {
-    backgroundColor: "#f0f9ff",
-    padding: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
-  },
-  bannerText: {
-    fontSize: 8.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0369a1",
-  },
-  tr: {
+  headNo: { width: 17.6, borderRightWidth: THIN, borderRightColor: INK, justifyContent: "center", alignItems: "center" },
+  headDetails: { width: 431.5, paddingRight: 91, justifyContent: "center", alignItems: "center" },
+  headAmount: { flex: 1, borderLeftWidth: THICK, borderLeftColor: INK, justifyContent: "center", alignItems: "center" },
+  row: {
     flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    borderLeftWidth: THICK,
+    borderLeftColor: INK,
+    borderRightWidth: THICK,
+    borderRightColor: INK,
+    borderBottomWidth: THIN,
+    borderBottomColor: INK,
   },
-  tdNo: { width: "8%", padding: 5, borderRightWidth: 1, borderRightColor: "#e2e8f0" },
-  tdDetails: { width: "72%", padding: 5, borderRightWidth: 1, borderRightColor: "#e2e8f0" },
-  tdAmount: { width: "20%", padding: 5, textAlign: "right", fontFamily: "Helvetica-Bold" },
-  remarksBox: {
-    backgroundColor: "#fffbeb",
-    padding: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
+  cellNo: { width: 17.6, borderRightWidth: THIN, borderRightColor: INK, alignItems: "center", justifyContent: "center" },
+  cellDetails: { width: 431.5, flexDirection: "row", alignItems: "center" },
+  cellAmount: {
+    flex: 1,
+    borderLeftWidth: THICK,
+    borderLeftColor: INK,
+    paddingRight: 2.8,
+    alignItems: "flex-end",
+    justifyContent: "center",
   },
-  remarksText: {
-    fontSize: 8,
-    color: "#92400e",
-    lineHeight: 1.4,
-  },
-  totalRow: {
-    flexDirection: "row",
-    backgroundColor: "#e0f2fe",
-  },
-  totalLabel: {
-    width: "80%",
-    padding: 7,
-    textAlign: "right",
-    fontFamily: "Helvetica-Bold",
-    fontSize: 9.5,
-    borderRightWidth: 1,
-    borderRightColor: "#cbd5e1",
-  },
+  itemLabel: { width: 78, marginLeft: 54.5 },
+  itemDetail: { flex: 1, paddingRight: 6, paddingVertical: 1 },
+  bannerText: { paddingLeft: 1.6, paddingRight: 6, paddingVertical: 1 },
+  totalRow: { flexDirection: "row", height: 13.2 },
+  totalLabel: { width: 450.5, paddingRight: 25.5, alignItems: "flex-end", justifyContent: "center" },
   totalValue: {
-    width: "20%",
-    padding: 7,
-    textAlign: "right",
-    fontFamily: "Helvetica-Bold",
-    fontSize: 10,
-    color: "#0f172a",
-  },
-  termsBox: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    padding: 8,
-    marginBottom: 12,
-    backgroundColor: "#f8fafc",
-  },
-  termItem: {
-    fontSize: 8,
-    color: "#334155",
-    marginBottom: 3,
-  },
-  sigGrid: {
-    flexDirection: "row",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    marginBottom: 10,
-  },
-  sigCol: {
     flex: 1,
-    borderRightWidth: 1,
-    borderRightColor: "#cbd5e1",
+    borderWidth: THICK,
+    borderTopWidth: 0,
+    borderColor: INK,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  sigColLast: {
-    flex: 1,
-  },
+  sectionB: { fontFamily: BOLD, fontSize: 7.5, marginLeft: 54.2 },
+  term: { flexDirection: "row", marginLeft: 54.2, marginBottom: 3.3, fontSize: 6.6 },
+  sigTable: { marginLeft: 52.8, width: 514, fontSize: 7.5, borderWidth: THICK, borderColor: INK },
   sigHead: {
-    backgroundColor: "#0f172a",
-    color: "#ffffff",
-    padding: 5,
-    fontSize: 8,
-    fontFamily: "Helvetica-Bold",
-  },
-  sigBody: {
-    padding: 7,
-    minHeight: 74,
-    justifyContent: "space-between",
-  },
-  sigImage: {
-    height: 30,
-    width: 90,
-    objectFit: "contain",
-    marginBottom: 4,
-  },
-  sigLine: {
-    fontSize: 7.5,
-    color: "#334155",
-    marginTop: 2,
-  },
-  accountsBox: {
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-  },
-  accountsHead: {
-    backgroundColor: "#f1f5f9",
-    padding: 5,
-    fontSize: 8,
-    fontFamily: "Helvetica-Bold",
-    borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
-  },
-  accountsRow: {
     flexDirection: "row",
+    height: 11.5,
+    backgroundColor: SHADE,
+    borderBottomWidth: THIN,
+    borderBottomColor: INK,
+    fontFamily: BOLD,
   },
-  accountsCell: {
-    flex: 1,
-    padding: 6,
-    fontSize: 8,
-    borderRightWidth: 1,
-    borderRightColor: "#cbd5e1",
-  },
-  accountsCellLast: {
-    flex: 1,
-    padding: 6,
-    fontSize: 8,
-  },
-  footer: {
-    position: "absolute",
-    bottom: 18,
-    left: 28,
-    right: 28,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    fontSize: 7.5,
-    color: "#64748b",
-    borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
-    paddingTop: 5,
-  },
+  sigRow: { flexDirection: "row" },
+  sigLabel: { width: 52.3, borderRightWidth: THIN, borderRightColor: INK, alignItems: "center", justifyContent: "center" },
+  sigRequested: { width: 159.2, borderRightWidth: THIN, borderRightColor: INK, alignItems: "center", justifyContent: "center" },
+  sigEndorsed: { width: 143.2, borderRightWidth: THIN, borderRightColor: INK, alignItems: "center", justifyContent: "center" },
+  sigHeadCell: { borderRightWidth: 0 },
+  sigImage: { height: 36, width: 120, objectFit: "contain" },
+  signedName: { fontFamily: BOLD, textAlign: "center", paddingHorizontal: 4, paddingVertical: 2 },
+  cashRow: { flexDirection: "row", alignItems: "flex-end", fontFamily: BOLD, fontSize: 7.5, marginLeft: 55.7 },
+  thickRule: { marginLeft: 54, width: 513.5, height: 2.2, backgroundColor: INK, marginTop: 10.5 },
+  accounts: { fontFamily: BOLD, fontSize: 7.5, marginLeft: 56, marginTop: 11.5 },
 })
 
-function rm(val: number) {
-  return Number(val || 0).toLocaleString("en-MY", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
+type Row = {
+  no?: string
+  banner?: { label: string; text: string }
+  label?: string
+  labelBold?: boolean
+  detail?: string
+  amount?: number | null
 }
 
-export function BdAdvancePdfDocument({ data }: { data: BdAdvancePdfData }) {
-  const entity =
-    BD_COMPANY_ENTITIES[(data.companyEntity as BdCompanyEntityCode) || "BOMSB"] ||
-    BD_COMPANY_ENTITIES.BOMSB
+function buildRows(data: BdAdvancePdfData): Row[] {
+  const amountOrBlank = (value: number) => (value > 0 ? value : null)
+  const blank: Row = {}
 
-  const expenseRows: Array<{ no: string; label: string; amount: number }> = []
-  let idx = 1
-
-  if (data.submissionMode === "TEAM_EVENT" && data.participants.length > 0) {
-    data.participants.forEach((p, pIdx) => {
-      expenseRows.push({
-        no: pIdx === 0 ? String(idx++) : "",
-        label:
-          pIdx === 0
-            ? `MEAL ALLOWANCE: ${p.staffName} (RM${p.dailyRate} x ${p.daysCount} DAYS)${p.remarks ? ` — ${p.remarks}` : ""}`
-            : `${p.staffName} (RM${p.dailyRate} x ${p.daysCount} DAYS)${p.remarks ? ` — ${p.remarks}` : ""}`,
+  const meals: Row[] = data.participants.length
+    ? data.participants.map((p) => ({
+        detail: `${upper(p.staffName)} (RM${p.dailyRate} X ${p.daysCount} DAYS)${p.remarks ? ` ${upper(p.remarks)}` : ""}`,
         amount: p.amount,
-      })
-    })
-  } else if (data.mealAllowanceTotal > 0) {
-    expenseRows.push({
-      no: String(idx++),
-      label: "MEAL ALLOWANCE",
-      amount: data.mealAllowanceTotal,
-    })
-  }
+      }))
+    : [{ amount: amountOrBlank(data.mealAllowanceTotal) }]
+  meals[0] = { ...meals[0], no: "2", label: "MEAL ALLOWANCE:" }
 
-  if (data.accommodationAmount > 0) {
-    expenseRows.push({
-      no: String(idx++),
-      label: "ACCOMMODATION / HOTEL",
-      amount: data.accommodationAmount,
-    })
-  }
-  if (data.tollParkingAmount > 0 || data.petrolDieselAmount > 0) {
-    const parts = [
-      data.tollParkingAmount > 0 ? `TOLL / PARKING: RM ${rm(data.tollParkingAmount)}` : "",
-      data.petrolDieselAmount > 0 ? `PETROL / DIESEL: RM ${rm(data.petrolDieselAmount)}` : "",
-    ]
-      .filter(Boolean)
-      .join(" | ")
-    expenseRows.push({
-      no: String(idx++),
-      label: `TOLL | PARKING | PETROL (${parts})`,
-      amount: data.tollParkingAmount + data.petrolDieselAmount,
-    })
-  }
+  const remarks: Row[] = []
   if (data.sampleAllocationAmount > 0) {
-    expenseRows.push({
-      no: String(idx++),
-      label: "SAMPLE PURCHASE ALLOCATION (SUBJECT TO COO APPROVAL)",
-      amount: data.sampleAllocationAmount,
-    })
+    remarks.push({ detail: "ALLOCATION TO BUY SAMPLE PRODUCTS", amount: data.sampleAllocationAmount })
   }
-  if (data.otherAmount > 0) {
-    expenseRows.push({
-      no: String(idx++),
-      label: "OTHER ALLOCATED EXPENSES",
-      amount: data.otherAmount,
-    })
+  if (data.otherAmount > 0) remarks.push({ detail: "OTHERS", amount: data.otherAmount })
+  for (const line of upper(data.remarks).split(/\r?\n/)) {
+    if (line.trim()) remarks.push({ detail: line.trim() })
   }
+  while (remarks.length < MIN_REMARK_ROWS) remarks.push({})
+  remarks[0] = { ...remarks[0], no: "5", label: "REMARKS", labelBold: true }
+
+  return [
+    { banner: { label: "DATE:", text: data.activityDate } },
+    { banner: { label: "PLACE:", text: upper(data.destination) } },
+    { banner: { label: "PERSON:", text: upper(data.personLabel || data.requesterName) } },
+    blank,
+    { no: "1", label: "ACCOMMODATION", detail: upper(data.accommodationNote), amount: amountOrBlank(data.accommodationAmount) },
+    blank,
+    ...meals,
+    blank,
+    { no: "3", label: "TOLL | PARKING", detail: upper(data.tollParkingNote), amount: amountOrBlank(data.tollParkingAmount) },
+    blank,
+    { no: "4", label: "PETROL | DIESEL", detail: upper(data.petrolDieselNote), amount: amountOrBlank(data.petrolDieselAmount) },
+    blank,
+    ...remarks,
+  ]
+}
+
+function Field({ label, value, widths }: { label: string; value?: string | null; widths: [number, number, number] }) {
+  return (
+    <View style={styles.fieldRow}>
+      <Text style={[styles.fieldLabel, { width: widths[0] }]}>{label}</Text>
+      <Text style={[styles.fieldColon, { width: widths[1] }]}>:</Text>
+      <Text style={[styles.fieldValue, { width: widths[2] }]}>{upper(value) || " "}</Text>
+    </View>
+  )
+}
+
+const LEFT_FIELD: [number, number, number] = [53, 22, 167.6]
+const RIGHT_FIELD: [number, number, number] = [64.7, 16, 158]
+
+export function BdAdvancePdfDocument({ data }: { data: BdAdvancePdfData }) {
+  const rows = buildRows(data)
+  const isLong = rows.length > TEMPLATE_ROWS
+  // A large team squeezes the rows, and then the blank space around section B, so the form stays on
+  // one page. Past that point it runs on to a second page.
+  const rowHeight = isLong ? Math.max(10.4, (ROW_HEIGHT * TEMPLATE_ROWS + 20) / rows.length) : ROW_HEIGHT
+  const gap = (normal: number, tight: number) => (isLong ? tight : normal)
 
   return (
-    <Document>
+    <Document title={data.referenceNo}>
       <Page size="A4" orientation="portrait" style={styles.page}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.brandRow}>
-            {data.logoUrl ? <Image src={data.logoUrl} style={styles.logo} /> : null}
-            <View>
-              <Text style={styles.companyName}>{entity.legalName}</Text>
-              <Text style={styles.docSubtitle}>ADVANCE FORM — SYSTEM RECORD</Text>
+        {data.logoUrl ? <Image src={data.logoUrl} style={styles.logo} /> : <View style={styles.logo} />}
+        <Text style={styles.title}>ADVANCE FORM</Text>
+
+        <View style={styles.fields}>
+          {([
+            ["NAME", data.requesterName, "STAFF NO.", data.staffNo],
+            ["POSITION", data.position, "DIVISION", data.division],
+            ["NRIC NO.", data.icNo, "DEPARTMENT", data.department],
+            ["TEL NO.", data.phone, "DEPT. CODE", data.deptCode || data.department],
+          ] as const).map(([leftLabel, leftValue, rightLabel, rightValue]) => (
+            <View key={leftLabel} style={{ flexDirection: "row", alignItems: "flex-end" }}>
+              <View style={{ width: 272.3 }}><Field label={leftLabel} value={leftValue} widths={LEFT_FIELD} /></View>
+              <Field label={rightLabel} value={rightValue} widths={RIGHT_FIELD} />
             </View>
-          </View>
-          <View style={styles.metaBox}>
-            <Text style={styles.badge}>{data.eventName || data.referenceNo}</Text>
-            <Text style={styles.metaText}>Ref No.: {data.referenceNo}</Text>
-            <Text style={styles.metaText}>Application Date: {data.submittedAt}</Text>
-            {data.staffNo ? <Text style={styles.metaText}>Staff No.: {data.staffNo}</Text> : null}
-          </View>
+          ))}
         </View>
 
-        {/* Staff Information Grid */}
-        <View style={styles.infoGrid}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>NAME</Text>
-            <Text style={styles.infoValue}>{data.requesterName.toUpperCase()}</Text>
-            <Text style={styles.infoLabel}>STAFF NO.</Text>
-            <Text style={styles.infoValueRight}>{data.staffNo || "-"}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>POSITION</Text>
-            <Text style={styles.infoValue}>{data.position || "BUSINESS DEVELOPMENT"}</Text>
-            <Text style={styles.infoLabel}>DIVISION</Text>
-            <Text style={styles.infoValueRight}>{data.division || "BUSINESS DEVELOPMENT"}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>NRIC NO.</Text>
-            <Text style={styles.infoValue}>{data.icNo || "-"}</Text>
-            <Text style={styles.infoLabel}>DEPARTMENT</Text>
-            <Text style={styles.infoValueRight}>{data.department}</Text>
-          </View>
-          <View style={styles.infoRowLast}>
-            <Text style={styles.infoLabel}>TEL NO.</Text>
-            <Text style={styles.infoValue}>{data.phone || "-"}</Text>
-            <Text style={styles.infoLabel}>DEPT. CODE</Text>
-            <Text style={styles.infoValueRight}>{data.deptCode || data.department}</Text>
-          </View>
-        </View>
-
-        {/* Section A */}
-        <Text style={styles.sectionTitle}>A. REQUEST FOR ADVANCE</Text>
+        <Text style={styles.sectionA}>A.   REQUEST FOR ADVANCE</Text>
         <View style={styles.table}>
-          <View style={styles.tableHead}>
-            <Text style={styles.thNo}>NO</Text>
-            <Text style={styles.thDetails}>DETAILS OF ADVANCE</Text>
-            <Text style={styles.thAmount}>AMOUNT (RM)</Text>
+          <View style={styles.tableHead} fixed>
+            <View style={styles.headNo}><Text>NO</Text></View>
+            <View style={styles.headDetails}><Text>DETAILS OF ADVANCE</Text></View>
+            <View style={styles.headAmount}><Text>AMOUNT (RM)</Text></View>
           </View>
-          <View style={styles.bannerRow}>
-            <Text style={styles.bannerText}>
-              DATE: {data.activityDateFrom} – {data.activityDateTo} | PLACE: {data.destination.toUpperCase()} | PERSON:{" "}
-              {(data.personLabel || data.requesterName).toUpperCase()}
-            </Text>
+          {rows.map((row, i) => (
+            <View
+              key={i}
+              wrap={false}
+              style={[
+                styles.row,
+                { minHeight: rowHeight },
+                i === rows.length - 1 ? { borderBottomWidth: THICK } : {},
+              ]}
+            >
+              <View style={styles.cellNo}><Text>{row.no || ""}</Text></View>
+              <View style={styles.cellDetails}>
+                {row.banner ? (
+                  <Text style={styles.bannerText} hyphenationCallback={wholeWords}>
+                    <Text style={{ fontFamily: BOLD }}>{row.banner.label}</Text> {row.banner.text}
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={[styles.itemLabel, row.labelBold ? { fontFamily: BOLD } : {}]}>{row.label || ""}</Text>
+                    <Text style={styles.itemDetail} hyphenationCallback={wholeWords}>{row.detail || ""}</Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.cellAmount}>
+                <Text>{row.amount != null ? formatNumber(row.amount) : ""}</Text>
+              </View>
+            </View>
+          ))}
+          <View style={styles.totalRow} wrap={false}>
+            <View style={styles.totalLabel}><Text style={{ fontFamily: BOLD }}>TOTAL</Text></View>
+            <View style={styles.totalValue}><Text style={{ fontFamily: BOLD }}>{formatNumber(data.totalAmount)}</Text></View>
           </View>
+        </View>
 
-          {expenseRows.map((row, rIdx) => (
-            <View key={rIdx} style={styles.tr}>
-              <Text style={styles.tdNo}>{row.no}</Text>
-              <Text style={styles.tdDetails}>{row.label}</Text>
-              <Text style={styles.tdAmount}>{rm(row.amount)}</Text>
+        <View wrap={false}>
+          <Text style={[styles.sectionB, { marginTop: gap(31, 14), marginBottom: gap(8.5, 6) }]}>B.  TERMS AND CONDITIONS</Text>
+          {[
+            "I am responsible for the advance taken and will submit the relevant documents upon claims accordingly.",
+            "I confirm the accuracy of the above stated expenses and accept full responsibility for any matters relating to it.",
+            "A salary deduction will be effected upon failure to comply with the above conditions.",
+          ].map((term, i) => (
+            <View key={i} style={styles.term}>
+              <Text style={{ width: 10.8 }}>{i + 1}.</Text>
+              <Text>{term}</Text>
             </View>
           ))}
 
-          {data.remarks ? (
-            <View style={styles.remarksBox}>
-              <Text style={styles.remarksText}>REMARKS: {data.remarks}</Text>
+          <View style={[styles.sigTable, { marginTop: gap(8, 6) }]}>
+            <View style={styles.sigHead}>
+              <View style={styles.sigLabel} />
+              <View style={[styles.sigRequested, styles.sigHeadCell, { paddingLeft: 25 }]}><Text>REQUESTED BY</Text></View>
+              <View style={[styles.sigEndorsed, styles.sigHeadCell]}><Text>ENDORSED BY</Text></View>
+              <View style={{ flex: 1, paddingLeft: 20, justifyContent: "center" }}><Text>APPROVED BY</Text></View>
             </View>
-          ) : null}
-
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>TOTAL (RM)</Text>
-            <Text style={styles.totalValue}>{rm(data.totalAmount)}</Text>
-          </View>
-        </View>
-
-        {/* Section B */}
-        <Text style={styles.sectionTitle}>B. TERMS AND CONDITIONS</Text>
-        <View style={styles.termsBox}>
-          <Text style={styles.termItem}>
-            1. I am responsible for the advance taken and will submit the relevant documents upon claims accordingly.
-          </Text>
-          <Text style={styles.termItem}>
-            2. I confirm the accuracy of the above stated expenses and accept full responsibility for any matters relating to it.
-          </Text>
-          <Text style={styles.termItem}>
-            3. A salary deduction will be effected upon failure to comply with the above conditions.
-          </Text>
-        </View>
-
-        {/* Approval Signatures */}
-        <View style={styles.sigGrid}>
-          <View style={styles.sigCol}>
-            <Text style={styles.sigHead}>REQUESTED BY</Text>
-            <View style={styles.sigBody}>
-              {data.requesterSignature ? <Image src={data.requesterSignature} style={styles.sigImage} /> : <View style={{ height: 30 }} />}
-              <View>
-                <Text style={styles.sigLine}>NAME: {data.requesterName.toUpperCase()}</Text>
-                <Text style={styles.sigLine}>DATE: {data.submittedAt}</Text>
+            {/* APPROVED BY is signed by hand on the printed form, so the system never fills it in. */}
+            <View style={[styles.sigRow, { height: 40.5, borderBottomWidth: THIN, borderBottomColor: INK }]}>
+              <View style={styles.sigLabel}><Text>SIGNATURE</Text></View>
+              <View style={styles.sigRequested}>
+                {data.requesterSignature ? <Image src={data.requesterSignature} style={styles.sigImage} /> : null}
+              </View>
+              <View style={styles.sigEndorsed}>
+                {data.hodSignature ? <Image src={data.hodSignature} style={styles.sigImage} /> : null}
               </View>
             </View>
-          </View>
-
-          <View style={styles.sigCol}>
-            <Text style={styles.sigHead}>ENDORSED BY (HOD)</Text>
-            <View style={styles.sigBody}>
-              {data.hodSignature ? <Image src={data.hodSignature} style={styles.sigImage} /> : <View style={{ height: 30 }} />}
-              <View>
-                <Text style={styles.sigLine}>NAME: {(data.hodApproverName || "").toUpperCase()}</Text>
-                <Text style={styles.sigLine}>DATE: {data.hodApprovedAt || ""}</Text>
-              </View>
+            <View style={[styles.sigRow, { minHeight: 15, borderBottomWidth: THIN, borderBottomColor: INK }]}>
+              <View style={styles.sigLabel}><Text>NAME</Text></View>
+              <View style={styles.sigRequested}><Text style={styles.signedName}>{upper(data.requesterName)}</Text></View>
+              <View style={styles.sigEndorsed}><Text style={styles.signedName}>{upper(data.hodApproverName)}</Text></View>
+            </View>
+            <View style={[styles.sigRow, { height: 36 }]}>
+              <View style={styles.sigLabel}><Text>DATE</Text></View>
+              <View style={styles.sigRequested}><Text style={{ fontFamily: BOLD }}>{data.requestedAt}</Text></View>
+              <View style={styles.sigEndorsed}><Text style={{ fontFamily: BOLD }}>{data.hodApprovedAt || ""}</Text></View>
             </View>
           </View>
 
-          <View style={styles.sigColLast}>
-            <Text style={styles.sigHead}>
-              {data.requiresCooApproval ? "APPROVED BY (COO — SAMPLE)" : "APPROVED BY (FINANCE)"}
-            </Text>
-            <View style={styles.sigBody}>
-              {data.requiresCooApproval && data.cooSignature ? (
-                <Image src={data.cooSignature} style={styles.sigImage} />
-              ) : (
-                <View style={{ height: 30 }} />
-              )}
-              <View>
-                <Text style={styles.sigLine}>
-                  NAME:{" "}
-                  {data.requiresCooApproval
-                    ? (data.cooApproverName || "").toUpperCase()
-                    : (data.financeProcessorName || "").toUpperCase()}
-                </Text>
-                <Text style={styles.sigLine}>
-                  DATE: {data.requiresCooApproval ? data.cooApprovedAt || "" : data.financeProcessedAt || ""}
-                </Text>
-              </View>
-            </View>
+          <View style={[styles.cashRow, { marginTop: gap(56.5, 26) }]}>
+            <Text style={{ width: 89.2 }}>CASH  RECEIVED  BY :</Text>
+            <View style={{ width: 126.3, borderBottomWidth: THIN, borderBottomColor: INK }} />
+            <Text style={{ width: 37, marginLeft: 139.6 }}>DATE  :</Text>
+            <View style={{ width: 89.6, borderBottomWidth: THIN, borderBottomColor: INK }} />
           </View>
-        </View>
-
-        {/* Accounts Box */}
-        <View style={styles.accountsBox}>
-          <Text style={styles.accountsHead}>FOR ACCOUNTS DEPARTMENT USE ONLY</Text>
-          <View style={styles.accountsRow}>
-            <Text style={styles.accountsCell}>
-              FINANCE PROCESSED BY: {data.financeProcessorName || ""}
-            </Text>
-            <Text style={styles.accountsCellLast}>
-              DATE: {data.financeProcessedAt || ""}
-            </Text>
-          </View>
-        </View>
-
-        {/* Footer */}
-        <View style={styles.footer}>
-          <Text>
-            {entity.legalName} — Advance Form ({data.referenceNo}) • Status: {data.status}
-          </Text>
-          <Text>Page 1 of 1</Text>
+          <View style={styles.thickRule} />
+          <Text style={styles.accounts}>FOR ACCOUNTS DEPARTMENT USE ONLY</Text>
         </View>
       </Page>
     </Document>

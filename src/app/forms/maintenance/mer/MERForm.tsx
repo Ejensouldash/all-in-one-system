@@ -15,6 +15,8 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import {
@@ -65,7 +67,7 @@ export function MERForm({ userName }: { userName: string }) {
   const [inspectionTime, setInspectionTime] = useState(getCurrentTimeString())
   const [statuses, setStatuses] = useState<Record<MerEquipmentKey, MerEquipmentStatus>>(buildDefaultEquipmentStatuses)
   const [remarks, setRemarks] = useState("")
-  const [checkedBy, setCheckedBy] = useState(userName)
+  const [checkedBy, setCheckedBy] = useState("")
   const [signature, setSignature] = useState<string | null>(null)
 
   const [dayRecords, setDayRecords] = useState<ExistingMerRecord[]>([])
@@ -85,17 +87,17 @@ export function MERForm({ userName }: { userName: string }) {
         }
         setStatuses(nextStatuses)
         setRemarks(rec.remarks || "")
-        setCheckedBy(rec.checkedBy || userName)
+        setCheckedBy(rec.checkedBy || "")
         setSignature(rec.performedSignature || null)
       } else {
         setInspectionTime(getCurrentTimeString())
         setStatuses(buildDefaultEquipmentStatuses())
         setRemarks("")
-        setCheckedBy(userName)
+        setCheckedBy("")
         setSignature(null)
       }
     },
-    [userName]
+    []
   )
 
   const fetchDayRecords = useCallback(
@@ -172,7 +174,7 @@ export function MERForm({ userName }: { userName: string }) {
       if (v.inspectionTime) setInspectionTime(v.inspectionTime)
       if (v.statuses) setStatuses(v.statuses)
       if (typeof v.remarks === "string") setRemarks(v.remarks)
-      if (v.checkedBy) setCheckedBy(v.checkedBy)
+      if (v.checkedBy !== undefined) setCheckedBy(v.checkedBy || "")
     },
   })
 
@@ -545,12 +547,12 @@ export function MERForm({ userName }: { userName: string }) {
               <label className="text-xs font-black uppercase tracking-wider text-gray-500">
                 Checked By (Technician / Operator)
               </label>
-              <input
-                type="text"
+              <GmpStaffSelect
                 required
                 value={checkedBy}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold uppercase focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                onChange={setCheckedBy}
+                legacyValue={currentExisting?.checkedBy || null}
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
               />
               <p className="text-xs text-gray-500">
                 Supervisor verification and signature will be completed in GMP Summary after submission.
@@ -564,6 +566,7 @@ export function MERForm({ userName }: { userName: string }) {
               label="Checked By Digital Signature"
               onSave={(sig) => setSignature(sig)}
               savedSignatureUrl={currentExisting?.performedSignature || undefined}
+              autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
             />
           </div>
 

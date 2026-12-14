@@ -19,10 +19,13 @@ import {
   Loader2,
   FileText,
   Layers,
+  Upload,
 } from "lucide-react"
 import {
   DECISION_CATEGORY_LABELS,
   LAB_STATUS_LABELS,
+  QA_APPROVAL_LABELS,
+  QA_APPROVAL_SELECTABLE_VALUES,
   PRODUCT_SHEET_TABS,
   formatTodayDmy,
   inferDecisionCategory,
@@ -31,10 +34,12 @@ import {
   type ProductHoldReleaseKpi,
   type ProductHoldReleaseRow,
   type ProductLabStatusValue,
+  type ProductQaApprovalValue,
   type ProductSheetGroup,
 } from "@/lib/production/productHoldReleaseTypes"
 import { CoaDetailModal } from "./CoaDetailModal"
 import { CoaUploadModal } from "./CoaUploadModal"
+import { ExcelImportModal } from "./ExcelImportModal"
 
 interface ProductHoldReleaseClientProps {
   initialRows: ProductHoldReleaseRow[]
@@ -70,6 +75,20 @@ function labStatusBadgeClasses(status: ProductLabStatusValue) {
   }
 }
 
+const QA_APPROVAL_CLASSES: Record<ProductQaApprovalValue, string> = {
+  PENDING: "bg-white text-slate-400 border-slate-300",
+  PASS: "bg-emerald-100 text-emerald-900 border-emerald-400",
+  FAIL: "bg-red-100 text-red-900 border-red-400",
+}
+
+function formatAuditValue(field: string, value: string | null): string {
+  if (!value) return "(empty)"
+  if (field === "QA_APPROVAL" && value in QA_APPROVAL_LABELS) {
+    return value === "PENDING" ? "(not set)" : QA_APPROVAL_LABELS[value as ProductQaApprovalValue].toUpperCase()
+  }
+  return value
+}
+
 function labResultPillClasses(label: string) {
   const upper = (label || "").toUpperCase()
   if (upper.includes("PASS") || upper === "ND") {
@@ -82,11 +101,13 @@ function labResultPillClasses(label: string) {
 }
 
 type EditingCell =
+  | { rowKey: string; field: "totalPalletText" }
   | { rowKey: string; field: "dateVerifiedText" }
   | { rowKey: string; field: "decision" }
   | { rowKey: string; field: "qcCheckText" }
   | { rowKey: string; field: "labStatus" }
   | { rowKey: string; field: "labResultLabel" }
+  | { rowKey: string; field: "remarks" }
   | null
 
 interface PendingReleaseWarning {
@@ -112,6 +133,7 @@ export function ProductHoldReleaseClient({
   const [monthFilter, setMonthFilter] = useState<string>("ALL")
   const [decisionFilter, setDecisionFilter] = useState<ProductDecisionCategoryValue | "ALL">("ALL")
   const [labStatusFilter, setLabStatusFilter] = useState<ProductLabStatusValue | "ALL">("ALL")
+  const [qaFilter, setQaFilter] = useState<ProductQaApprovalValue | "ALL">("ALL")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
 
   const [refreshing, setRefreshing] = useState(false)
@@ -128,6 +150,7 @@ export function ProductHoldReleaseClient({
 
   // Modals
   const [uploadModalOpen, setUploadModalOpen] = useState(false)
+  const [excelImportOpen, setExcelImportOpen] = useState(false)
   const [coaDetailRow, setCoaDetailRow] = useState<ProductHoldReleaseRow | null>(null)
   const [shiftPopoverRow, setShiftPopoverRow] = useState<ProductHoldReleaseRow | null>(null)
   const [releaseWarning, setReleaseWarning] = useState<PendingReleaseWarning | null>(null)
@@ -170,16 +193,19 @@ export function ProductHoldReleaseClient({
       if (monthFilter !== "ALL" && !row.productionDate.startsWith(monthFilter)) return false
       if (decisionFilter !== "ALL" && row.decisionCategory !== decisionFilter) return false
       if (labStatusFilter !== "ALL" && row.labStatus !== labStatusFilter) return false
+      if (qaFilter !== "ALL" && row.qaApproval !== qaFilter) return false
       if (q) {
         const hay = [
           row.batchNo,
           row.sku,
           row.allocationType,
+          row.totalPalletText,
           row.decisionLabel,
           row.dateVerifiedText,
           row.qcCheckText,
           row.labResultLabel,
           row.labVendorName,
+          row.remarks,
           row.dateDisplay,
         ]
           .join(" ")
@@ -188,7 +214,7 @@ export function ProductHoldReleaseClient({
       }
       return true
     })
-  }, [allRows, searchQuery, weekFilter, monthFilter, decisionFilter, labStatusFilter])
+  }, [allRows, searchQuery, weekFilter, monthFilter, decisionFilter, labStatusFilter, qaFilter])
 
   const sheetCounts = useMemo(() => {
     const counts: Record<ProductSheetGroup, number> = {
@@ -295,6 +321,7 @@ export function ProductHoldReleaseClient({
   const patchRow = async (
     row: ProductHoldReleaseRow,
     patch: Partial<{
+      totalPalletText: string
       dateVerifiedText: string
       decisionCategory: ProductDecisionCategoryValue
       decisionLabel: string
@@ -303,6 +330,8 @@ export function ProductHoldReleaseClient({
       labSentDate: string | null
       labVendorName: string
       labResultLabel: string
+      qaApproval: ProductQaApprovalValue
+      remarks: string
     }>,
     note?: string,
   ) => {
@@ -330,6 +359,7 @@ export function ProductHoldReleaseClient({
             ? {
                 ...item,
                 recordId: rec.id,
+                totalPalletText: rec.totalPalletText ?? "",
                 dateVerifiedText: rec.dateVerifiedText ?? "",
                 decisionCategory: rec.decisionCategory,
                 decisionLabel: rec.decisionLabel,
@@ -338,6 +368,10 @@ export function ProductHoldReleaseClient({
                 labSentDate: rec.labSentDate ? String(rec.labSentDate).slice(0, 10) : null,
                 labVendorName: rec.labVendorName ?? "",
                 labResultLabel: rec.labResultLabel ?? "",
+                qaApproval: rec.qaApproval,
+                qaApprovedByName: rec.qaApprovedByName,
+                qaApprovedAt: rec.qaApprovedAt,
+                remarks: rec.remarks ?? "",
                 auditCount: item.auditCount + 1,
                 updatedByName: rec.updatedByName ?? item.updatedByName,
                 updatedAt: rec.updatedAt ?? new Date().toISOString(),
@@ -369,6 +403,13 @@ export function ProductHoldReleaseClient({
       const hasLabPass = labUpper.includes("PASS") || labUpper === "ND"
       if (!hasLabPass) {
         missing.push("Lab Result is not marked as COA PASSED / ND")
+      }
+      if (row.qaApproval !== "PASS") {
+        missing.push(
+          row.qaApproval === "FAIL"
+            ? "QA Approval is Not Passed"
+            : "QA Approval has not been marked Passed",
+        )
       }
       if (missing.length > 0) {
         setReleaseWarning({
@@ -406,7 +447,9 @@ export function ProductHoldReleaseClient({
     field: NonNullable<EditingCell>["field"],
   ) => {
     setEditingCell({ rowKey: row.rowKey, field })
-    if (field === "dateVerifiedText") {
+    if (field === "totalPalletText") {
+      setDraftText(row.totalPalletText)
+    } else if (field === "dateVerifiedText") {
       setDraftText(row.dateVerifiedText)
     } else if (field === "decision") {
       setDraftText(row.decisionLabel)
@@ -419,6 +462,8 @@ export function ProductHoldReleaseClient({
       setDraftLabVendor(row.labVendorName || "SGS (Malaysia) Sdn. Bhd.")
     } else if (field === "labResultLabel") {
       setDraftText(row.labResultLabel)
+    } else if (field === "remarks") {
+      setDraftText(row.remarks)
     }
   }
 
@@ -427,7 +472,8 @@ export function ProductHoldReleaseClient({
     weekFilter !== "ALL" ||
     monthFilter !== "ALL" ||
     decisionFilter !== "ALL" ||
-    labStatusFilter !== "ALL"
+    labStatusFilter !== "ALL" ||
+    qaFilter !== "ALL"
 
   return (
     <div className="space-y-5">
@@ -519,6 +565,15 @@ export function ProductHoldReleaseClient({
               Upload COA PDF (AI)
             </button>
 
+            <button
+              type="button"
+              onClick={() => setExcelImportOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-black uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              Upload Excel (.xlsx)
+            </button>
+
             <a
               href="/api/production/product-hold-release/export"
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider shadow-sm transition-colors"
@@ -551,13 +606,13 @@ export function ProductHoldReleaseClient({
             </button>
 
             <span className="text-[11px] font-semibold text-slate-500 hidden xl:inline">
-              Live source: Daily KAR from 01/10/2026 • Click any QC cell to edit inline
+              Live Daily KAR (from 01/10/2026) + Excel Imports • Click any QC cell to edit inline
             </span>
           </div>
         </div>
 
         {/* Filters Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 pt-2 border-t border-slate-100">
           <div className="relative lg:col-span-2">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -620,6 +675,19 @@ export function ProductHoldReleaseClient({
               </option>
             ))}
           </select>
+
+          <select
+            value={qaFilter}
+            onChange={(e) => setQaFilter(e.target.value as ProductQaApprovalValue | "ALL")}
+            className="px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-sky-500"
+          >
+            <option value="ALL">All QA Approvals</option>
+            {QA_APPROVAL_SELECTABLE_VALUES.map((k) => (
+              <option key={k} value={k}>
+                QA {QA_APPROVAL_LABELS[k]}
+              </option>
+            ))}
+          </select>
         </div>
 
         {hasActiveFilters && (
@@ -635,6 +703,7 @@ export function ProductHoldReleaseClient({
                 setMonthFilter("ALL")
                 setDecisionFilter("ALL")
                 setLabStatusFilter("ALL")
+                setQaFilter("ALL")
               }}
               className="text-sky-700 hover:text-sky-900 font-black uppercase text-[11px]"
             >
@@ -686,6 +755,7 @@ export function ProductHoldReleaseClient({
                 <th className="border border-slate-500 px-2 py-2.5 text-center w-24">SKU</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center w-28">BATCH NUMBER</th>
                 <th className="border border-slate-500 px-2 py-2.5 text-center w-20">QUANTITY</th>
+                <th className="border border-slate-500 px-2 py-2.5 text-center w-20">TOTAL PALLET</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[140px]">DATE VERIFIED</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[180px]">DECISION</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[200px]">
@@ -693,6 +763,8 @@ export function ProductHoldReleaseClient({
                 </th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[135px]">LAB TEST STATUS</th>
                 <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[160px]">LAB RESULT</th>
+                <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[125px]">QA APPROVAL</th>
+                <th className="border border-slate-500 px-2.5 py-2.5 text-center min-w-[150px]">REMARKS</th>
                 <th className="border border-slate-500 px-1.5 py-2.5 text-center w-10" title="Audit History">
                   LOG
                 </th>
@@ -702,14 +774,15 @@ export function ProductHoldReleaseClient({
             <tbody>
               {tableDisplayMeta.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-16 px-6 text-center text-slate-500">
+                  <td colSpan={15} className="py-16 px-6 text-center text-slate-500">
                     <FlaskConical className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <div className="text-sm font-black text-slate-700 uppercase">
                       No Finished Goods Production Batches Found
                     </div>
                     <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                       Batches automatically appear here from Daily KAR production reports dated{" "}
-                      <strong>01/10/2026</strong> onwards (both Pending &amp; Approved reports).
+                      <strong>01/10/2026</strong> onwards, or upload your QC Excel workbook via{" "}
+                      <strong>Upload Excel (.xlsx)</strong>.
                     </p>
                   </td>
                 </tr>
@@ -718,6 +791,8 @@ export function ProductHoldReleaseClient({
                   const isSaving = savingRowKey === row.rowKey
                   const latestCoa = row.coaAttachments[0]
 
+                  const isEditingTotalPallet =
+                    editingCell?.rowKey === row.rowKey && editingCell.field === "totalPalletText"
                   const isEditingDateVerified =
                     editingCell?.rowKey === row.rowKey && editingCell.field === "dateVerifiedText"
                   const isEditingDecision =
@@ -728,6 +803,8 @@ export function ProductHoldReleaseClient({
                     editingCell?.rowKey === row.rowKey && editingCell.field === "labStatus"
                   const isEditingLabResult =
                     editingCell?.rowKey === row.rowKey && editingCell.field === "labResultLabel"
+                  const isEditingRemarks =
+                    editingCell?.rowKey === row.rowKey && editingCell.field === "remarks"
 
                   return (
                     <Fragment key={row.rowKey}>
@@ -735,7 +812,7 @@ export function ProductHoldReleaseClient({
                       {showWeekDivider && (
                         <tr>
                           <td
-                            colSpan={12}
+                            colSpan={15}
                             className="h-3.5 bg-[#00B0F0] border border-slate-500 p-0"
                             title={`Week ${row.week}`}
                           />
@@ -782,24 +859,78 @@ export function ProductHoldReleaseClient({
                           )}
                         </td>
 
-                        {/* QUANTITY (Live Daily KAR sum) */}
+                        {/* QUANTITY (Live Daily KAR sum or Excel Imported) */}
                         <td className="border border-slate-400 px-2 py-1.5 text-right font-bold text-slate-900 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setShiftPopoverRow(row)}
-                            className="w-full text-right hover:text-sky-700 cursor-pointer"
-                            title="Click to view contributing Daily KAR shift report(s)"
-                          >
-                            <span>{row.quantity.toLocaleString()}</span>
-                            {row.hasPendingKar && (
-                              <span
-                                className="block text-[9px] font-black uppercase text-amber-600"
-                                title="Includes a Pending Daily KAR report"
-                              >
-                                Pending KAR
+                          {row.rowSource === "DAILY_KAR" ? (
+                            <button
+                              type="button"
+                              onClick={() => setShiftPopoverRow(row)}
+                              className="w-full text-right hover:text-sky-700 cursor-pointer"
+                              title="Click to view contributing Daily KAR shift report(s)"
+                            >
+                              <span>{row.quantity.toLocaleString()}</span>
+                              {row.hasPendingKar && (
+                                <span
+                                  className="block text-[9px] font-black uppercase text-amber-600"
+                                  title="Includes a Pending Daily KAR report"
+                                >
+                                  Pending KAR
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <div className="text-right" title="Standalone record imported from Excel">
+                              <span>{row.quantity.toLocaleString()}</span>
+                              <span className="block text-[9px] font-black uppercase text-sky-700">
+                                Excel
                               </span>
-                            )}
-                          </button>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* TOTAL PALLET (Inline editable) */}
+                        <td
+                          className="border border-slate-400 px-2 py-1.5 text-center align-middle cursor-pointer hover:bg-sky-50 whitespace-nowrap"
+                          onClick={() => !isEditingTotalPallet && startEditing(row, "totalPalletText")}
+                        >
+                          {isEditingTotalPallet ? (
+                            <div className="space-y-1 text-left min-w-[85px]" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={draftText}
+                                onChange={(e) => setDraftText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") patchRow(row, { totalPalletText: draftText })
+                                  if (e.key === "Escape") setEditingCell(null)
+                                }}
+                                placeholder="e.g. 22 or 6*"
+                                className="w-full px-1.5 py-1 text-xs text-center font-bold border border-sky-500 rounded bg-white focus:outline-none"
+                              />
+                              <div className="flex justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCell(null)}
+                                  className="px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100 rounded"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => patchRow(row, { totalPalletText: draftText })}
+                                  className="px-1.5 py-0.5 text-[10px] font-black bg-sky-600 text-white rounded hover:bg-sky-700"
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="min-h-[20px] font-bold text-slate-800">
+                              {row.totalPalletText || (
+                                <span className="text-slate-300 text-[10px] italic">—</span>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         {/* DATE VERIFIED / REMARKS (Inline editable) */}
@@ -1180,6 +1311,94 @@ export function ProductHoldReleaseClient({
                           )}
                         </td>
 
+                        {/* QA APPROVAL (saves as soon as it is picked) */}
+                        <td className="border border-slate-400 px-2 py-1.5 text-center align-middle">
+                          <select
+                            aria-label={`QA approval for batch ${row.batchNo}`}
+                            value={row.qaApproval}
+                            disabled={isSaving}
+                            onChange={(e) => patchRow(row, { qaApproval: e.target.value as ProductQaApprovalValue })}
+                            className={`w-full cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-black uppercase focus:outline-none focus:ring-2 focus:ring-sky-400 disabled:cursor-wait disabled:opacity-60 ${
+                              QA_APPROVAL_CLASSES[row.qaApproval]
+                            }`}
+                          >
+                            {row.qaApproval === "PENDING" && (
+                              <option value="PENDING" disabled hidden>
+                                —
+                              </option>
+                            )}
+                            {QA_APPROVAL_SELECTABLE_VALUES.map((k) => (
+                              <option key={k} value={k} className="bg-white text-slate-900">
+                                {QA_APPROVAL_LABELS[k]}
+                              </option>
+                            ))}
+                          </select>
+                          {row.qaApprovedByName && (
+                            <div className="mt-0.5 text-[10px] font-medium leading-tight text-slate-500">
+                              {row.qaApprovedByName}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* REMARKS (Inline editable) */}
+                        <td
+                          className="border border-slate-400 px-2 py-1.5 align-middle cursor-pointer hover:bg-sky-50"
+                          onClick={() => !isEditingRemarks && startEditing(row, "remarks")}
+                        >
+                          {isEditingRemarks ? (
+                            <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={draftText}
+                                onChange={(e) => setDraftText(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") patchRow(row, { remarks: draftText })
+                                  if (e.key === "Escape") setEditingCell(null)
+                                }}
+                                placeholder="CIP, RETEST, COMPLAINT, REPACK..."
+                                className="w-full px-2 py-1 text-xs border border-sky-500 rounded bg-white focus:outline-none"
+                              />
+                              <div className="flex flex-wrap gap-1">
+                                {["CIP", "RETEST", "COMPLAINT", "REPACK 800MLX12"].map((chip) => (
+                                  <button
+                                    key={chip}
+                                    type="button"
+                                    onClick={() =>
+                                      setDraftText((prev) => (prev.trim() ? `${prev.trim()} • ${chip}` : chip))
+                                    }
+                                    className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-sky-100 rounded border border-slate-300"
+                                  >
+                                    + {chip}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCell(null)}
+                                  className="px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100 rounded"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => patchRow(row, { remarks: draftText })}
+                                  className="px-2 py-0.5 text-[10px] font-black bg-sky-600 text-white rounded hover:bg-sky-700"
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="min-h-[20px] text-slate-700 font-medium leading-snug">
+                              {row.remarks || (
+                                <span className="text-slate-300 text-[10px] italic">Click to add</span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+
                         {/* AUDIT HISTORY BUTTON */}
                         <td className="border border-slate-400 px-1 py-1.5 text-center align-middle">
                           <button
@@ -1374,8 +1593,12 @@ export function ProductHoldReleaseClient({
                         </span>
                       </div>
                       <div className="font-semibold text-slate-800">
-                        <span className="text-slate-400 line-through mr-1.5">{entry.oldValue || "(empty)"}</span>
-                        <span className="text-slate-900 font-bold">→ {entry.newValue || "(empty)"}</span>
+                        <span className="text-slate-400 line-through mr-1.5">
+                          {formatAuditValue(entry.field, entry.oldValue)}
+                        </span>
+                        <span className="text-slate-900 font-bold">
+                          → {formatAuditValue(entry.field, entry.newValue)}
+                        </span>
                       </div>
                       {entry.note && <div className="text-[11px] text-amber-800 font-semibold">Note: {entry.note}</div>}
                       <div className="text-[11px] text-slate-500">Updated by {entry.actorName}</div>
@@ -1387,6 +1610,21 @@ export function ProductHoldReleaseClient({
           </div>
         </div>
       )}
+
+      {/* Excel Import Modal (Multi-Sheet & Smart Merge) */}
+      <ExcelImportModal
+        open={excelImportOpen}
+        onClose={() => setExcelImportOpen(false)}
+        onImported={(res) => {
+          showToast(
+            "success",
+            `Excel import complete: ${res.updatedCount} updated, ${res.createdCount} new row${
+              res.createdCount === 1 ? "" : "s"
+            } added.`,
+          )
+          reloadData()
+        }}
+      />
 
       {/* AI Multi-Sample COA PDF Upload Modal */}
       <CoaUploadModal

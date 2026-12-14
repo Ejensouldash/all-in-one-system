@@ -18,7 +18,9 @@ import {
   Video,
   Truck,
   Receipt,
+  Car,
   Wallet,
+  Coins,
 } from "lucide-react"
 
 type ModuleDef = { id: string; name: string; description: string; icon: LucideIcon }
@@ -61,7 +63,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "BD_DASHBOARD",
         name: "BD Management Dashboard",
-        description: "View BD operational KPIs, pending counts, quick links, and role-based approval queues.",
+        description: "View BD operational KPIs, pending counts, approval queues, and the read-only Warehouse Dashboard.",
         icon: LayoutDashboard,
       },
       {
@@ -84,9 +86,9 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       },
       {
         id: "BD_QUOTATIONS",
-        name: "Commercial Quotation Generator",
-        description: "Generate official customer quotations (SKU presets & custom lines) with automatic PDF filing into Customer Master Folders.",
-        icon: FileSpreadsheet,
+        name: "Petty Cash Reimbursement",
+        description: "Submit receipts for petty cash reimbursement and see the petty cash balance. HOD approves; Finance pays and tops up.",
+        icon: Coins,
       },
       {
         id: "BD_ADVANCE_CLAIM_SUBMIT",
@@ -96,14 +98,14 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       },
       {
         id: "BD_ADMIN_CHECK",
-        name: "BD Admin Completeness Check",
-        description: "Perform first-stage completeness verification on staff claims and coordinate filing/routing (separate from approval).",
+        name: "BD Admin",
+        description: "View all claims and advances, add receipts for staff, and manage customer filing and PO records. Not an approval step.",
         icon: ClipboardCheck,
       },
       {
         id: "BD_APPROVER_HOD",
         name: "BD Approver — HOD",
-        description: "Endorse and approve Advance Requests and Staff Claims/TEV as Head of Department with digital signature.",
+        description: "Endorse and approve Advance Requests, Staff Claims/TEV and Petty Cash as Head of Department with digital signature.",
         icon: UserCheck,
       },
       {
@@ -121,7 +123,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "BD_APPROVER_FINANCE",
         name: "BD Approver — Finance / Accountant",
-        description: "Process approved Advance Requests for disbursement and verify/approve Staff Claims as Accountant.",
+        description: "Process approved Advance Requests for disbursement, approve Staff Claims as Accountant, and pay and top up Petty Cash.",
         icon: Receipt,
       },
       {
@@ -131,16 +133,10 @@ const MODULE_CATEGORIES: CategoryDef[] = [
         icon: Crown,
       },
       {
-        id: "CUSTOMER_CARE_VIEW",
-        name: "Customer Care (View Only)",
-        description: "View the customer complaints queue, case details, and export Batch Investigation Reports.",
-        icon: FileSearch,
-      },
-      {
-        id: "CUSTOMER_CARE_MANAGE",
-        name: "Customer Care (Full Management)",
-        description: "Intake new complaints, update case status, edit internal notes, and perform batch re-linking.",
-        icon: ShieldCheck,
+        id: "BD_CAR_MANAGE",
+        name: "Car Requests",
+        description: "Approve car requests, confirm returned keys, and manage the car list. Does not show claims or advances.",
+        icon: Car,
       },
     ],
   },
@@ -166,6 +162,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "GMP_FORMS", name: "GMP Checklists & Forms", description: "Access to view and submit daily GMP compliance checklists and QA/QC forms.", icon: ClipboardList },
       { id: "GMP_REPORTS", name: "GMP Reports", description: "Access to generate and print monthly GMP compliance reports.", icon: FileSpreadsheet },
       { id: "GMP_SUMMARY", name: "GMP Checklists Summary & Sign-off", description: "Access to view, edit, delete, and sign all submitted GMP checklists.", icon: FileSpreadsheet },
+      { id: "GMP_STAFF_SETTINGS", name: "GMP Staff Name Settings", description: "Add, edit, activate/deactivate, or remove staff names shown in GMP form dropdowns.", icon: Settings },
       { id: "RETENTION_SAMPLE_MANAGE", name: "Retention Sample Management", description: "Access to edit, correct, and void retention sample records (SGMP/21/RSR) with GMP audit trail.", icon: BookmarkCheck },
       { id: "PALLET_LEDGER", name: "Returnable Pallet Ledger", description: "Maintain the separate wooden-pallet movement ledger under GMP.", icon: Boxes },
     ],
@@ -183,7 +180,7 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "RAW_MATERIAL_WITHDRAWAL", name: "Ambil Bahan dari Warehouse", description: "Record raw material taken off the warehouse rack. Grants the Daily Raw Material screens only, not the rest of the warehouse module.", icon: PackageOpen },
       { id: "RAW_MATERIAL_WITHDRAWAL_BACKDATE", name: "Ambil Bahan — Rekod Tarikh Lepas", description: "Allows recording a withdrawal that was missed on the day, up to 7 days back, with a written reason. The generated DO is still posted with today's date so production can claim it.", icon: CalendarClock },
       { id: "PRODUCTION_STOCK", name: "Production Stock", description: "View and manage production stock balances.", icon: Boxes },
-      { id: "PRODUCT_HOLD_RELEASE", name: "Product Hold & Release (QC)", description: "Access the Finished Goods Product Hold & Release ledger, update QC decisions and taste/smell checks, and upload AI-parsed Lab COA reports.", icon: ShieldCheck },
+      { id: "PRODUCT_HOLD_RELEASE", name: "Product Release System (QC)", description: "Access the Product Release System ledger, upload QC Excel logs, update hold/release decisions and taste/smell checks, and upload AI-parsed Lab COA reports.", icon: ShieldCheck },
       { id: "TRANSFER_IN_HISTORY", name: "Transfer In History", description: "View, edit, and delete transfer in historical records.", icon: History },
       { id: "DAILY_REPORT_EDIT_APPROVED", name: "Edit Approved Daily Report", description: "Allows editing production daily reports even after they have been approved.", icon: FileSpreadsheet },
       { id: "KBP", name: "KBP — Batch QR", description: "Generate and print batch QR stickers for the Pedas bottle & cap machines.", icon: QrCode },
@@ -244,6 +241,18 @@ const MODULE_CATEGORIES: CategoryDef[] = [
         name: "Corporate Executive Directory (Admin)",
         description: "Trigger one-click web/AI extraction, manage customer organizations & source URLs, edit executives, and upload manual documents.",
         icon: Building2,
+      },
+      {
+        id: "CUSTOMER_CARE_VIEW",
+        name: "Customer Care (View Only)",
+        description: "View the customer complaints queue, case details, and export Batch Investigation Reports.",
+        icon: FileSearch,
+      },
+      {
+        id: "CUSTOMER_CARE_MANAGE",
+        name: "Customer Care (Full Management)",
+        description: "Intake new complaints, update case status, edit internal notes, and perform batch re-linking.",
+        icon: ShieldCheck,
       },
     ],
   },

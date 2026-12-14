@@ -2,6 +2,11 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import {
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 const MACHINES = [
   "AUTO SCRAMBLER",
@@ -30,6 +35,11 @@ export type LineType = "800ML" | "425ML"
 
 export async function getMaintenanceRecordByDate(dateStr: string) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const selected = new Date(dateStr)
     const startOfDay = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 0, 0, 0, 0)
     const endOfDay = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 23, 59, 59, 999)
@@ -62,6 +72,11 @@ export async function saveMaintenanceShiftRecord(data: {
   remarks?: string
 }) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const selected = new Date(data.date)
     const startOfDay = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 0, 0, 0, 0)
     const endOfDay = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 23, 59, 59, 999)
@@ -74,6 +89,38 @@ export async function saveMaintenanceShiftRecord(data: {
         }
       }
     })
+
+    const existingSlotCheckedBy =
+      existing &&
+      (data.line === "800ML"
+        ? data.shift === "MORNING"
+          ? existing.checkedBy800M
+          : existing.checkedBy800N
+        : data.shift === "MORNING"
+          ? existing.checkedBy425M
+          : existing.checkedBy425N)
+
+    const existingSlotSig =
+      existing &&
+      (data.line === "800ML"
+        ? data.shift === "MORNING"
+          ? existing.signature800M
+          : existing.signature800N
+        : data.shift === "MORNING"
+          ? existing.signature425M
+          : existing.signature425N)
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: data.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: data.signature,
+      existingStaffName: existingSlotCheckedBy || existing?.checkedBy || null,
+      existingSignature: existingSlotSig || existing?.performedSignature || null,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
+    }
+    const cleanCheckedBy = staffCheck.trimmedStaffName
 
     // Prepare merged activities array
     let currentActivities: any[] = []
@@ -102,22 +149,22 @@ export async function saveMaintenanceShiftRecord(data: {
     }
 
     if (data.line === "800ML" && data.shift === "MORNING") {
-      updateData.checkedBy800M = data.checkedBy
+      updateData.checkedBy800M = cleanCheckedBy
       updateData.signature800M = data.signature
       if (data.verifiedBy) updateData.verifiedBy800M = data.verifiedBy
       if (data.verifiedSig) updateData.verifiedSig800M = data.verifiedSig
     } else if (data.line === "800ML" && data.shift === "NIGHT") {
-      updateData.checkedBy800N = data.checkedBy
+      updateData.checkedBy800N = cleanCheckedBy
       updateData.signature800N = data.signature
       if (data.verifiedBy) updateData.verifiedBy800N = data.verifiedBy
       if (data.verifiedSig) updateData.verifiedSig800N = data.verifiedSig
     } else if (data.line === "425ML" && data.shift === "MORNING") {
-      updateData.checkedBy425M = data.checkedBy
+      updateData.checkedBy425M = cleanCheckedBy
       updateData.signature425M = data.signature
       if (data.verifiedBy) updateData.verifiedBy425M = data.verifiedBy
       if (data.verifiedSig) updateData.verifiedSig425M = data.verifiedSig
     } else if (data.line === "425ML" && data.shift === "NIGHT") {
-      updateData.checkedBy425N = data.checkedBy
+      updateData.checkedBy425N = cleanCheckedBy
       updateData.signature425N = data.signature
       if (data.verifiedBy) updateData.verifiedBy425N = data.verifiedBy
       if (data.verifiedSig) updateData.verifiedSig425N = data.verifiedSig
@@ -125,7 +172,7 @@ export async function saveMaintenanceShiftRecord(data: {
 
     // Set fallback checkedBy
     if (!existing?.checkedBy) {
-      updateData.checkedBy = data.checkedBy
+      updateData.checkedBy = cleanCheckedBy
     }
 
     let record
@@ -138,7 +185,7 @@ export async function saveMaintenanceShiftRecord(data: {
       record = await prisma.maintenanceEquipmentRecord.create({
         data: {
           date: startOfDay,
-          checkedBy: data.checkedBy,
+          checkedBy: cleanCheckedBy,
           ...updateData,
         }
       })
@@ -178,11 +225,26 @@ export async function createMaintenanceEquipmentRecord(data: {
   remarks?: string
 }) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: data.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: data.performedSignature,
+      requireSignature: Boolean(data.performedSignature),
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
+    }
+
     const record = await prisma.maintenanceEquipmentRecord.create({
       data: {
         date: data.date,
         activities: data.activities,
-        checkedBy: data.checkedBy,
+        checkedBy: staffCheck.trimmedStaffName,
         performedSignature: data.performedSignature,
         checkedBy800M: data.checkedBy800M,
         signature800M: data.signature800M,
@@ -216,6 +278,11 @@ export async function createMaintenanceEquipmentRecord(data: {
 
 export async function getMaintenanceEquipmentRecords(month: number, year: number) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
     const startDate = new Date(year, month - 1, 1)
     const endDate = new Date(year, month, 0, 23, 59, 59, 999)
     

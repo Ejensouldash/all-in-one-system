@@ -275,7 +275,7 @@ export function CustomerCareQueueTable({
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <Link
-                        href={`/business-development/customer-care/${c.id}`}
+                        href={`/corporate/customer-care/${c.id}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition-colors"
                       >
                         <Eye className="w-3.5 h-3.5" />

@@ -4,6 +4,8 @@ import { useState } from "react"
 import { ShieldCheck, CheckCircle2, ChevronLeft, Plus, Trash2, AlertTriangle, AlertCircle, Info, Sparkles } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
+import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createSEF } from "./actions"
@@ -47,7 +49,7 @@ export function SEFForm({ userName }: { userName: string }) {
   const today = new Date().toISOString().split("T")[0]
 
   const [date, setDate] = useState(today)
-  const [checkedBy, setCheckedBy] = useState(userName)
+  const [checkedBy, setCheckedBy] = useState("")
   const [remarks, setRemarks] = useState("")
   const [batches, setBatches] = useState<BatchEvaluation[]>([
     createInitialBatch(0, today),
@@ -63,7 +65,7 @@ export function SEFForm({ userName }: { userName: string }) {
     values: () => ({ date, checkedBy, remarks, batches }),
     apply: (v) => {
       if (v.date) setDate(v.date)
-      if (v.checkedBy) setCheckedBy(v.checkedBy)
+      if (v.checkedBy !== undefined) setCheckedBy(v.checkedBy || "")
       if (v.remarks !== undefined) setRemarks(v.remarks)
       if (v.batches && Array.isArray(v.batches)) setBatches(v.batches)
     },
@@ -188,6 +190,10 @@ export function SEFForm({ userName }: { userName: string }) {
   }
 
   async function handleSubmit() {
+    if (!checkedBy.trim()) {
+      setError("Please select Checked By staff name before submitting the form.")
+      return
+    }
     if (!signature) {
       setError("Digital signature is required before submitting the form.")
       return
@@ -309,13 +315,11 @@ export function SEFForm({ userName }: { userName: string }) {
               <label className="text-xs font-black uppercase tracking-wider text-slate-700">
                 Evaluated By (QC)
               </label>
-              <input
-                type="text"
+              <GmpStaffSelect
                 required
                 value={checkedBy}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold uppercase focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
-                placeholder="Enter QC Officer Name"
+                onChange={setCheckedBy}
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all"
               />
             </div>
           </div>
@@ -747,9 +751,12 @@ export function SEFForm({ userName }: { userName: string }) {
                 </div>
                 <div className="bg-white p-4 rounded-2xl border border-slate-200">
                   <div className="text-xs text-slate-500 font-bold mb-1">Officer Name:</div>
-                  <div className="text-sm font-black uppercase text-slate-900 mb-3">{checkedBy}</div>
+                  <div className="text-sm font-black uppercase text-slate-900 mb-3">{checkedBy || "-"}</div>
                   <div className="text-xs text-slate-500 font-bold mb-1">QC Signature Pad:</div>
-                  <SignaturePadClient onSave={setSignature} />
+                  <SignaturePadClient
+                    onSave={setSignature}
+                    autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
+                  />
                 </div>
               </div>
 

@@ -1,9 +1,16 @@
 "use server"
 
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
 import type { BatchEvaluation } from "./types"
+import {
+  canAccessGmpReports,
+  canAccessGmpSummary,
+  getAccessInfo,
+  requireGmpFormActionAccess,
+  requireGmpReadAccess,
+  validateGmpStaffSubmission,
+} from "@/lib/access"
 
 function parseMytDateInput(dateStr?: string | null): Date {
   if (!dateStr || !dateStr.trim()) return new Date()
@@ -25,12 +32,26 @@ export async function createSEF(data: {
   performedSignature?: string
 }) {
   try {
+    const guard = await requireGmpFormActionAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
+
+    const staffCheck = await validateGmpStaffSubmission({
+      staffName: data.checkedBy,
+      fieldLabel: "Checked By",
+      signatureValue: data.performedSignature,
+    })
+    if (!staffCheck.valid) {
+      return { success: false, error: staffCheck.error }
+    }
+
     const record = await (prisma as any).maintenanceSEF.create({
       data: {
         date: data.date,
         batches: data.batches,
         remarks: data.remarks || null,
-        checkedBy: data.checkedBy,
+        checkedBy: staffCheck.trimmedStaffName,
         performedSignature: data.performedSignature || null,
       },
     })
@@ -47,6 +68,10 @@ export async function createSEF(data: {
 
 export async function getSEFRecords(month: number, year: number) {
   try {
+    const guard = await requireGmpReadAccess()
+    if (!guard.authorized) {
+      return { success: false, error: guard.error }
+    }
     const startDate = new Date(year, month - 1, 1)
     const endDate = new Date(year, month, 0, 23, 59, 59, 999)
 
@@ -74,11 +99,13 @@ export async function verifySEFRecord(
   verifiedAtDate?: string
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return { success: false, error: "Unauthorized. Please log in." }
+    const access = await getAccessInfo()
+    if (!access) {
+      return { success: false, error: "Unauthorized. Please log in first." }
     }
-
+    if (!canAccessGmpReports(access) && !canAccessGmpSummary(access)) {
+      return { success: false, error: "Forbidden: GMP verification access required." }
+    }
     const record = await prisma.maintenanceSEF.update({
       where: { id },
       data: {
@@ -100,9 +127,12 @@ export async function verifySEFRecord(
 
 export async function updateSEFVerifiedAt(id: string, verifiedAtDate: string) {
   try {
-    const session = await auth()
-    if (!session) {
-      return { success: false, error: "Unauthorized. Please log in." }
+    const access = await getAccessInfo()
+    if (!access) {
+      return { success: false, error: "Unauthorized. Please log in first." }
+    }
+    if (!canAccessGmpReports(access) && !canAccessGmpSummary(access)) {
+      return { success: false, error: "Forbidden: GMP verification access required." }
     }
 
     if (!verifiedAtDate || !verifiedAtDate.trim()) {

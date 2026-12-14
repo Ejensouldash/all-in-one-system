@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAccessInfo } from "@/lib/access"
-import { canAccessBdQuotations, canAccessBdCustomers } from "@/lib/business-development/access"
+import { canAccessBdCustomers } from "@/lib/business-development/access"
 import { renderBdQuotationPdfById } from "@/lib/business-development/pdf-generator"
 
 export const runtime = "nodejs"
@@ -11,7 +11,7 @@ export async function GET(
 ) {
   try {
     const access = await getAccessInfo()
-    if (!canAccessBdQuotations(access) && !canAccessBdCustomers(access)) {
+    if (!canAccessBdCustomers(access)) {
       return new NextResponse("Unauthorized", { status: 401 })
     }
 

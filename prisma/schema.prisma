@@ -85,6 +85,7 @@ model User {
   createdBdOrderTrackings       BdOrderTracking[]      @relation("BdOrderTrackerCreator")
   bdAdvanceRequests             BdAdvanceRequest[]     @relation("BdAdvanceRequester")
   bdClaimRequests               BdClaimRequest[]       @relation("BdClaimRequester")
+  bdPettyCashRequests           BdPettyCashRequest[]   @relation("BdPettyCashRequester")
   preparedBdQuotations          BdQuotation[]          @relation("BdQuotationPreparer")
 
   // Corporate Department Relations
@@ -2673,6 +2674,49 @@ model MaintenanceSEF {
   @@index([date])
 }
 
+// SGMP/05/CIP - CIP Cleaning in Place Record (Production)
+model MaintenanceCIP {
+  id                  String    @id @default(uuid())
+  date                DateTime
+  equipment           String
+  productionLine      String
+  cleaningStartTime   String
+  cleaningEndTime     String
+  checklist           Json      // [{ no, activity, done, remarks }]
+  parameters          Json      // { chemicalNames, chemicalConcentrations, waterTemperatures, circulationTimes }
+  qcVerification      Json      // [{ no, inspection, criteria, actualResult, status }]
+  overallQcResult     String?   // "PASS" | "FAIL" | null
+  cleanedBy           String
+  cleanedSignature    String?
+  cleanedDate         DateTime?
+  checkedBy           String?
+  checkedSignature    String?
+  checkedDate         DateTime?
+  qcVerifiedBy        String?
+  qcVerifiedSignature String?
+  qcVerifiedDate      DateTime?
+  verifiedBy          String?   // Approved By (QA/QC)
+  verifiedSignature   String?   // Approved By (QA/QC) signature
+  verifiedAt          DateTime? // Approved By (QA/QC) date
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([date])
+}
+
+// Configurable GMP operator / staff dropdown roster
+model GmpStaffMember {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  initial   String?  // Optional 2-3 char code for matrix reports (e.g., SFQ, TFK)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
 model MaintenancePestControlSchedule {
   id                 String   @id @default(uuid())
   date               DateTime // Date of Service
@@ -3843,6 +3887,12 @@ enum ProductDecisionCategory {
   INTERNAL
 }
 
+enum ProductQaApproval {
+  PENDING
+  PASS
+  FAIL
+}
+
 enum ProductLabStatus {
   NOT_SENT
   SENT_TO_LAB
@@ -3857,6 +3907,8 @@ model ProductHoldReleaseRecord {
   bottleSize       String
   batchNo          String
   allocationType   String                  @default("STANDARD")
+  importedQuantity Int?
+  totalPalletText  String?
   dateVerifiedText String?
   decisionCategory ProductDecisionCategory @default(HOLD)
   decisionLabel    String                  @default("HOLD")
@@ -3865,6 +3917,11 @@ model ProductHoldReleaseRecord {
   labSentDate      DateTime?               @db.Date
   labVendorName    String?
   labResultLabel   String?
+  qaApproval       ProductQaApproval       @default(PENDING)
+  qaApprovedByName String?
+  qaApprovedAt     DateTime?
+  remarks          String?                 @db.Text
+  source           String                  @default("DAILY_KAR")
   updatedById      String?
   updatedByName    String?
   createdAt        DateTime                @default(now())
@@ -3877,6 +3934,7 @@ model ProductHoldReleaseRecord {
   @@index([productionDate])
   @@index([batchNo, bottleSize])
   @@index([sku])
+  @@index([source])
 }
 
 model ProductCoaDocument {
@@ -4200,6 +4258,10 @@ model BdAdvanceRequest {
   sampleAllocationAmount Float           @default(0)
   otherAmount            Float           @default(0)
   totalAmount            Float           @default(0)
+  // Free-text details printed beside each fixed row of the ISO Advance Form
+  accommodationNote      String?
+  tollParkingNote        String?
+  petrolDieselNote       String?
   requiresCooApproval    Boolean         @default(false)
   remarks                String?         @db.Text
   status                 BdAdvanceStatus @default(PENDING_HOD)
@@ -4431,6 +4493,174 @@ model BdQuotationItem {
   quotation BdQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 
   @@index([quotationId, sortOrder])
+}
+
+// ---------------------------------------------------------------------------------------------
+// CAR REQUEST & KEY HANDOVER
+// Staff request a company car through a public QR form (no login). The booking's publicToken is the
+// only credential for its status page, so it must stay random and never appear in lists or logs.
+// ---------------------------------------------------------------------------------------------
+
+enum BdCarBookingStatus {
+  PENDING
+  APPROVED
+  KEY_COLLECTED
+  RETURN_REPORTED // staff say the key is back; a car admin still has to confirm
+  RETURNED
+  REJECTED
+  CANCELLED
+}
+
+model BdVehicle {
+  id        String   @id @default(uuid())
+  plateNo   String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  bookings BdCarBooking[]
+}
+
+model BdCarBooking {
+  id                  String             @id @default(uuid())
+  referenceNo         String             @unique // CAR-YYYY-XXXX
+  publicToken         String             @unique
+  staffName           String
+  department          String
+  phone               String
+  email               String?
+  purpose             String             @db.Text
+  destination         String
+  startAt             DateTime
+  endAt               DateTime
+  vehicleId           String
+  status              BdCarBookingStatus @default(PENDING)
+  decidedById         String?
+  decidedByName       String?
+  decidedAt           DateTime?
+  decisionNote        String?            @db.Text
+  keyCollectedAt      DateTime?
+  returnReportedAt    DateTime?
+  returnConfirmedAt   DateTime?
+  returnConfirmedById String?
+  returnConfirmedByName String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  vehicle BdVehicle         @relation(fields: [vehicleId], references: [id])
+  logs    BdCarBookingLog[]
+
+  @@index([vehicleId, startAt])
+  @@index([status, endAt])
+  @@index([startAt, endAt])
+  @@index([phone, createdAt])
+  @@index([createdAt])
+}
+
+model BdCarBookingLog {
+  id        String   @id @default(uuid())
+  bookingId String
+  action    String // SUBMIT, APPROVE, REJECT, CANCEL, COLLECT_KEY, REPORT_RETURN, CONFIRM_RETURN
+  actorId   String? // null = the requester, acting through the public link
+  actorName String
+  remarks   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  booking BdCarBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+}
+
+// ==========================================
+// BUSINESS DEVELOPMENT - PETTY CASH
+// ==========================================
+
+enum BdPettyCashStatus {
+  PENDING_HOD
+  PENDING_FINANCE
+  PAID
+  REJECTED
+  RETURNED_FOR_AMENDMENT
+}
+
+enum BdPettyCashMethod {
+  PETTY_CASH
+  BANK_TRANSFER
+}
+
+enum BdPettyCashTransactionType {
+  TOP_UP
+  PAYMENT
+  ADJUSTMENT
+}
+
+model BdPettyCashRequest {
+  id              String            @id @default(uuid())
+  referenceNo     String            @unique // PCR-YYYYMMDD-001
+  requesterId     String
+  requesterName   String
+  department      String
+  category        String
+  description     String            @db.Text
+  expenseDate     DateTime          @db.Date
+  amount          Decimal           @db.Decimal(12, 2)
+  paymentMethod   BdPettyCashMethod @default(PETTY_CASH)
+  status          BdPettyCashStatus @default(PENDING_HOD)
+  decisionNote    String?           @db.Text // why it was rejected or returned
+  receiptFileName String
+  receiptR2Key    String            @unique
+  receiptMimeType String
+  receiptFileSize Int
+  submittedAt     DateTime          @default(now())
+  hodApproverId   String?
+  hodApproverName String?
+  hodApprovedAt   DateTime?
+  paidById        String?
+  paidByName      String?
+  paidAt          DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  requester   User                    @relation("BdPettyCashRequester", fields: [requesterId], references: [id])
+  transaction BdPettyCashTransaction?
+  logs        BdPettyCashLog[]
+
+  @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+}
+
+// The cash box ledger. Balance = sum of amount where method is PETTY_CASH, so it is never stored.
+// Money in is positive, money out is negative.
+model BdPettyCashTransaction {
+  id          String                     @id @default(uuid())
+  referenceNo String                     @unique // the PCR number for a payment, PCT-YYYYMMDD-001 otherwise
+  type        BdPettyCashTransactionType
+  method      BdPettyCashMethod          @default(PETTY_CASH)
+  amount      Decimal                    @db.Decimal(12, 2)
+  description String                     @db.Text
+  requestId   String?                    @unique // one payment per request
+  actorId     String?
+  actorName   String
+  createdAt   DateTime                   @default(now())
+
+  request BdPettyCashRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
+model BdPettyCashLog {
+  id        String   @id @default(uuid())
+  requestId String
+  action    String // SUBMIT, RESUBMIT, APPROVE, REJECT, RETURN_FOR_AMENDMENT, PAY
+  actorId   String?
+  actorName String
+  remarks   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  request BdPettyCashRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
 }
 
 // ==========================================

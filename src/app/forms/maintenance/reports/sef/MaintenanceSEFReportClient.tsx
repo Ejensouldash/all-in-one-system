@@ -28,6 +28,7 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
   const [records, setRecords] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [verifyingRecordId, setVerifyingRecordId] = useState<string | null>(null)
+  const [printingRecordId, setPrintingRecordId] = useState<string | null>(null)
   const [editingDateRecordId, setEditingDateRecordId] = useState<string | null>(null)
   const [editingDateValue, setEditingDateValue] = useState<string>("")
   const [savingDate, setSavingDate] = useState(false)
@@ -49,11 +50,32 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
     fetchRecords()
   }, [month, year])
 
-  function handlePrint() {
-    const title = `SENSORY EVALUATION FORM ${monthNames[month - 1].toUpperCase()} ${year}`
-    document.title = title
-    window.print()
-    document.title = "All in One System"
+  function handlePrint(singleRecord?: { id: string; date?: string | Date }) {
+    const prevTitle = document.title
+    const title = singleRecord
+      ? `SENSORY EVALUATION FORM - ${formatSignatureDate(singleRecord.date)}`
+      : `SENSORY EVALUATION FORM ${monthNames[month - 1].toUpperCase()} ${year}`
+
+    if (singleRecord) {
+      setPrintingRecordId(singleRecord.id)
+    } else {
+      setPrintingRecordId(null)
+    }
+
+    const cleanup = () => {
+      document.title = prevTitle
+      setPrintingRecordId(null)
+      window.removeEventListener("afterprint", cleanup)
+    }
+
+    window.addEventListener("afterprint", cleanup)
+
+    // Allow React to apply single-record print visibility before invoking print dialog
+    setTimeout(() => {
+      document.title = title
+      window.print()
+      setTimeout(cleanup, 300)
+    }, 60)
   }
 
   async function handleVerify(signature: string, selectedDate?: string) {
@@ -142,11 +164,11 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
           </div>
 
           <button
-            onClick={handlePrint}
+            onClick={() => handlePrint()}
             disabled={records.length === 0}
             className="flex items-center px-5 py-3 bg-teal-800 hover:bg-teal-900 text-white rounded-xl font-black uppercase tracking-wider text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Printer className="w-4 h-4 mr-2" /> Print PDF
+            <Printer className="w-4 h-4 mr-2" /> Print All PDF
           </button>
         </div>
       </div>
@@ -169,15 +191,59 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
           </p>
         </div>
       ) : (
-        <div ref={printRef} className="print-layout space-y-10">
+        <div ref={printRef} className="print-layout space-y-10 print:space-y-0">
+          <style>{`
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 10mm 10mm;
+              }
+              .sef-print-page {
+                break-after: page !important;
+                page-break-after: always !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                margin: 0 !important;
+                padding: 0 !important;
+              }
+              .sef-print-page:last-of-type {
+                break-after: auto !important;
+                page-break-after: auto !important;
+              }
+              .sef-single-print-page {
+                break-after: auto !important;
+                page-break-after: auto !important;
+              }
+              table.sef-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                border: 1px solid #000 !important;
+              }
+              table.sef-table th,
+              table.sef-table td {
+                border: 1px solid #000 !important;
+                padding: 5px 6px !important;
+                font-size: 10px !important;
+                line-height: 1.3 !important;
+              }
+            }
+          `}</style>
           {records.map((record) => {
             const batches: BatchEvaluation[] = Array.isArray(record.batches) ? record.batches : []
             const isVerified = Boolean(record.verifiedBy || record.verifiedSignature)
+            const hideInPrint = printingRecordId !== null && printingRecordId !== record.id
+            const isSingleTarget = printingRecordId === record.id
 
             return (
               <div
                 key={record.id}
-                className="print-page bg-white p-8 sm:p-12 shadow-sm border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none overflow-x-auto print:overflow-visible"
+                className={`${
+                  hideInPrint
+                    ? "print:hidden"
+                    : isSingleTarget
+                    ? "sef-single-print-page"
+                    : "sef-print-page"
+                } bg-white p-8 sm:p-12 shadow-sm border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none overflow-x-auto print:overflow-visible`}
               >
                 {/* Official Document Header */}
                 <MaintenanceHeader
@@ -204,12 +270,19 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
                         <Clock className="w-3.5 h-3.5 mr-1.5" /> Pending QA Review
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handlePrint(record)}
+                      className="inline-flex items-center px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-xs"
+                    >
+                      <Printer className="w-3.5 h-3.5 mr-1.5" /> Print This
+                    </button>
                   </div>
                 </div>
 
                 {/* Table 1: Batch Information & 72-Hour Hold */}
                 <div className="mb-6">
-                  <table className="w-full text-xs border-collapse border border-black text-left print-compact-table">
+                  <table className="sef-table w-full text-xs border-collapse border border-black text-left">
                     <thead>
                       <tr className="bg-gray-100 print:bg-gray-100 text-center font-bold">
                         <th className="border border-black p-2">Batch No.</th>
@@ -257,16 +330,16 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
 
                 {/* Table 2: Sensory Evaluation Breakdown */}
                 <div className="mb-6">
-                  <table className="w-full text-xs border-collapse border border-black text-left print-compact-table">
+                  <table className="sef-table w-full text-xs border-collapse border border-black text-left">
                     <thead>
                       <tr className="bg-gray-100 print:bg-gray-100 text-center font-bold">
-                        <th className="border border-black p-2 w-32">Batch No</th>
-                        <th className="border border-black p-2 w-24">Sample No.</th>
-                        <th className="border border-black p-2">Appearance</th>
-                        <th className="border border-black p-2">Odour</th>
-                        <th className="border border-black p-2">Taste</th>
-                        <th className="border border-black p-2 w-44">Overall Result</th>
-                        <th className="border border-black p-2 w-52">Action</th>
+                        <th className="border border-black p-2 w-[13%]">Batch No</th>
+                        <th className="border border-black p-2 w-[9%]">Sample No.</th>
+                        <th className="border border-black p-2 w-[15%]">Appearance</th>
+                        <th className="border border-black p-2 w-[15%]">Odour</th>
+                        <th className="border border-black p-2 w-[15%]">Taste</th>
+                        <th className="border border-black p-2 w-[15%]">Overall Result</th>
+                        <th className="border border-black p-2 w-[18%]">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -275,18 +348,18 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
 
                         return samples.map((sample, sIdx) => {
                           const isFirst = sIdx === 0
-                          const appearanceText = sample.appearance === "NORMAL" ? "☑ Normal   ☐ Abnormal" : "☐ Normal   ☑ Abnormal"
-                          const odourText = sample.odour === "NORMAL" ? "☑ Normal   ☐ Abnormal" : "☐ Normal   ☑ Abnormal"
-                          const tasteText = sample.appearance === "ABNORMAL" || sample.odour === "ABNORMAL"
-                            ? "[ Locked - Unsafe ]"
-                            : sample.taste === "NORMAL"
-                            ? "☑ Normal   ☐ Abnormal"
-                            : "☐ Normal   ☑ Abnormal"
-
-                          const overallText = batch.overallResult === "PASS" ? "☑ PASS   ☐ FAIL / SUSPECT" : "☐ PASS   ☑ FAIL / SUSPECT"
-                          const actionText = batch.action === "RECOMMEND_QA_RELEASE"
-                            ? "☑ Recommend QA release   ☐ Continue QC HOLD"
-                            : "☐ Recommend QA release   ☑ Continue QC HOLD"
+                          const renderAttr = (val: string) => (
+                            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+                              <span className="whitespace-nowrap">{val === "NORMAL" ? "☑" : "☐"} Normal</span>
+                              <span className="whitespace-nowrap">{val === "NORMAL" ? "☐" : "☑"} Abnormal</span>
+                            </div>
+                          )
+                          const tasteNode =
+                            sample.appearance === "ABNORMAL" || sample.odour === "ABNORMAL" ? (
+                              <span className="whitespace-nowrap">[ Locked - Unsafe ]</span>
+                            ) : (
+                              renderAttr(sample.taste)
+                            )
 
                           return (
                             <tr key={`${bIdx}-${sIdx}`} className="text-center font-medium">
@@ -299,15 +372,22 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
                                 </td>
                               )}
                               <td className="border border-black p-2">{sample.sampleNo}</td>
-                              <td className="border border-black p-2 text-xs">{appearanceText}</td>
-                              <td className="border border-black p-2 text-xs">{odourText}</td>
-                              <td className="border border-black p-2 text-xs">{tasteText}</td>
+                              <td className="border border-black p-2 text-xs">{renderAttr(sample.appearance)}</td>
+                              <td className="border border-black p-2 text-xs">{renderAttr(sample.odour)}</td>
+                              <td className="border border-black p-2 text-xs">{tasteNode}</td>
                               {isFirst && (
                                 <td
                                   rowSpan={samples.length || 1}
                                   className="border border-black p-2 font-bold align-middle bg-gray-50/50 text-xs"
                                 >
-                                  {overallText}
+                                  <div className="flex flex-col items-center justify-center gap-0.5">
+                                    <span className="whitespace-nowrap">
+                                      {batch.overallResult === "PASS" ? "☑" : "☐"} PASS
+                                    </span>
+                                    <span className="whitespace-nowrap">
+                                      {batch.overallResult === "PASS" ? "☐" : "☑"} FAIL / SUSPECT
+                                    </span>
+                                  </div>
                                 </td>
                               )}
                               {isFirst && (
@@ -315,7 +395,14 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
                                   rowSpan={samples.length || 1}
                                   className="border border-black p-2 font-bold align-middle bg-gray-50/50 text-[11px]"
                                 >
-                                  {actionText}
+                                  <div className="flex flex-col items-center justify-center gap-0.5">
+                                    <span className="whitespace-nowrap">
+                                      {batch.action === "RECOMMEND_QA_RELEASE" ? "☑" : "☐"} Recommend QA release
+                                    </span>
+                                    <span className="whitespace-nowrap">
+                                      {batch.action === "RECOMMEND_QA_RELEASE" ? "☐" : "☑"} Continue QC HOLD
+                                    </span>
+                                  </div>
                                 </td>
                               )}
                             </tr>

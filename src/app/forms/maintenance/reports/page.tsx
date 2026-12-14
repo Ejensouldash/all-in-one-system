@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { Wrench, Sparkles, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConical, ClipboardList, FileSpreadsheet, Brush, ClipboardCheck, Bug, Droplets, BookmarkCheck, RotateCcw, Zap, Activity } from "lucide-react"
+import { Wrench, Sparkles, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConical, ClipboardList, FileSpreadsheet, Brush, ClipboardCheck, Bug, Droplets, BookmarkCheck, RotateCcw, Zap, Activity, CalendarClock } from "lucide-react"
 import { MaintenanceTabs } from "@/components/forms/MaintenanceTabs"
 
 import { getAccessInfo } from "@/lib/access"
@@ -172,6 +172,22 @@ export default async function MaintenanceReportsDashboard() {
       href: "/forms/maintenance/reports/lfcr",
       gradient: "from-cyan-900 via-cyan-800 to-sky-900",
       accent: "bg-cyan-400"
+    },
+    {
+      title: "SGMP/10/IEML",
+      description: "SGMP/10/IEML - Instrument Master List (PDF & Excel)",
+      icon: <ClipboardList className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/ieml",
+      gradient: "from-indigo-950 via-indigo-900 to-slate-900",
+      accent: "bg-indigo-400"
+    },
+    {
+      title: "SGMP/10/ExCS",
+      description: "SGMP/10/ExCS - External Calibration Schedule (PDF & Excel)",
+      icon: <CalendarClock className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/excs",
+      gradient: "from-sky-950 via-sky-900 to-slate-900",
+      accent: "bg-sky-400"
     },
     {
       title: "SGMP/12/MGL",

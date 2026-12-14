@@ -12,6 +12,18 @@ import {
   validateGmpStaffSubmission,
 } from "@/lib/access"
 
+function parseMytDateInput(dateStr?: string | null): Date {
+  if (!dateStr || !dateStr.trim()) return new Date()
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (match) {
+    const [, y, m, d] = match
+    // 04:00 UTC = 12:00 PM MYT (UTC+8), preventing day shifts across timezones
+    return new Date(Date.UTC(Number(y), Number(m) - 1, Number(d), 4, 0, 0, 0))
+  }
+  const parsed = new Date(dateStr)
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed
+}
+
 export async function createSEF(data: {
   date: Date
   batches: BatchEvaluation[]
@@ -83,7 +95,8 @@ export async function getSEFRecords(month: number, year: number) {
 export async function verifySEFRecord(
   id: string,
   verifiedBy: string,
-  verifiedSignature: string
+  verifiedSignature: string,
+  verifiedAtDate?: string
 ) {
   try {
     const access = await getAccessInfo()
@@ -93,20 +106,52 @@ export async function verifySEFRecord(
     if (!canAccessGmpReports(access) && !canAccessGmpSummary(access)) {
       return { success: false, error: "Forbidden: GMP verification access required." }
     }
-    const record = await (prisma as any).maintenanceSEF.update({
+    const record = await prisma.maintenanceSEF.update({
       where: { id },
       data: {
         verifiedBy,
         verifiedSignature,
-        verifiedAt: new Date(),
+        verifiedAt: parseMytDateInput(verifiedAtDate),
       },
     })
 
     revalidatePath("/forms/maintenance/reports/sef")
     revalidatePath("/forms/maintenance/summary")
     return { success: true, data: record }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error verifying MaintenanceSEF record:", error)
-    return { success: false, error: error.message || "Failed to verify record." }
+    const message = error instanceof Error ? error.message : "Failed to verify record."
+    return { success: false, error: message }
+  }
+}
+
+export async function updateSEFVerifiedAt(id: string, verifiedAtDate: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) {
+      return { success: false, error: "Unauthorized. Please log in first." }
+    }
+    if (!canAccessGmpReports(access) && !canAccessGmpSummary(access)) {
+      return { success: false, error: "Forbidden: GMP verification access required." }
+    }
+
+    if (!verifiedAtDate || !verifiedAtDate.trim()) {
+      return { success: false, error: "Approval date is required." }
+    }
+
+    const record = await prisma.maintenanceSEF.update({
+      where: { id },
+      data: {
+        verifiedAt: parseMytDateInput(verifiedAtDate),
+      },
+    })
+
+    revalidatePath("/forms/maintenance/reports/sef")
+    revalidatePath("/forms/maintenance/summary")
+    return { success: true, data: record }
+  } catch (error: unknown) {
+    console.error("Error updating MaintenanceSEF verifiedAt:", error)
+    const message = error instanceof Error ? error.message : "Failed to update approval date."
+    return { success: false, error: message }
   }
 }

@@ -629,7 +629,7 @@ export function BdNotificationSettingsClient({
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Send email updates directly to the staff requester when their Claim or Advance is Approved, Rejected, or Returned for Amendment.
+                Send email updates directly to the staff requester when their Claim, Advance, Petty Cash, or Car Request is Approved, Rejected, Cancelled, or Returned for Amendment.
               </p>
             </div>
           </div>

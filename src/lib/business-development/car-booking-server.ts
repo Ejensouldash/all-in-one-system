@@ -2,7 +2,6 @@ import "server-only"
 
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { sendEmailNotification } from "@/lib/email"
 import { BD_MODULES } from "@/lib/business-development/access"
 import {
   CAR_HOLDING_STATUSES,
@@ -13,6 +12,7 @@ import {
   type CarAction,
 } from "@/lib/business-development/car-booking"
 import {
+  getBdNotificationSettings,
   getEmailsByBdModule,
   queueBdEmailNotification,
 } from "@/lib/business-development/notifications"
@@ -210,27 +210,33 @@ export async function emailCarAdmins(bookingId: string, reason: "NEW" | "RETURN_
   }
 }
 
-/** Tells the requester the outcome, if they left an email. */
+/** Tells the requester the outcome, if they left an email and requester notifications are enabled. */
 export async function emailCarRequester(bookingId: string, outcome: "APPROVED" | "REJECTED" | "CANCELLED") {
   try {
+    const settings = await getBdNotificationSettings()
+    if (!settings.masterEnabled || !settings.notifyRequester) return
+
     const booking = await loadForEmail(bookingId)
     if (!booking?.email) return
     const title = {
-      APPROVED: "Permohonan kereta anda diluluskan",
-      REJECTED: "Permohonan kereta anda ditolak",
-      CANCELLED: "Tempahan kereta anda dibatalkan",
+      APPROVED: "Your car request has been approved",
+      REJECTED: "Your car request has been rejected",
+      CANCELLED: "Your car booking has been cancelled",
     }[outcome]
-    await sendEmailNotification({
+    await queueBdEmailNotification({
+      referenceNo: booking.referenceNo,
+      recordType: "CAR_REQUEST",
+      stage: "REQUESTER",
       to: booking.email,
-      subject: `${booking.referenceNo}: ${title}`,
+      subject: `[Car] ${booking.referenceNo}: ${title}`,
       html: emailHtml(
         title,
         [
-          ["Kereta", `${booking.vehicle.name} ${booking.vehicle.plateNo}`],
-          ["Masa", formatCarPeriod(booking.startAt, booking.endAt)],
-          ["Catatan", booking.decisionNote || ""],
+          ["Vehicle", `${booking.vehicle.name} ${booking.vehicle.plateNo}`],
+          ["Time", formatCarPeriod(booking.startAt, booking.endAt)],
+          ["Remarks", booking.decisionNote || ""],
         ],
-        { label: "Lihat status", url: `${CAR_REQUEST_URL}/${booking.publicToken}` },
+        { label: "View status", url: `${CAR_REQUEST_URL}/${booking.publicToken}` },
       ),
     })
   } catch (error) {

@@ -6,6 +6,7 @@ import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { PMIR_MR_VERIFIERS } from "@/lib/maintenanceVerifiers"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createPreventiveMaintenanceInspection } from "./actions"
@@ -42,18 +43,21 @@ export function PMIRForm({ userName }: { userName: string }) {
   const [error, setError] = useState("")
   const [signature, setSignature] = useState<string | null>(null)
   const [checkedBy, setCheckedBy] = useState("")
+  const [verifiedBy, setVerifiedBy] = useState("")
+  const [verifiedSignature, setVerifiedSignature] = useState<string | null>(null)
 
   function handleCheckChange(key: string, checked: boolean) {
     setChecks(prev => ({ ...prev, [key]: checked }))
   }
 
   const draft = useMaintenanceDraft("pmir", {
-    values: () => ({ date, time, checks, checkedBy }),
+    values: () => ({ date, time, checks, checkedBy, verifiedBy }),
     apply: (v) => {
       setDate(v.date)
       setTime(v.time)
       setChecks(v.checks)
       setCheckedBy(v.checkedBy || "")
+      setVerifiedBy(v.verifiedBy || "")
     },
   })
 
@@ -79,6 +83,8 @@ export function PMIRForm({ userName }: { userName: string }) {
       time,
       checkedBy: checkedBy,
       performedSignature: signature,
+      verifiedBy: verifiedBy || undefined,
+      verifiedSignature: verifiedSignature || undefined,
     }
 
     MACHINE_KEYS.forEach(m => {
@@ -192,12 +198,41 @@ export function PMIRForm({ userName }: { userName: string }) {
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-gray-100 pt-6">
-            <SignaturePadClient
-              onSave={setSignature}
-              label="Staff Signature *"
-              autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-gray-100 pt-6">
+            <div className="space-y-2">
+              <SignaturePadClient
+                onSave={setSignature}
+                label="Staff Signature *"
+                autoLoadSaved={isSelectedStaffCurrentUser(checkedBy, userName)}
+              />
+            </div>
+
+            <div className="space-y-4 border-t md:border-t-0 md:border-l border-gray-200 md:pl-6 pt-4 md:pt-0">
+              <div className="space-y-2">
+                <label className="text-xs font-black uppercase tracking-wider text-gray-500">
+                  Verified By (Firdaus / Hasmi - Optional)
+                </label>
+                <select
+                  value={verifiedBy}
+                  onChange={(e) => setVerifiedBy(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-sm"
+                >
+                  <option value="">-- Pilih Pengesah (Pilihan) --</option>
+                  {PMIR_MR_VERIFIERS.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <SignaturePadClient
+                  onSave={setVerifiedSignature}
+                  autoLoadSaved={false}
+                  label="Verifier Signature (Optional)"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="pt-6 border-t border-gray-100 flex flex-col sm:flex-row items-stretch sm:items-start gap-3 sm:justify-end">

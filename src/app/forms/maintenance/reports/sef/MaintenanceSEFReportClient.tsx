@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, ShieldCheck, CheckCircle2, Clock } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
 import { getSEFRecords, verifySEFRecord } from "../../sef/actions"
 import type { BatchEvaluation, SampleEvaluation } from "../../sef/types"
@@ -108,6 +109,8 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="sef" month={month} year={year} />
 
           <button
             onClick={handlePrint}

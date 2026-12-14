@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { randomBytes } from "crypto"
 import { logUserAction } from "./audit"
+import { getAccessInfo, hasAnyModule } from "@/lib/access"
 
 // Fetch daily reports that are approved and don't have a handover yet
 export async function getEligibleDailyReports() {
@@ -43,6 +44,20 @@ export async function getEligibleDailyReports() {
 
 export async function createHandover(data: any) {
   try {
+    const access = await getAccessInfo()
+    if (!access || !hasAnyModule(access, ["HANDOVER"])) {
+      return { success: false, error: "Tiada akses untuk mencipta Production Handover." }
+    }
+
+    const rawDate = String(data.date || "").trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      return { success: false, error: "Tarikh Handover tidak sah." }
+    }
+    const parsedDate = new Date(`${rawDate}T00:00:00.000Z`)
+    if (Number.isNaN(parsedDate.getTime())) {
+      return { success: false, error: "Tarikh Handover tidak sah." }
+    }
+
     if (!data.items || !Array.isArray(data.items) || data.items.length === 0) {
       return { success: false, error: "Handover mesti mempunyai sekurang-kurangnya 1 item pengeluaran." }
     }
@@ -57,9 +72,9 @@ export async function createHandover(data: any) {
     const handover = await prisma.productionHandover.create({
       data: {
         handoverNumber,
-        date: new Date(data.date),
+        date: parsedDate,
         dailyReportId: data.dailyReportId,
-        productionStaffId: data.productionStaffId,
+        productionStaffId: access.userId,
         productionSign: data.signature,
         items: {
           create: data.items.map((item: any) => ({

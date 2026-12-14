@@ -11,6 +11,7 @@ import {
   batchVerifyMaintenanceRecords,
 } from "@/app/actions/maintenance-summary"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
+import { PMIR_MR_VERIFIERS, isPmirOrMrForm, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import {
   MER_EQUIPMENTS,
@@ -59,8 +60,12 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "fuv", label: "SGMP-19 FUV (Hazard & Process Control)" },
   { value: "finished-goods", label: "SGMP/21/FIR - Finished Goods" },
   { value: "retention-sample", label: "SGMP-21 RSR (Retention Sample)" },
+  { value: "product-recall", label: "SGMP/22/PR - Product Recall" },
   { value: "uv-machine-3-in-1", label: "UV Machine 3 In 1 Checklist" },
+  { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
+  { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
   { value: "sef", label: "SGMP-06 SEF - Sensory Evaluation Form" },
+  { value: "pallet-transfer", label: "Pallet Transfer Ledger" },
 ]
 
 const FIELD_CONFIG: Record<string, FieldConfig[]> = {
@@ -283,6 +288,42 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "line2MachineStatus", label: "L2 Status", type: "text" },
     { key: "line2Pic", label: "L2 PIC", type: "staff" },
   ],
+  "product-recall": [
+    { key: "recallNo", label: "Recall No", type: "text" },
+    { key: "reason", label: "Reason", type: "text" },
+    { key: "itemCount", label: "Items", type: "number" },
+    { key: "totalQty", label: "Total Qty", type: "number" },
+    { key: "preparedByName", label: "Prepared By", type: "text" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
+  "well-flowrate": [
+    { key: "well2", label: "Well 2", type: "text" },
+    { key: "well3", label: "Well 3", type: "text" },
+    { key: "well4", label: "Well 4", type: "text" },
+    { key: "well7", label: "Well 7", type: "text" },
+    { key: "well8", label: "Well 8", type: "text" },
+    { key: "well12", label: "Well 12", type: "text" },
+    { key: "picName", label: "PIC", type: "staff" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
+  "water-quality-ro": [
+    { key: "ph", label: "pH", type: "text" },
+    { key: "turbidity", label: "Turbidity", type: "text" },
+    { key: "colour", label: "Colour", type: "text" },
+    { key: "smell", label: "Smell", type: "text" },
+    { key: "uvIntensity", label: "UV Intensity", type: "text" },
+    { key: "picName", label: "PIC", type: "staff" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
+  "pallet-transfer": [
+    { key: "transferNo", label: "Transfer No", type: "text" },
+    { key: "movementType", label: "Movement", type: "text" },
+    { key: "fromCustodianName", label: "From", type: "text" },
+    { key: "toCustodianName", label: "To", type: "text" },
+    { key: "totalPallets", label: "Qty", type: "number" },
+    { key: "vehicleNo", label: "Vehicle", type: "text" },
+    { key: "status", label: "Status", type: "text" },
+  ],
 }
 
 function formatDate(d: string | Date) {
@@ -421,9 +462,12 @@ export function MaintenanceSummaryClient({
     }
   }
 
-  async function handleVerify(signature: string) {
+  async function handleVerify(signature: string, selectedVerifier?: string) {
     if (!signingRecord) return
-    const res = await verifyMaintenanceRecord(formType, signingRecord.id, userName, signature)
+    const verifierName = isPmirOrMrForm(formType)
+      ? normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
+      : userName
+    const res = await verifyMaintenanceRecord(formType, signingRecord.id, verifierName, signature)
     if (res.success) {
       setSigningRecord(null)
       fetchRecords()
@@ -563,7 +607,9 @@ export function MaintenanceSummaryClient({
                   ))}
                   <td className="px-4 py-3">
                     {rec.verifiedBy ? (
-                      <span className="text-emerald-700 font-bold uppercase text-xs">{rec.verifiedBy}</span>
+                      <span className="text-emerald-700 font-bold uppercase text-xs">
+                        {isPmirOrMrForm(formType) ? normalizePmirMrVerifier(rec.verifiedBy) : rec.verifiedBy}
+                      </span>
                     ) : (
                       <span className="text-gray-400 text-xs uppercase">Pending</span>
                     )}
@@ -757,19 +803,28 @@ export function MaintenanceSummaryClient({
         onClose={() => setSigningRecord(null)}
         onConfirm={handleVerify}
         userName={userName}
-        role="Supervisor"
+        role={isPmirOrMrForm(formType) ? "Verifier" : "Supervisor"}
         title="Verify & Sign Record"
-        description={`Tandatangan digital oleh ${userName} untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`}
+        description={
+          isPmirOrMrForm(formType)
+            ? `Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
+            : `Tandatangan digital oleh ${userName} untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
+        }
         defaultSignatureUrl={userSignatureUrl}
+        verifierOptions={isPmirOrMrForm(formType) ? PMIR_MR_VERIFIERS : undefined}
+        defaultVerifier={isPmirOrMrForm(formType) ? normalizePmirMrVerifier(userName) || "Firdaus" : undefined}
       />
 
       <GenericSignatureModal
         isOpen={isBatchSignModalOpen}
         onClose={() => setIsBatchSignModalOpen(false)}
-        onConfirm={async (signature: string) => {
+        onConfirm={async (signature: string, selectedVerifier?: string) => {
           setError("")
           const ids = pendingRecords.map(r => r.id)
-          const res = await batchVerifyMaintenanceRecords(formType, ids, userName, signature)
+          const verifierName = isPmirOrMrForm(formType)
+            ? normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
+            : userName
+          const res = await batchVerifyMaintenanceRecords(formType, ids, verifierName, signature)
           if (res.success) {
             setIsBatchSignModalOpen(false)
             setBatchSuccessMsg(`Berjaya mengesahkan ${ids.length} rekod serentak!`)
@@ -780,10 +835,16 @@ export function MaintenanceSummaryClient({
           }
         }}
         userName={userName}
-        role="Supervisor"
+        role={isPmirOrMrForm(formType) ? "Verifier" : "Supervisor"}
         title={`Sahkan Semua (${pendingRecords.length} Rekod)`}
-        description={`Tandatangan digital oleh ${userName} akan digunakan untuk mengesahkan dan mengunci ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType} yang belum disahkan.`}
+        description={
+          isPmirOrMrForm(formType)
+            ? `Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
+            : `Tandatangan digital oleh ${userName} akan digunakan untuk mengesahkan dan mengunci ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType} yang belum disahkan.`
+        }
         defaultSignatureUrl={userSignatureUrl}
+        verifierOptions={isPmirOrMrForm(formType) ? PMIR_MR_VERIFIERS : undefined}
+        defaultVerifier={isPmirOrMrForm(formType) ? normalizePmirMrVerifier(userName) || "Firdaus" : undefined}
       />
     </div>
   )

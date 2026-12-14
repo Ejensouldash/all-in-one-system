@@ -12,6 +12,7 @@ import {
   Clock,
 } from "lucide-react"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import {
   MER_DOC_META,
   MER_EQUIPMENTS,
@@ -181,6 +182,8 @@ export function MaintenanceMERReportClient() {
           >
             <PenTool className="w-4 h-4 mr-1.5" /> Supervisor Sign-Off
           </Link>
+
+          <GmpExcelExportButton formType="mer" month={month} year={year} />
 
           {/* Print PDF */}
           <button

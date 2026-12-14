@@ -4,6 +4,7 @@ import { Fragment, useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getDQIPRecords, type DQIPEntries, type DQIPMaterialRow, type DQIPSensoryRow } from "../../dqip/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -265,6 +266,8 @@ export function MaintenanceDQIPReportClient() {
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="dqip" month={month} year={year} />
 
           <button
             onClick={handlePrint}

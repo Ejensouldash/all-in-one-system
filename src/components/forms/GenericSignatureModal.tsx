@@ -13,27 +13,40 @@ export function GenericSignatureModal({
   title,
   description,
   defaultSignatureUrl,
+  verifierOptions,
+  defaultVerifier,
 }: { 
   isOpen: boolean
   onClose: () => void
-  onConfirm: (signature: string) => Promise<void>
+  onConfirm: (signature: string, selectedVerifier?: string) => Promise<void>
   userName: string
   role: string
   title: string
   description?: string
   defaultSignatureUrl?: string | null
+  verifierOptions?: readonly string[]
+  defaultVerifier?: string
 }) {
   const [signature, setSignature] = useState<string | null>(defaultSignatureUrl || null)
   const [useCustomPad, setUseCustomPad] = useState<boolean>(!defaultSignatureUrl)
+  const [selectedVerifier, setSelectedVerifier] = useState<string>(
+    defaultVerifier || (verifierOptions && verifierOptions.length > 0 ? verifierOptions[0] : "")
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (!isOpen) return null
 
+  const effectiveVerifier =
+    verifierOptions && verifierOptions.length > 0
+      ? selectedVerifier || defaultVerifier || verifierOptions[0]
+      : undefined
+
   const handleConfirm = async () => {
     if (!signature) return
+    if (verifierOptions && verifierOptions.length > 0 && !effectiveVerifier) return
     setIsSubmitting(true)
     try {
-      await onConfirm(signature)
+      await onConfirm(signature, effectiveVerifier)
     } finally {
       setIsSubmitting(false)
     }
@@ -54,6 +67,25 @@ export function GenericSignatureModal({
         <p className="text-sm font-bold text-gray-600 mb-6 uppercase tracking-wider">
           {description || "By signing below, you verify the accuracy of this document."}
         </p>
+
+        {verifierOptions && verifierOptions.length > 0 && (
+          <div className="mb-5 space-y-1.5">
+            <label className="block text-xs font-black uppercase tracking-wider text-gray-600">
+              Verified By *
+            </label>
+            <select
+              value={effectiveVerifier || ""}
+              onChange={(e) => setSelectedVerifier(e.target.value)}
+              className="w-full px-4 py-2.5 border-2 border-black rounded-lg text-sm font-black uppercase bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              {verifierOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {defaultSignatureUrl && !useCustomPad ? (
           <div className="mb-6 space-y-3">

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { findSku, skuRank } from "./rawMaterialSkus"
 import { normaliseBatchNo, validateBatchNo } from "./batchFormat"
 import { getBatchAnchors, getWithdrawnSincePerKey, type BatchAnchor } from "./withdrawalService"
+import { isSystemDo } from "./systemDo"
 
 /**
  * Core logic for the Daily Raw Material (Warehouse) form.
@@ -223,45 +224,21 @@ function assertCoversWithdrawals(items: BuiltItem[], withdrawnByKey: Map<string,
   return rows.filter(r => r.manualOut > 0)
 }
 
-/** Saves the report and, when any stock out was typed by hand, the TransferIn document it feeds. */
+/** Saves the warehouse Daily Raw Material report (no longer writes to TransferIn; TransferIn now syncs into DRM). */
 export async function saveRawMaterialReport(input: RawMaterialReportInput) {
   const items = buildItems(input)
   const reportDate = toDbDate(input.date)
 
-  // Read before opening the transaction. Each row is measured against ITS OWN batch's anchor
-  // report, not one anchor applied to every row — see getBatchAnchors for why that distinction
-  // matters. These withdrawals already carry their own DO.
   const anchors = await getBatchAnchors()
   const withdrawnByKey = await getWithdrawnSincePerKey(anchors, input.date)
 
   return prisma.$transaction(async tx => {
-    // Counts voided reports too, so a sequence is never reused and DO numbers cannot collide
-    // with one that was already handed to production before being voided.
     const existing = await tx.warehouseRawMaterialReport.count({ where: { date: reportDate } })
     const sequence = existing + 1
 
-    // Stock that left through a recorded withdrawal already has its own DO, so only the portion
-    // the warehouse typed by hand may generate one here. Without this the same boxes would reach
-    // production twice.
-    const outRows = assertCoversWithdrawals(items, withdrawnByKey)
+    assertCoversWithdrawals(items, withdrawnByKey)
 
-    // If user provided a manual DO number, use the normalised DO. Otherwise auto-generate standard DO sequence.
     const userDo = normaliseReportDoNumber(input.referenceDoNumber)
-    const doNumber = outRows.length > 0
-      ? userDo || `DO - WH${input.date.slice(2).replace(/-/g, "")}-${sequence}`
-      : null
-
-    if (doNumber && outRows.length > 0) {
-      const collision = await tx.transferIn.findFirst({
-        where: { doNumber },
-        select: { id: true },
-      })
-      if (collision) {
-        throw new RawMaterialError(
-          `Nombor DO "${doNumber}" sudah wujud dalam sistem (Transfer In). Sila gunakan nombor DO lain.`
-        )
-      }
-    }
 
     const report = await tx.warehouseRawMaterialReport.create({
       data: {
@@ -276,31 +253,11 @@ export async function saveRawMaterialReport(input: RawMaterialReportInput) {
         referenceDoNumber: userDo || null,
         remarks: input.remarks?.trim() || null,
         createdById: input.createdById || null,
-        linkedDoNumber: doNumber,
+        linkedDoNumber: null,
         items: { create: items },
       },
       include: { items: true },
     })
-
-    if (doNumber && outRows.length > 0) {
-      await tx.transferIn.create({
-        data: {
-          doNumber,
-          receiveDate: reportDate,
-          receiveTime: input.time,
-          shift: input.shift,
-          receiverName: "System (Warehouse DRM)",
-          items: {
-            create: outRows.map(r => ({
-              category: r.category,
-              batchNo: r.batchNo,
-              bags: Math.round(r.manualOut),
-              mult: r.mult,
-            })),
-          },
-        },
-      })
-    }
 
     return report
   })
@@ -338,6 +295,7 @@ export async function checkLinkedDoClaimed(reportId: string) {
 
 export type EditabilityReason =
   | "VOIDED"
+  | "SYNCED_FROM_TRANSFER_IN"
   | "NOT_LATEST"
   | "CLAIMED_SUBMITTED"
   | "CLAIMED_DRAFT"
@@ -362,10 +320,29 @@ export type Editability = {
 export async function getEditability(reportId: string): Promise<Editability> {
   const report = await prisma.warehouseRawMaterialReport.findUnique({
     where: { id: reportId },
-    select: { id: true, status: true, date: true, sequence: true, createdAt: true, items: { select: { sku: true, batchNo: true } } },
+    select: {
+      id: true,
+      status: true,
+      date: true,
+      sequence: true,
+      createdAt: true,
+      sourceTransferInId: true,
+      items: { select: { sku: true, batchNo: true } },
+    },
   })
   if (!report) {
     return { editable: false, reason: "NOT_FOUND", detail: "Borang tidak dijumpai.", isLatest: false, blockedBy: [] }
+  }
+
+  if (report.sourceTransferInId) {
+    return {
+      editable: false,
+      reason: "SYNCED_FROM_TRANSFER_IN",
+      detail:
+        "Rekod ini di-sync automatik daripada borang Transfer In. Sila edit atau padam melalui Transfer In History — rekod DRM ini akan dikemaskini secara automatik.",
+      isLatest: false,
+      blockedBy: [],
+    }
   }
 
   if (report.status !== ACTIVE) {
@@ -379,7 +356,7 @@ export async function getEditability(reportId: string): Promise<Editability> {
   }
 
   const latest = await prisma.warehouseRawMaterialReport.findFirst({
-    where: { status: ACTIVE },
+    where: { status: ACTIVE, sourceTransferInId: null },
     orderBy: [{ date: "desc" }, { sequence: "desc" }],
     select: { id: true, date: true, sequence: true },
   })
@@ -536,30 +513,12 @@ export async function updateRawMaterialReport(
   const anchors = await getBatchAnchors(reportId)
   const withdrawnByKey = await getWithdrawnSincePerKey(anchors, dateStr)
 
-  const outRows = assertCoversWithdrawals(items, withdrawnByKey)
+  assertCoversWithdrawals(items, withdrawnByKey)
 
   const userDo = normaliseReportDoNumber(input.referenceDoNumber)
-  const doNumber = outRows.length > 0
-    ? userDo || `DO - WH${dateStr.slice(2).replace(/-/g, "")}-${existing.sequence}`
-    : null
 
   return prisma.$transaction(async tx => {
-    if (doNumber && outRows.length > 0) {
-      const collision = await tx.transferIn.findFirst({
-        where: {
-          doNumber,
-          NOT: existing.linkedDoNumber ? { doNumber: existing.linkedDoNumber } : undefined,
-        },
-        select: { id: true },
-      })
-      if (collision) {
-        throw new RawMaterialError(
-          `Nombor DO "${doNumber}" sudah wujud dalam sistem (Transfer In). Sila gunakan nombor DO lain.`
-        )
-      }
-    }
-
-    if (existing.linkedDoNumber) {
+    if (existing.linkedDoNumber && isSystemDo(existing.linkedDoNumber)) {
       await tx.transferIn.deleteMany({ where: { doNumber: existing.linkedDoNumber } })
     }
     await tx.warehouseRawMaterialItem.deleteMany({ where: { reportId } })
@@ -575,31 +534,11 @@ export async function updateRawMaterialReport(
         verifiedSignature: input.verifiedSignature || null,
         referenceDoNumber: userDo || null,
         remarks: input.remarks?.trim() || null,
-        linkedDoNumber: doNumber,
+        linkedDoNumber: null,
         items: { create: items },
       },
       include: { items: true },
     })
-
-    if (doNumber && outRows.length > 0) {
-      await tx.transferIn.create({
-        data: {
-          doNumber,
-          receiveDate: existing.date,
-          receiveTime: input.time,
-          shift: input.shift,
-          receiverName: "System (Warehouse DRM)",
-          items: {
-            create: outRows.map(r => ({
-              category: r.category,
-              batchNo: r.batchNo,
-              bags: Math.round(r.manualOut),
-              mult: r.mult,
-            })),
-          },
-        },
-      })
-    }
 
     return report
   })
@@ -620,7 +559,7 @@ export async function voidRawMaterialReport(reportId: string, reason: string, vo
   if (!existing) throw new RawMaterialError("Borang tidak dijumpai")
 
   await prisma.$transaction(async tx => {
-    if (existing.linkedDoNumber) {
+    if (existing.linkedDoNumber && isSystemDo(existing.linkedDoNumber)) {
       await tx.transferIn.deleteMany({ where: { doNumber: existing.linkedDoNumber } })
     }
     await tx.warehouseRawMaterialReport.update({
@@ -643,7 +582,7 @@ export async function deleteReportAndLinkedDo(reportId: string) {
   if (!report) throw new RawMaterialError("Report tidak dijumpai")
 
   await prisma.$transaction(async tx => {
-    if (report.linkedDoNumber) {
+    if (report.linkedDoNumber && isSystemDo(report.linkedDoNumber)) {
       await tx.transferIn.deleteMany({ where: { doNumber: report.linkedDoNumber } })
     }
     await tx.warehouseRawMaterialReport.delete({ where: { id: reportId } })
@@ -660,7 +599,7 @@ export async function forceDeleteReport(reportId: string) {
   })
   if (!report) return
   await prisma.$transaction(async tx => {
-    if (report.linkedDoNumber) {
+    if (report.linkedDoNumber && isSystemDo(report.linkedDoNumber)) {
       await tx.transferIn.deleteMany({ where: { doNumber: report.linkedDoNumber } })
     }
     await tx.warehouseRawMaterialReport.delete({ where: { id: reportId } })

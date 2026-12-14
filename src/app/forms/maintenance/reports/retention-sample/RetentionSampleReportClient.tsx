@@ -20,6 +20,7 @@ import {
   Clock,
 } from "lucide-react"
 import { RetentionSampleHeader } from "../../retention-sample/RetentionSampleHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { RetentionSampleModal } from "../../retention-sample/RetentionSampleModal"
 import {
   getRetentionSampleRecords,
@@ -274,6 +275,13 @@ export function RetentionSampleReportClient({
               <Printer className="w-4 h-4 text-slate-500" />
               <span>Print (A4 Landscape)</span>
             </button>
+
+            <GmpExcelExportButton
+              formType="retention-sample"
+              month={month}
+              year={year}
+              search={search}
+            />
 
             <button
               onClick={handleExportPdf}

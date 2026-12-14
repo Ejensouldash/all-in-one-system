@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { ChevronLeft, Search, FileText, Printer } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 
 function formatDate(d: string | Date) {
   return new Date(d).toLocaleDateString("en-GB")
@@ -82,13 +83,20 @@ export default function PCSReportClient({ records }: { records: any[] }) {
               </select>
             </div>
 
-            <button
-              onClick={handlePrint}
-              disabled={filteredRecords.length === 0}
-              className="flex items-center px-5 py-2.5 bg-lime-700 hover:bg-lime-800 text-white rounded-xl font-black uppercase tracking-wider text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Printer className="w-4 h-4 mr-2" /> Print PDF
-            </button>
+            <div className="flex items-center gap-2.5">
+              <GmpExcelExportButton
+                formType="pcs"
+                year={year !== "all" ? Number(year) : undefined}
+                search={searchTerm}
+              />
+              <button
+                onClick={handlePrint}
+                disabled={filteredRecords.length === 0}
+                className="flex items-center px-5 py-2.5 bg-lime-700 hover:bg-lime-800 text-white rounded-xl font-black uppercase tracking-wider text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Printer className="w-4 h-4 mr-2" /> Print PDF
+              </button>
+            </div>
           </div>
         </div>
 

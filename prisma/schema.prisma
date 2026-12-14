@@ -2770,9 +2770,10 @@ model WarehouseRawMaterialReport {
   verifiedSignature String?
   remarks           String?
   createdById       String?
-  linkedDoNumber    String? // the TransferIn DO generated from this report's stock-out rows
-  referenceDoNumber String? // QC reference only; does not drive the generated TransferIn DO
-  createdAt         DateTime @default(now())
+  linkedDoNumber     String? // legacy TransferIn DO generated from older DRM reports, or reference DO
+  referenceDoNumber  String? // DO reference number (e.g. from Transfer In or QC reference)
+  sourceTransferInId String? @unique // 1:1 link when auto-synced from a manual TransferIn submission
+  createdAt          DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   // SGMP-15 is a controlled GMP document, so a mistaken entry is voided rather than erased.

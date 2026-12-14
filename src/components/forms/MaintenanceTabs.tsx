@@ -48,20 +48,6 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           </NavLink>
         )}
 
-        {hasReports && (
-          <NavLink 
-            href="/forms/maintenance/reports"
-            className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
-              isReports
-                ? "border-blue-700 text-blue-700" 
-                : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-            }`}
-          >
-            <FileSpreadsheet className="w-5 h-5 mr-2" />
-            Reports
-          </NavLink>
-        )}
-
         {hasSummary && (
           <NavLink 
             href="/forms/maintenance/summary"
@@ -73,6 +59,20 @@ export function MaintenanceTabs({ userModules = [] }: { userModules?: string[] }
           >
             <Activity className="w-5 h-5 mr-2" />
             Summary
+          </NavLink>
+        )}
+
+        {hasReports && (
+          <NavLink 
+            href="/forms/maintenance/reports"
+            className={`flex items-center pb-4 text-sm font-black uppercase tracking-wider border-b-4 transition-colors ${
+              isReports
+                ? "border-blue-700 text-blue-700" 
+                : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+            }`}
+          >
+            <FileSpreadsheet className="w-5 h-5 mr-2" />
+            Reports
           </NavLink>
         )}
 

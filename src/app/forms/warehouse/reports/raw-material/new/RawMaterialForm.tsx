@@ -238,13 +238,13 @@ export function RawMaterialForm({
                 className={`${inputCls} disabled:bg-gray-100 disabled:text-gray-500`}
               />
             </Field>
-            <Field label="No. DO">
+            <Field label="No. DO (Rujukan)">
               <input
                 value={referenceDoNumber}
                 onChange={e => setReferenceDoNumber(e.target.value.toUpperCase())}
                 maxLength={50}
-                placeholder="Cth: 261201 (kosongkan utk auto)"
-                title="Nombor DO untuk Transfer In ke Production. Jika kosong, sistem akan jana automatik."
+                placeholder="Cth: 261201 (pilihan)"
+                title="Nombor DO rujukan sahaja. Rekod Transfer In yang diisi oleh staf akan masuk ke DRM secara automatik."
                 className={`${inputCls} font-mono uppercase`}
               />
             </Field>
@@ -447,12 +447,12 @@ export function RawMaterialForm({
             <ArrowRight className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
             <div>
               <p className="text-xs font-black uppercase tracking-wide text-gray-800">
-                Quantity Stock Out → Transfer In (Daily Production Report)
+                Daily Raw Material (Warehouse) — Rekod Manual
               </p>
               <p className="text-[11px] font-medium text-gray-500 mt-0.5">
                 {outRowCount > 0
-                  ? `${outRowCount} baris (${totalOut.toLocaleString("en-MY")} unit) akan dijana sebagai satu DO untuk shift ${shift} pada ${date}.`
-                  : "Tiada stock out. Tiada DO akan dijana."}
+                  ? `${outRowCount} baris (${totalOut.toLocaleString("en-MY")} unit stock out) akan direkod ke lejar warehouse. Borang Transfer In kini di-sync secara automatik masuk ke DRM.`
+                  : "Rekod baki bahan mentah warehouse akan disimpan ke lejar DRM."}
               </p>
             </div>
           </div>

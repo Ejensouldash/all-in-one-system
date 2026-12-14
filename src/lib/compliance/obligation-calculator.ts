@@ -63,6 +63,11 @@ export interface RawComplianceRecords {
   wqtr: any[]
   sef: any[]
   fuv: any[]
+  productRecall?: any[]
+  wellFlowrate?: any[]
+  uvMachine?: any[]
+  waterQualityRO?: any[]
+  palletTransfer?: any[]
   pmOccurrences: any[]
   drafts: Array<{ formType: string; updatedAt: Date | string }>
 }
@@ -151,6 +156,11 @@ export function calculateMonthCompliance(
   recordsByForm.set("wqtr", records.wqtr || [])
   recordsByForm.set("sef", records.sef || [])
   recordsByForm.set("fuv", records.fuv || [])
+  recordsByForm.set("product-recall", records.productRecall || [])
+  recordsByForm.set("well-flowrate", records.wellFlowrate || [])
+  recordsByForm.set("uv-machine-3-in-1", records.uvMachine || [])
+  recordsByForm.set("water-quality-ro", records.waterQualityRO || [])
+  recordsByForm.set("pallet-transfer", records.palletTransfer || [])
 
   // Days array
   const days: ComplianceDaySummary[] = []

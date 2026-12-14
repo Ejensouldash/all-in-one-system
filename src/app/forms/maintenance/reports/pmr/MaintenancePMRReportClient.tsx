@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getPreventiveMaintenanceRecords } from "../../pmr/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -105,6 +106,8 @@ export function MaintenancePMRReportClient() {
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="pmr" month={month} year={year} />
 
           <button 
             onClick={handlePrint}

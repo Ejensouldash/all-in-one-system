@@ -5,6 +5,7 @@ import { ChevronLeft, Search, FileText, CheckCircle2, XCircle, Printer, Eye, Cal
 import Link from "next/link"
 import { format } from "date-fns"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 
 const CHECKLIST_ITEMS = [
   { key: "extClean", label: "1. Exterior of vehicle clean" },
@@ -120,6 +121,7 @@ export function VCHIFReportClient({ data, userRole }: { data: any[], userRole: s
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <GmpExcelExportButton formType="vchif" />
             <button
               onClick={handlePrintSummary}
               disabled={filteredRecords.length === 0}

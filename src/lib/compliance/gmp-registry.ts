@@ -1,7 +1,7 @@
 import { GMPScheduleRule } from "./types"
 
 /**
- * Canonical registry of all 28 GMP forms across BubblesO2 system.
+ * Canonical registry of all 37 GMP forms across BubblesO2 system.
  *
  * Rules:
  * 1. Only schedules with explicit codebase/standard evidence are marked with strict cadence.
@@ -258,7 +258,7 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     notes: "Berasaskan kejadian (Event-based). Rekod diisi hanya apabila kerosakan plastik berlaku.",
   },
   {
-    formType: "wm-disposal",
+    formType: "waste-management",
     formCode: "SGMP/07/WMDR",
     formTitle: "Waste Management Disposal Record",
     category: "PRODUCTION",
@@ -413,6 +413,54 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     route: "/forms/maintenance/pallet-transfer",
     description: "Movement ledger for returnable pallets (issue, return, breakage, reconciliation).",
     notes: "Berasaskan kejadian (Event-based). Transaksi dicatat mengikut penghantaran fizikal.",
+  },
+
+  // ==========================================
+  // ADDITIONAL QC & PRODUCTION RECORDS
+  // ==========================================
+  {
+    formType: "product-recall",
+    formCode: "SGMP/22/PR",
+    formTitle: "Product Recall",
+    category: "QC",
+    frequency: "EVENT_BASED",
+    requiresVerification: false,
+    route: "/forms/maintenance/product-recall",
+    description: "Product recall log tracking affected customers, batches, and quantities.",
+    notes: "Berasaskan kejadian (Event-based). Diisi apabila berlaku panggilan balik produk.",
+  },
+  {
+    formType: "well-flowrate",
+    formCode: "WELL-FLOWRATE",
+    formTitle: "Well Flowrate Monitoring Record",
+    category: "PRODUCTION",
+    frequency: "UNCONFIGURED",
+    requiresVerification: false,
+    route: "/forms/maintenance/well-flowrate",
+    description: "Water flowrate monitoring record across Wells 2, 3, 4, 7, 8, and 12.",
+    notes: "Rekod pemantauan kadar aliran telaga pengeluaran.",
+  },
+  {
+    formType: "uv-machine-3-in-1",
+    formCode: "UV-3IN1",
+    formTitle: "UV Machine 3 In 1 Daily Checklist",
+    category: "PRODUCTION",
+    frequency: "UNCONFIGURED",
+    requiresVerification: true,
+    route: "/forms/maintenance/uv-machine-3-in-1",
+    description: "Daily UV sterilizer intensity, hours, days, and machine status for Line 1 & Line 2.",
+    notes: "Rekod harian UV Machine 3-in-1 Line 1 (800ML) & Line 2 (425ML).",
+  },
+  {
+    formType: "water-quality-ro",
+    formCode: "RO-WQTR",
+    formTitle: "RO Water Quality Testing Record",
+    category: "PRODUCTION",
+    frequency: "UNCONFIGURED",
+    requiresVerification: false,
+    route: "/forms/maintenance/water-quality-ro",
+    description: "RO water quality parameters (pH, turbidity, colour, smell, conductivity & UV).",
+    notes: "Rekod ujian kualiti air RO pengeluaran.",
   },
 ]
 

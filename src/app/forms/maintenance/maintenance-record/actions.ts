@@ -7,6 +7,7 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
+import { isValidPmirMrVerifier, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 
 const MACHINES = [
   "AUTO SCRAMBLER",
@@ -122,6 +123,14 @@ export async function saveMaintenanceShiftRecord(data: {
     }
     const cleanCheckedBy = staffCheck.trimmedStaffName
 
+    let cleanVerifiedBy: string | undefined = undefined
+    if (data.verifiedBy && data.verifiedBy.trim()) {
+      if (!isValidPmirMrVerifier(data.verifiedBy)) {
+        return { success: false, error: "Verified By untuk SGMP/04/MR mestilah Firdaus atau Hasmi." }
+      }
+      cleanVerifiedBy = normalizePmirMrVerifier(data.verifiedBy) || undefined
+    }
+
     // Prepare merged activities array
     let currentActivities: any[] = []
     if (existing && Array.isArray(existing.activities)) {
@@ -151,22 +160,22 @@ export async function saveMaintenanceShiftRecord(data: {
     if (data.line === "800ML" && data.shift === "MORNING") {
       updateData.checkedBy800M = cleanCheckedBy
       updateData.signature800M = data.signature
-      if (data.verifiedBy) updateData.verifiedBy800M = data.verifiedBy
+      if (cleanVerifiedBy) updateData.verifiedBy800M = cleanVerifiedBy
       if (data.verifiedSig) updateData.verifiedSig800M = data.verifiedSig
     } else if (data.line === "800ML" && data.shift === "NIGHT") {
       updateData.checkedBy800N = cleanCheckedBy
       updateData.signature800N = data.signature
-      if (data.verifiedBy) updateData.verifiedBy800N = data.verifiedBy
+      if (cleanVerifiedBy) updateData.verifiedBy800N = cleanVerifiedBy
       if (data.verifiedSig) updateData.verifiedSig800N = data.verifiedSig
     } else if (data.line === "425ML" && data.shift === "MORNING") {
       updateData.checkedBy425M = cleanCheckedBy
       updateData.signature425M = data.signature
-      if (data.verifiedBy) updateData.verifiedBy425M = data.verifiedBy
+      if (cleanVerifiedBy) updateData.verifiedBy425M = cleanVerifiedBy
       if (data.verifiedSig) updateData.verifiedSig425M = data.verifiedSig
     } else if (data.line === "425ML" && data.shift === "NIGHT") {
       updateData.checkedBy425N = cleanCheckedBy
       updateData.signature425N = data.signature
-      if (data.verifiedBy) updateData.verifiedBy425N = data.verifiedBy
+      if (cleanVerifiedBy) updateData.verifiedBy425N = cleanVerifiedBy
       if (data.verifiedSig) updateData.verifiedSig425N = data.verifiedSig
     }
 

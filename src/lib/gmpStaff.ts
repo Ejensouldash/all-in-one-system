@@ -118,6 +118,12 @@ export function getGmpStaffInitial(
     .slice(0, 3)
 }
 
+const PATRONYMIC_MARKERS = new Set(["BIN", "BINTI", "BT", "B", "AL", "AP"])
+
+function tokenizeUpperWords(value: string): string[] {
+  return value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
+}
+
 /**
  * Checks whether a selected dropdown staff name matches the currently logged-in
  * user's account display name (for safe profile signature auto-loading).
@@ -141,10 +147,29 @@ export function isSelectedStaffCurrentUser(
   }
 
   // Prevent "Syafiq Maintenance" or other "Syafiq ..." accounts from matching "Shafiq"
-  if (sessionUpper.startsWith("SYAFIQ") && selectedUpper === "SHAFIQ") return false
+  if (sessionUpper.includes("SYAFIQ") && !sessionUpper.includes("SHAFIQ") && selectedUpper === "SHAFIQ") {
+    return false
+  }
 
-  const firstToken = sessionUpper.split(" ")[0] || ""
-  if (firstToken === selectedUpper) return true
+  const selectedTokens = tokenizeUpperWords(selectedUpper)
+  const sessionTokens = tokenizeUpperWords(sessionUpper)
+  if (selectedTokens.length === 0 || sessionTokens.length === 0) return false
+
+  // Only inspect the user's own given name before patronymic markers (BIN/BINTI/etc.)
+  const patronymicIdx = sessionTokens.findIndex((t) => PATRONYMIC_MARKERS.has(t))
+  const givenNameTokens = patronymicIdx === -1 ? sessionTokens : sessionTokens.slice(0, patronymicIdx)
+  if (givenNameTokens.length < selectedTokens.length) return false
+
+  for (let i = 0; i <= givenNameTokens.length - selectedTokens.length; i++) {
+    let allMatch = true
+    for (let j = 0; j < selectedTokens.length; j++) {
+      if (givenNameTokens[i + j] !== selectedTokens[j]) {
+        allMatch = false
+        break
+      }
+    }
+    if (allMatch) return true
+  }
 
   return false
 }

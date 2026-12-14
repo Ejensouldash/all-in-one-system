@@ -51,6 +51,8 @@ export interface RawComplianceRecords {
   mpl: any[]
   mpb: any[]
   lfcr: any[]
+  ieml?: any[]
+  excs?: any[]
   ivvi: any[]
   vchif: any[]
   dqip: any[]
@@ -138,6 +140,8 @@ export function calculateMonthCompliance(
   recordsByForm.set("mpl", records.mpl || [])
   recordsByForm.set("mpb", records.mpb || [])
   recordsByForm.set("lfcr", records.lfcr || [])
+  recordsByForm.set("ieml", records.ieml || [])
+  recordsByForm.set("excs", records.excs || [])
   recordsByForm.set("ivvi", records.ivvi || [])
   recordsByForm.set("vchif", records.vchif || [])
   recordsByForm.set("dqip", records.dqip || [])
@@ -616,7 +620,7 @@ function createObligation({
     verificationStatus,
     recordId: matchedRec?.id || null,
     submittedAt: matchedRec?.createdAt ? new Date(matchedRec.createdAt).toISOString() : null,
-    submittedBy: matchedRec?.checkedBy || matchedRec?.performedBy || matchedRec?.doneBy || null,
+    submittedBy: matchedRec?.checkedBy || matchedRec?.performedBy || matchedRec?.preparedBy || matchedRec?.doneBy || null,
     verifiedBy: matchedRec?.verifiedBy || null,
     verifiedAt: matchedRec?.updatedAt ? new Date(matchedRec.updatedAt).toISOString() : null,
     hasDraft: Boolean(draft),

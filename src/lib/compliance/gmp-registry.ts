@@ -290,6 +290,28 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     description: "Periodic cleaning and physical maintenance of lighting fixtures.",
     notes: "Jadual belum ditetapkan (Jadual pembersihan berkala mingguan/bulanan).",
   },
+  {
+    formType: "ieml",
+    formCode: "SGMP/10/IEML",
+    formTitle: "Instrument Master List",
+    category: "PRODUCTION",
+    frequency: "UNCONFIGURED",
+    requiresVerification: true,
+    route: "/forms/maintenance/ieml",
+    description: "Master registry of production instruments/equipment, qualification status, SOPs, history cards, and calibration tracking.",
+    notes: "Dikemaskini mengikut pendaftaran atau perubahan instrumen & peralatan produksi.",
+  },
+  {
+    formType: "excs",
+    formCode: "SGMP/10/ExCS",
+    formTitle: "External Calibration Schedule",
+    category: "PRODUCTION",
+    frequency: "UNCONFIGURED",
+    requiresVerification: true,
+    route: "/forms/maintenance/excs",
+    description: "Schedule of third-party external calibration frequencies, tolerances, and calibration due dates.",
+    notes: "Dikemaskini mengikut jadual kalibrasi pihak ketiga dan tarikh luput kalibrasi.",
+  },
 
   // ==========================================
   // MAINTENANCE

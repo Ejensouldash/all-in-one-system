@@ -31,6 +31,8 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "waste-disposal", label: "SGMP/07/WDIR - Waste Disposal" },
   { value: "lfcr", label: "SGMP-08 LFCR - Lighting Fixtures Cleaning" },
   { value: "food-handler", label: "SGMP/09/FHDIR - Food Handler" },
+  { value: "ieml", label: "SGMP/10/IEML - Instrument Master List" },
+  { value: "excs", label: "SGMP/10/ExCS - External Calibration Schedule" },
   { value: "mgl", label: "SGMP-12 MGL - Glass Log" },
   { value: "mgb", label: "SGMP-12 MGB - Glass Breakage" },
   { value: "mwl", label: "SGMP-13 MWL - Wood Log" },
@@ -267,6 +269,27 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "line2MachineStatus", label: "L2 Status", type: "text" },
     { key: "line2Pic", label: "L2 PIC", type: "text" },
   ],
+  ieml: [
+    { key: "srNo", label: "Sr No", type: "number" },
+    { key: "instrumentEquipmentName", label: "Instrument/Equipment Name", type: "text" },
+    { key: "model", label: "Model", type: "text" },
+    { key: "location", label: "Location", type: "text" },
+    { key: "qualificationStatus", label: "Qualification Status", type: "text" },
+    { key: "operationCalibrationSop", label: "Operation and calibration SOP", type: "text" },
+    { key: "historyCard", label: "History Card", type: "text" },
+    { key: "updateExternalCalibrationSchedule", label: "Update in External Calibration Schedule", type: "text" },
+    { key: "preparedBy", label: "Prepared By", type: "text" },
+  ],
+  excs: [
+    { key: "srNo", label: "Sr No", type: "number" },
+    { key: "instrumentEquipment", label: "Instrument/Equipment", type: "text" },
+    { key: "thirdParty", label: "Third party", type: "text" },
+    { key: "frequency", label: "Frequency", type: "text" },
+    { key: "tolerance", label: "Tolerance", type: "text" },
+    { key: "calibrationDueSign", label: "Calibration Due (Sign)", type: "text" },
+    { key: "calibrationDueDate", label: "Calibration Due (Date)", type: "date" },
+    { key: "preparedBy", label: "Prepared By", type: "text" },
+  ],
 }
 
 function formatDate(d: string | Date) {
@@ -277,6 +300,10 @@ function formatDate(d: string | Date) {
 function formatValue(val: any, type: FieldType) {
   if (type === "checkbox") return (val === true || Number(val) > 0) ? "✓" : "No"
   if (val === null || val === undefined || val === "") return "-"
+  if (type === "date") {
+    const parsed = new Date(val)
+    return Number.isNaN(parsed.getTime()) ? String(val) : parsed.toLocaleDateString("en-GB")
+  }
   return String(val)
 }
 
@@ -338,7 +365,12 @@ export function MaintenanceSummaryClient({
   function openEdit(record: any) {
     const initial: Record<string, any> = {}
     for (const f of fields) {
-      initial[f.key] = record[f.key]
+      if (f.type === "date" && record[f.key]) {
+        const dt = new Date(record[f.key])
+        initial[f.key] = Number.isNaN(dt.getTime()) ? "" : dt.toISOString().split("T")[0]
+      } else {
+        initial[f.key] = record[f.key]
+      }
     }
     setEditForm(initial)
     setEditingRecord(record)
@@ -579,7 +611,7 @@ export function MaintenanceSummaryClient({
                     />
                   ) : (
                     <input
-                      type={f.type === "number" ? "number" : "text"}
+                      type={f.type === "number" ? "number" : f.type === "date" ? "date" : "text"}
                       value={editForm[f.key] ?? ""}
                       onChange={(e) => setEditForm({ ...editForm, [f.key]: e.target.value })}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500"

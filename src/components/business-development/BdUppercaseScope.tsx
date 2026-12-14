@@ -4,7 +4,10 @@ import { usePathname } from "next/navigation"
 
 /** Shows everything typed in the BD module in capitals (see .bd-uppercase in globals.css). */
 export function BdUppercaseScope({ children }: { children: React.ReactNode }) {
-  // Marketing has its pages under the same path but is a different department.
-  const isMarketing = usePathname().startsWith("/business-development/marketing")
-  return <div className={isMarketing ? "contents" : "bd-uppercase contents"}>{children}</div>
+  // Marketing is a different department, and Email Notifications needs natural casing for names, emails, and search.
+  const pathname = usePathname()
+  const skipUppercase =
+    pathname.startsWith("/business-development/marketing") ||
+    pathname.startsWith("/business-development/notifications")
+  return <div className={skipUppercase ? "contents" : "bd-uppercase contents"}>{children}</div>
 }

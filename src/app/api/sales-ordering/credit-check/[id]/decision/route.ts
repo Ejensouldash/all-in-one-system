@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { canManageSalesOrderingDocuments, getSalesOrderingAccess } from "@/lib/sales-ordering/access"
-import { sendEmailNotification, generateCreditCheckRejectedEmail } from "@/lib/email"
+import { notifyBdCreditCheckRejected } from "@/lib/business-development/notifications"
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -61,41 +61,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
     })
 
-    // Output 1: Email notification to BD when REJECTED
+    // Output 1: Strict Opt-In email notification to configured BD recipients when REJECTED
     if (decision === "REJECT") {
       try {
-        const poData = (current.poData as any) || {}
-        const poNumber = poData.poNumber || current.poFileName || id
-        const customerName = poData.customerName || "Customer"
+        const poData = (current.poData as Record<string, unknown>) || {}
+        const poNumber = String(poData.poNumber || current.poFileName || id)
+        const customerName = String(poData.customerName || "Customer")
 
-        // Find BD team users
-        const bdUsers = await prisma.user.findMany({
-          where: {
-            OR: [
-              { role: "SUPERADMIN" },
-              { role: "SUPERVISOR" },
-              { modules: { has: "SALES_ORDERING" } }
-            ]
-          },
-          select: { email: true, name: true }
+        await notifyBdCreditCheckRejected({
+          referenceNo: poNumber,
+          poNumber,
+          customerName,
+          financeRemarks: remarks,
         })
-
-        const recipientEmails = bdUsers.map(u => u.email).filter(Boolean)
-        if (recipientEmails.length > 0) {
-          const emailHtml = generateCreditCheckRejectedEmail(
-            "Team BD",
-            poNumber,
-            customerName,
-            remarks
-          )
-          await sendEmailNotification({
-            to: recipientEmails[0],
-            subject: `[CREDIT REJECTED] PO ${poNumber} - Credit Check Rejected`,
-            html: emailHtml
-          })
-        }
       } catch (emailErr) {
-        console.warn("Failed to dispatch BD notification email:", emailErr)
+        console.warn("Failed to dispatch BD credit rejection notification email:", emailErr)
       }
     }
 

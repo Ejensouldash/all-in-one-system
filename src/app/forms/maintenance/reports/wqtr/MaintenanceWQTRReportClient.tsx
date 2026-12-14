@@ -5,16 +5,22 @@ import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { getWQTRRecords, type WQTRRow } from "../../wqtr/actions"
+import { formatWQTRDate, hasWQTRTDS, WQTR_DOC_META } from "../../wqtr/constants"
 
-function formatSignatureDate(d: string | Date | null) {
-  if (!d) return ""
-  return new Date(d).toLocaleDateString("en-GB")
+interface WQTRRecord {
+  id: string
+  date: string | Date
+  rows: unknown
+  checkedBy: string
+  performedSignature?: string | null
+  verifiedBy?: string | null
+  verifiedSignature?: string | null
 }
 
 export function MaintenanceWQTRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
-  const [records, setRecords] = useState<any[]>([])
+  const [records, setRecords] = useState<WQTRRecord[]>([])
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -53,7 +59,9 @@ export function MaintenanceWQTRReportClient() {
             </div>
             <div>
               <h1 className="font-black uppercase tracking-tight text-xl">Water Quality Testing Record</h1>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">SGMP/18/WQTR</p>
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+                {WQTR_DOC_META.recNo} &middot; Rev {WQTR_DOC_META.revNo} &middot; Effective {WQTR_DOC_META.effectiveDate}
+              </p>
             </div>
           </div>
         </div>
@@ -102,37 +110,123 @@ export function MaintenanceWQTRReportClient() {
         </div>
       ) : (
         <div ref={printRef} className="print-layout">
-          {records.map((record, index) => {
+          <style>{`
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 10mm 12mm;
+              }
+              * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              html, body {
+                background: #ffffff !important;
+                color: #000000 !important;
+              }
+              .wqtr-print-page {
+                page-break-after: always !important;
+                break-after: page !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+              }
+              .wqtr-print-page:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+              }
+              table.wqtr-table {
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: collapse !important;
+                border: 1px solid #000000 !important;
+                font-size: 10.5px !important;
+                line-height: 1.35 !important;
+              }
+              table.wqtr-table thead {
+                display: table-header-group !important;
+              }
+              table.wqtr-table tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+              table.wqtr-table th,
+              table.wqtr-table td {
+                border: 1px solid #000000 !important;
+                padding: 6px 5px !important;
+                color: #000000 !important;
+                word-wrap: break-word !important;
+              }
+              table.wqtr-table thead tr {
+                background-color: #e5e7eb !important;
+              }
+              .wqtr-sig-section {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+            }
+          `}</style>
+          {records.map((record) => {
             const rows: WQTRRow[] = Array.isArray(record.rows) ? record.rows : []
+            const showTDS = hasWQTRTDS(record.date)
             return (
-              <div key={record.id} className="print-page bg-white p-8 sm:p-12 shadow-sm border border-gray-100 mb-8 rounded-2xl print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none overflow-x-auto print:overflow-visible">
+              <div
+                key={record.id}
+                className="wqtr-print-page bg-white p-8 sm:p-12 shadow-sm border border-gray-100 mb-8 rounded-2xl print:shadow-none print:border-none print:p-0 print:m-0 print:rounded-none overflow-x-auto print:overflow-visible"
+              >
 
                 <MaintenanceHeader
-                  title="WATER QUALITY TESTING RECORD"
-                  recNo="SGMP/18/WQTR"
-                  issueNo="20/05/2025"
-                  revNo="1"
-                  effectiveDate="1/7/2026"
+                  title={WQTR_DOC_META.title}
+                  recNo={WQTR_DOC_META.recNo}
+                  issueNo={WQTR_DOC_META.issueNo}
+                  revNo={WQTR_DOC_META.revNo}
+                  effectiveDate={WQTR_DOC_META.effectiveDate}
                 />
 
                 <div className="flex justify-start items-center mb-4 text-xs font-bold text-black font-sans uppercase">
-                  <div>DATE: <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span></div>
+                  <div>DATE: <span className="underline ml-1 px-4">{formatWQTRDate(record.date)}</span></div>
                 </div>
 
-                <table className="w-full text-xs border-collapse border border-black text-left print-compact-table">
+                <table className="wqtr-table w-full text-xs border-collapse border border-black text-left table-fixed">
+                  {showTDS ? (
+                    <colgroup>
+                      <col style={{ width: "13%" }} />
+                      <col style={{ width: "13%" }} />
+                      <col style={{ width: "13%" }} />
+                      <col style={{ width: "13%" }} />
+                      <col style={{ width: "13%" }} />
+                      <col style={{ width: "18%" }} />
+                      <col style={{ width: "17%" }} />
+                    </colgroup>
+                  ) : (
+                    <colgroup>
+                      <col style={{ width: "16%" }} />
+                      <col style={{ width: "20%" }} />
+                      <col style={{ width: "20%" }} />
+                      <col style={{ width: "22%" }} />
+                      <col style={{ width: "22%" }} />
+                    </colgroup>
+                  )}
                   <thead>
                     <tr className="bg-gray-200 print:bg-gray-200 text-center">
-                      <th className="border border-black p-1" rowSpan={2}>TIME</th>
-                      <th className="border border-black p-1" colSpan={2}>pH</th>
-                      <th className="border border-black p-1" colSpan={2}>TDS</th>
-                      <th className="border border-black p-1" rowSpan={2}>TURBIDITY</th>
-                      <th className="border border-black p-1" rowSpan={2}>COLOUR</th>
+                      <th className="border border-black p-1.5" rowSpan={2}>TIME</th>
+                      <th className="border border-black p-1.5" colSpan={2}>pH</th>
+                      {showTDS && (
+                        <th className="border border-black p-1.5" colSpan={2}>TDS</th>
+                      )}
+                      <th className="border border-black p-1.5" rowSpan={2}>TURBIDITY</th>
+                      <th className="border border-black p-1.5" rowSpan={2}>COLOUR</th>
                     </tr>
                     <tr className="bg-gray-200 print:bg-gray-200 text-center">
-                      <th className="border border-black p-1">UNFILTERED</th>
-                      <th className="border border-black p-1">FILTERED</th>
-                      <th className="border border-black p-1">UNFILTERED</th>
-                      <th className="border border-black p-1">FILTERED</th>
+                      <th className="border border-black p-1.5">UNFILTERED</th>
+                      <th className="border border-black p-1.5">FILTERED</th>
+                      {showTDS && (
+                        <>
+                          <th className="border border-black p-1.5">UNFILTERED</th>
+                          <th className="border border-black p-1.5">FILTERED</th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -141,20 +235,24 @@ export function MaintenanceWQTRReportClient() {
                         <td className="border border-black p-2">{row.time || ""}</td>
                         <td className="border border-black p-2">{row.phUnfiltered || ""}</td>
                         <td className="border border-black p-2">{row.phFiltered || ""}</td>
-                        <td className="border border-black p-2">{row.tdsUnfiltered || ""}</td>
-                        <td className="border border-black p-2">{row.tdsFiltered || ""}</td>
+                        {showTDS && (
+                          <>
+                            <td className="border border-black p-2">{row.tdsUnfiltered || ""}</td>
+                            <td className="border border-black p-2">{row.tdsFiltered || ""}</td>
+                          </>
+                        )}
                         <td className="border border-black p-2">{row.turbidity || ""}</td>
                         <td className="border border-black p-2">{row.colour || ""}</td>
                       </tr>
                     )) : (
                       <tr>
-                        <td colSpan={7} className="border border-black p-4 text-center">No readings recorded</td>
+                        <td colSpan={showTDS ? 7 : 5} className="border border-black p-4 text-center">No readings recorded</td>
                       </tr>
                     )}
                   </tbody>
                 </table>
 
-                <div className="mt-10 grid grid-cols-2 gap-10 text-black font-sans">
+                <div className="wqtr-sig-section mt-10 grid grid-cols-2 gap-10 text-black font-sans">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-wider mb-1">Checked By (Signature &amp; Name)</p>
                     <div className="h-16 border-b-2 border-black flex items-end pb-1">
@@ -176,8 +274,6 @@ export function MaintenanceWQTRReportClient() {
                     <p className="text-[10px] font-bold uppercase mt-1">{record.verifiedBy || "-"}</p>
                   </div>
                 </div>
-
-                {index < records.length - 1 && <div className="page-break"></div>}
               </div>
             )
           })}

@@ -1,10 +1,14 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
+import { Printer, Calendar, FileSpreadsheet, ChevronLeft, PenTool, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getPreventiveMaintenanceInspections } from "../../pmir/actions"
+import { batchVerifyMaintenanceRecords } from "@/app/actions/maintenance-summary"
+import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
+import { PMIR_MR_VERIFIERS, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 
 function formatSignatureDate(d: string | Date | null) {
   if (!d) return ""
@@ -34,11 +38,23 @@ const MACHINE_KEYS = [
   { key: "well", label: "WELL" },
 ]
 
-export function MaintenancePMIRReportClient() {
+export function MaintenancePMIRReportClient({
+  userName = "Firdaus",
+  userSignatureUrl = null,
+  canVerify = true,
+}: {
+  userName?: string
+  userSignatureUrl?: string | null
+  canVerify?: boolean
+}) {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+  const [isBatchSignModalOpen, setIsBatchSignModalOpen] = useState(false)
+  const [isBatchSigning, setIsBatchSigning] = useState(false)
+  const [batchSuccessMsg, setBatchSuccessMsg] = useState("")
+  const [errorMsg, setErrorMsg] = useState("")
   const printRef = useRef<HTMLDivElement>(null)
 
   const monthNames = [
@@ -46,17 +62,43 @@ export function MaintenancePMIRReportClient() {
     "July", "August", "September", "October", "November", "December"
   ]
 
-  useEffect(() => {
-    async function fetchRecords() {
-      setLoading(true)
-      const res = await getPreventiveMaintenanceInspections(month, year)
-      if (res.success) {
-        setRecords(res.data || [])
-      }
-      setLoading(false)
+  async function fetchRecords() {
+    setLoading(true)
+    const res = await getPreventiveMaintenanceInspections(month, year)
+    if (res.success) {
+      setRecords(res.data || [])
     }
+    setLoading(false)
+  }
+
+  useEffect(() => {
     fetchRecords()
   }, [month, year])
+
+  const unverifiedRecords = records.filter((r) => !r.verifiedBy && !r.verifiedSignature)
+
+  async function handleBatchVerify(signature: string, selectedVerifier?: string) {
+    if (unverifiedRecords.length === 0) return
+    const verifier = normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
+    setIsBatchSigning(true)
+    setErrorMsg("")
+    try {
+      const ids = unverifiedRecords.map((r) => r.id)
+      const res = await batchVerifyMaintenanceRecords("pmir", ids, verifier, signature)
+      if (res.success) {
+        setIsBatchSignModalOpen(false)
+        setBatchSuccessMsg(`Berjaya mengesahkan ${ids.length} rekod PMIR atas nama ${verifier}!`)
+        setTimeout(() => setBatchSuccessMsg(""), 6000)
+        await fetchRecords()
+      } else {
+        setErrorMsg(res.error || "Gagal mengesahkan rekod secara pukal.")
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Ralat semasa mengesahkan rekod.")
+    } finally {
+      setIsBatchSigning(false)
+    }
+  }
 
   function handlePrint() {
     const title = `PREVENTIVE MAINTENANCE INSPECTION RECORDS ${monthNames[month-1].toUpperCase()} ${year}`
@@ -67,6 +109,18 @@ export function MaintenancePMIRReportClient() {
 
   return (
     <div className="max-w-[1400px] mx-auto">
+      {batchSuccessMsg && (
+        <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center space-x-3 text-emerald-800 font-bold print:hidden">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+          <span>{batchSuccessMsg}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center space-x-3 text-rose-800 font-bold print:hidden">
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       {/* Controls */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-8 print:hidden flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -107,6 +161,19 @@ export function MaintenancePMIRReportClient() {
               ))}
             </select>
           </div>
+
+          {canVerify && unverifiedRecords.length > 0 && (
+            <button
+              onClick={() => setIsBatchSignModalOpen(true)}
+              disabled={isBatchSigning}
+              className="flex items-center px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black uppercase tracking-wider text-xs transition-colors shadow-md disabled:opacity-50"
+            >
+              <PenTool className="w-4 h-4 mr-2" />
+              {isBatchSigning ? "Mengesahkan..." : `Sahkan Semua (${unverifiedRecords.length})`}
+            </button>
+          )}
+
+          <GmpExcelExportButton formType="pmir" month={month} year={year} />
 
           <button 
             onClick={handlePrint}
@@ -239,7 +306,9 @@ export function MaintenancePMIRReportClient() {
                           <img src={record.verifiedSignature} alt="Sig" className="w-full h-full object-contain" />
                         </div>
                       )}
-                      <span className="absolute bottom-0 left-0.5 text-[6.5px] text-gray-600 font-bold w-full truncate pr-0.5 text-left">{record.verifiedBy || "\u00A0"}</span>
+                      <span className="absolute bottom-0 left-0.5 text-[6.5px] text-gray-600 font-bold w-full truncate pr-0.5 text-left">
+                        {normalizePmirMrVerifier(record.verifiedBy) || (record.verifiedSignature ? "Firdaus" : "\u00A0")}
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -259,6 +328,18 @@ export function MaintenancePMIRReportClient() {
           </div>
         </div>
       )}
+      <GenericSignatureModal
+        isOpen={isBatchSignModalOpen}
+        onClose={() => setIsBatchSignModalOpen(false)}
+        onConfirm={handleBatchVerify}
+        userName={userName}
+        role="Verifier"
+        title={`Sahkan Semua (${unverifiedRecords.length} Rekod)`}
+        description={`Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan ${unverifiedRecords.length} rekod PMIR bagi bulan ${monthNames[month - 1]} ${year}.`}
+        defaultSignatureUrl={userSignatureUrl}
+        verifierOptions={PMIR_MR_VERIFIERS}
+        defaultVerifier={normalizePmirMrVerifier(userName) || "Firdaus"}
+      />
     </div>
   )
 }

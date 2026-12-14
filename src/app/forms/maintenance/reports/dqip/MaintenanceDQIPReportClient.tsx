@@ -4,6 +4,7 @@ import { Fragment, useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getDQIPRecords, type DQIPEntries, type DQIPMaterialRow, type DQIPSensoryRow } from "../../dqip/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -25,7 +26,7 @@ function availabilityMark(a: string) {
 }
 
 const MATERIAL_SECTIONS: { key: keyof Pick<DQIPEntries, "cap1881" | "emptyBottle425" | "emptyBottle800" | "filledBottle425" | "filledBottle800">, label: string }[] = [
-  { key: "cap1881", label: "CAP 1881" },
+  { key: "cap1881", label: "CAP" },
   { key: "emptyBottle425", label: "EMPTY BOTTLE 425ML (18.5G)" },
   { key: "emptyBottle800", label: "EMPTY BOTTLE 800ML (31.0G)" },
   { key: "filledBottle425", label: "FILLED BOTTLE 425ML" },
@@ -40,6 +41,7 @@ const SENSORY_SECTIONS: { key: keyof Pick<DQIPEntries, "taste" | "smell" | "part
 
 const MATERIAL_ITEM_TO_KEY: Record<string, keyof Pick<DQIPEntries, "cap1881" | "emptyBottle425" | "emptyBottle800" | "filledBottle425" | "filledBottle800">> = {
   "Cap 1881": "cap1881",
+  "CAP": "cap1881",
   "Empty Bottle 425ML (18.5G)": "emptyBottle425",
   "Empty Bottle 800ML (31.0G)": "emptyBottle800",
   "Filled Bottle 425ML": "filledBottle425",
@@ -265,6 +267,8 @@ export function MaintenanceDQIPReportClient() {
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="dqip" month={month} year={year} />
 
           <button
             onClick={handlePrint}

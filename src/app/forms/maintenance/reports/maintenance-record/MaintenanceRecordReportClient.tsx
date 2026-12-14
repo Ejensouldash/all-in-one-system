@@ -4,9 +4,11 @@ import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, PenTool, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { getMaintenanceEquipmentRecords } from "../../maintenance-record/actions"
 import { batchVerifyMaintenanceRecords } from "@/app/actions/maintenance-summary"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
+import { PMIR_MR_VERIFIERS, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 
 function formatSignatureDate(d: string | Date | null) {
   if (!d) return ""
@@ -64,16 +66,17 @@ export function MaintenanceRecordReportClient({
       !r.verifiedSig425N
   )
 
-  async function handleBatchVerify(signature: string) {
+  async function handleBatchVerify(signature: string, selectedVerifier?: string) {
     if (unverifiedRecords.length === 0) return
+    const verifier = normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
     setIsBatchSigning(true)
     setErrorMsg("")
     try {
       const ids = unverifiedRecords.map((r) => r.id)
-      const res = await batchVerifyMaintenanceRecords("maintenance-record", ids, userName, signature)
+      const res = await batchVerifyMaintenanceRecords("maintenance-record", ids, verifier, signature)
       if (res.success) {
         setIsBatchSignModalOpen(false)
-        setBatchSuccessMsg(`Berjaya menandatangani & mengesahkan ${ids.length} rekod bagi ${monthNames[month - 1]} ${year}!`)
+        setBatchSuccessMsg(`Berjaya menandatangani & mengesahkan ${ids.length} rekod atas nama ${verifier} bagi ${monthNames[month - 1]} ${year}!`)
         setTimeout(() => setBatchSuccessMsg(""), 6000)
         await fetchRecords()
       } else {
@@ -159,6 +162,8 @@ export function MaintenanceRecordReportClient({
               {isBatchSigning ? "Mengesahkan..." : `Sahkan Semua (${unverifiedRecords.length})`}
             </button>
           )}
+
+          <GmpExcelExportButton formType="maintenance-record" month={month} year={year} />
 
           <button 
             onClick={handlePrint}
@@ -401,7 +406,11 @@ export function MaintenanceRecordReportClient({
                         )}
                       </div>
                       <span className="block text-[9px] font-bold text-gray-800 leading-tight uppercase truncate">
-                        {record.verifiedBy800M || (record.signature800M && record.verifiedBy) || (!record.verifiedBy800N && !record.verifiedBy425M && !record.verifiedBy425N ? (record.verifiedBy || "") : "") || "\u00A0"}
+                        {normalizePmirMrVerifier(
+                          record.verifiedBy800M ||
+                            (record.signature800M && record.verifiedBy) ||
+                            (!record.verifiedBy800N && !record.verifiedBy425M && !record.verifiedBy425N ? record.verifiedBy || "" : "")
+                        ) || (record.verifiedSig800M ? "Firdaus" : "\u00A0")}
                       </span>
                     </td>
                     {/* 800ML Night Verifier */}
@@ -419,7 +428,9 @@ export function MaintenanceRecordReportClient({
                         )}
                       </div>
                       <span className="block text-[9px] font-bold text-gray-800 leading-tight uppercase truncate">
-                        {record.verifiedBy800N || (record.signature800N && record.verifiedBy ? record.verifiedBy : "") || "\u00A0"}
+                        {normalizePmirMrVerifier(
+                          record.verifiedBy800N || (record.signature800N && record.verifiedBy ? record.verifiedBy : "")
+                        ) || (record.verifiedSig800N ? "Firdaus" : "\u00A0")}
                       </span>
                     </td>
                     {/* 425ML Morning Verifier */}
@@ -437,7 +448,9 @@ export function MaintenanceRecordReportClient({
                         )}
                       </div>
                       <span className="block text-[9px] font-bold text-gray-800 leading-tight uppercase truncate">
-                        {record.verifiedBy425M || (record.signature425M && record.verifiedBy ? record.verifiedBy : "") || "\u00A0"}
+                        {normalizePmirMrVerifier(
+                          record.verifiedBy425M || (record.signature425M && record.verifiedBy ? record.verifiedBy : "")
+                        ) || (record.verifiedSig425M ? "Firdaus" : "\u00A0")}
                       </span>
                     </td>
                     {/* 425ML Night Verifier */}
@@ -455,7 +468,9 @@ export function MaintenanceRecordReportClient({
                         )}
                       </div>
                       <span className="block text-[9px] font-bold text-gray-800 leading-tight uppercase truncate">
-                        {record.verifiedBy425N || (record.signature425N && record.verifiedBy ? record.verifiedBy : "") || "\u00A0"}
+                        {normalizePmirMrVerifier(
+                          record.verifiedBy425N || (record.signature425N && record.verifiedBy ? record.verifiedBy : "")
+                        ) || (record.verifiedSig425N ? "Firdaus" : "\u00A0")}
                       </span>
                     </td>
                   </tr>
@@ -483,10 +498,12 @@ export function MaintenanceRecordReportClient({
         onClose={() => setIsBatchSignModalOpen(false)}
         onConfirm={handleBatchVerify}
         userName={userName}
-        role="Supervisor"
+        role="Verifier"
         title={`Sahkan Semua (${unverifiedRecords.length} Rekod)`}
-        description={`Tandatangan digital oleh ${userName} akan digunakan untuk mengesahkan kesemua ${unverifiedRecords.length} rekod penyelenggaraan bagi bulan ${monthNames[month - 1]} ${year} secara serentak.`}
+        description={`Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan kesemua ${unverifiedRecords.length} rekod penyelenggaraan bagi bulan ${monthNames[month - 1]} ${year} secara serentak.`}
         defaultSignatureUrl={userSignatureUrl}
+        verifierOptions={PMIR_MR_VERIFIERS}
+        defaultVerifier={normalizePmirMrVerifier(userName) || "Firdaus"}
       />
     </div>
   )

@@ -6,6 +6,7 @@ import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { PMIR_MR_VERIFIERS, normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { saveMaintenanceShiftRecord, getMaintenanceRecordByDate, LineType, ShiftType } from "./actions"
@@ -105,6 +106,24 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
       : selectedShift === "MORNING"
         ? existingRecord.checkedBy425M
         : existingRecord.checkedBy425N)
+
+  const existingSlotVerifiedBy =
+    existingRecord &&
+    (selectedLine === "800ML"
+      ? selectedShift === "MORNING"
+        ? existingRecord.verifiedBy800M || existingRecord.verifiedBy
+        : existingRecord.verifiedBy800N || existingRecord.verifiedBy
+      : selectedShift === "MORNING"
+        ? existingRecord.verifiedBy425M || existingRecord.verifiedBy
+        : existingRecord.verifiedBy425N || existingRecord.verifiedBy)
+
+  useEffect(() => {
+    if (existingSlotVerifiedBy) {
+      setVerifiedBy(normalizePmirMrVerifier(existingSlotVerifiedBy))
+    } else {
+      setVerifiedBy("")
+    }
+  }, [existingSlotVerifiedBy, selectedLine, selectedShift])
 
   const currentFieldKey = selectedLine === "800ML"
     ? (selectedShift === "MORNING" ? "ml800Morning" : "ml800Night")
@@ -472,15 +491,20 @@ export function MaintenanceRecordForm({ userName }: { userName: string }) {
                 <div className="space-y-4 border-t md:border-t-0 md:border-l border-gray-200 md:pl-6 pt-4 md:pt-0">
                   <div className="space-y-2">
                     <label className="text-xs font-black uppercase tracking-wider text-gray-500">
-                      QA / Manager (Verified By - Optional)
+                      Verified By (Firdaus / Hasmi - Optional)
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={verifiedBy}
                       onChange={(e) => setVerifiedBy(e.target.value)}
-                      placeholder="e.g. QA Executive / Plant Manager"
-                      className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold uppercase focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
-                    />
+                      className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                    >
+                      <option value="">-- Pilih Pengesah (Pilihan) --</option>
+                      {PMIR_MR_VERIFIERS.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-2">
                     <SignaturePadClient

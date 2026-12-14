@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import {
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Edit2,
   ListPlus,
   Loader2,
@@ -41,6 +43,8 @@ export function GmpStaffSettingsClient({
 
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(10)
   const [feedback, setFeedback] = useState<FeedbackState | null>(null)
 
   // Add single staff
@@ -80,6 +84,14 @@ export function GmpStaffSettingsClient({
       )
     })
   }, [initialStaff, search, statusFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const startIdx = (safePage - 1) * pageSize
+  const paginatedStaff = useMemo(
+    () => filteredStaff.slice(startIdx, startIdx + pageSize),
+    [filteredStaff, startIdx, pageSize]
+  )
 
   async function handleAddSingle(e: React.FormEvent) {
     e.preventDefault()
@@ -330,7 +342,10 @@ export function GmpStaffSettingsClient({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setCurrentPage(1)
+              }}
               placeholder="Search staff name or initial..."
               className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-colors"
             />
@@ -341,7 +356,10 @@ export function GmpStaffSettingsClient({
               <button
                 key={tab}
                 type="button"
-                onClick={() => setStatusFilter(tab)}
+                onClick={() => {
+                  setStatusFilter(tab)
+                  setCurrentPage(1)
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
                   statusFilter === tab
                     ? "bg-white text-gray-900 shadow-sm"
@@ -377,16 +395,17 @@ export function GmpStaffSettingsClient({
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((member, index) => {
+                paginatedStaff.map((member, index) => {
                   const isEditing = editingId === member.id
                   const isBusy = busyId === member.id
+                  const rowNumber = startIdx + index + 1
 
                   return (
                     <tr
                       key={member.id}
                       className={`hover:bg-slate-50/70 transition-colors ${!member.isActive ? "bg-slate-50/40" : ""}`}
                     >
-                      <td className="px-5 py-3.5 font-mono text-xs text-gray-400">{index + 1}</td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-gray-400">{rowNumber}</td>
 
                       <td className="px-5 py-3.5">
                         {isEditing ? (
@@ -489,6 +508,87 @@ export function GmpStaffSettingsClient({
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Footer */}
+        {filteredStaff.length > 0 && (
+          <div className="px-5 py-3.5 border-t border-gray-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 text-xs text-gray-600 font-medium">
+              <span>
+                Showing <strong className="text-gray-900">{startIdx + 1}</strong>–
+                <strong className="text-gray-900">{Math.min(startIdx + pageSize, filteredStaff.length)}</strong> of{" "}
+                <strong className="text-gray-900">{filteredStaff.length}</strong> staff
+              </span>
+              <span className="text-gray-300">|</span>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Rows:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value))
+                    setCurrentPage(1)
+                  }}
+                  className="px-2 py-1 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-800 outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                  {[10, 25, 50].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Prev
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+                  if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis")
+                  acc.push(p)
+                  return acc
+                }, [])
+                .map((item, idx) =>
+                  item === "ellipsis" ? (
+                    <span key={`e-${idx}`} className="px-1.5 text-xs text-gray-400">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setCurrentPage(item)}
+                      className={`min-w-[30px] px-2.5 py-1.5 rounded-lg text-xs font-black transition-colors ${
+                        item === safePage
+                          ? "bg-blue-700 text-white shadow-xs"
+                          : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bulk Add Modal */}

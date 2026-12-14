@@ -7,6 +7,10 @@ import { logUserAction } from "./audit"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { isSystemDo, isSystemTransfer, systemTransferSource, systemDoLockMessage } from "@/lib/warehouse/systemDo"
 import { isOtherLineLabel } from "@/lib/production/lineScope"
+import {
+  syncTransferInToWarehouseDrm,
+  deleteSyncedWarehouseDrmForTransferIn,
+} from "@/lib/warehouse/transferInToDrmSync"
 
 // Module access must come from the DB, never from session.user.modules: the JWT
 // snapshots modules at login, so a freshly granted module stays invisible to the
@@ -218,11 +222,13 @@ export async function createTransferIn(data: any) {
     })
 
     await syncTransferInGroupToDailyReports(receiveDate, shift, data.doNumber)
+    await syncTransferInToWarehouseDrm(transferIn.id)
 
     revalidatePath("/forms")
     revalidatePath("/forms/production/stock")
     revalidatePath("/forms/production/transfer-in")
     revalidatePath("/forms/production/daily-report", "layout")
+    revalidatePath("/forms/warehouse/reports/raw-material")
 
     await logUserAction(
       "Created Transfer In DO",
@@ -299,11 +305,13 @@ export async function updateTransferIn(id: string, data: any) {
       await syncTransferInGroupToDailyReports(existing.receiveDate, oldShift, existing.doNumber)
     }
     await syncTransferInGroupToDailyReports(updated.receiveDate, newShift, updated.doNumber)
+    await syncTransferInToWarehouseDrm(updated.id)
 
     revalidatePath("/forms")
     revalidatePath("/forms/production/stock")
     revalidatePath("/forms/production/transfer-in")
     revalidatePath("/forms/production/daily-report", "layout")
+    revalidatePath("/forms/warehouse/reports/raw-material")
 
     await logUserAction(
       "Updated Transfer In DO",
@@ -334,12 +342,14 @@ export async function deleteTransferIn(id: string) {
     }
 
     await prisma.transferIn.delete({ where: { id } })
+    await deleteSyncedWarehouseDrmForTransferIn([id])
     await syncTransferInGroupToDailyReports(existing.receiveDate, existing.shift || "AM", existing.doNumber)
     
     revalidatePath("/forms")
     revalidatePath("/forms/production/stock")
     revalidatePath("/forms/production/transfer-in")
     revalidatePath("/forms/production/daily-report", "layout")
+    revalidatePath("/forms/warehouse/reports/raw-material")
     
     await logUserAction(
       "Deleted Transfer In DO",
@@ -407,6 +417,7 @@ export async function bulkDeleteTransferIn(ids: string[]) {
     }
 
     await prisma.transferIn.deleteMany({ where: { id: { in: ids } } })
+    await deleteSyncedWarehouseDrmForTransferIn(ids)
 
     const seenGroups = new Set<string>()
     for (const e of existing) {
@@ -421,6 +432,7 @@ export async function bulkDeleteTransferIn(ids: string[]) {
     revalidatePath("/forms/production/stock")
     revalidatePath("/forms/production/transfer-in")
     revalidatePath("/forms/production/daily-report", "layout")
+    revalidatePath("/forms/warehouse/reports/raw-material")
     
     const details = existing.map(e => `${e.doNumber}`).join(", ")
     await logUserAction(

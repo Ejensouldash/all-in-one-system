@@ -97,34 +97,30 @@ export default async function RawMaterialViewPage({ params }: { params: Promise<
         </div>
       )}
 
-      {!isVoid && report.linkedDoNumber && (
-        <div
-          className={`print:hidden flex items-start gap-3 p-4 rounded-xl border ${
-            state.editable ? "bg-indigo-50 border-indigo-200" : "bg-amber-50 border-amber-300"
-          }`}
-        >
-          {state.editable ? (
+      {!isVoid && report.sourceTransferInId && (
+        <div className="print:hidden flex items-start justify-between gap-3 p-4 rounded-xl border bg-indigo-50 border-indigo-200">
+          <div className="flex items-start gap-3">
             <ArrowRight className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
-          ) : (
-            <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          )}
-          <div>
-            <p className={`text-xs font-black uppercase tracking-wide ${state.editable ? "text-indigo-900" : "text-amber-900"}`}>
-              {/* outItems counts every row with a stock-out; the DO only carries the hand-typed
-                  remainder of each. Naming both stops the banner from over-claiming. */}
-              {report.linkedDoNumber} · {doRowCount} baris dihantar ke production
-              {doRowCount !== outItems.length && ` (dari ${outItems.length} baris stock out)`}
-            </p>
-            <p className={`text-[11px] font-medium mt-0.5 leading-snug ${state.editable ? "text-indigo-700" : "text-amber-800"}`}>
-              {state.editable
-                ? `DO ini akan muncul dalam bahagian Transfer In borang harian shift ${report.shift} pada ${dmy(report.date)}. Belum digunakan lagi.`
-                : lockReason}
-            </p>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wide text-indigo-900">
+                Auto-Sync dari Transfer In · {report.referenceDoNumber || report.linkedDoNumber || "-"}
+              </p>
+              <p className="text-[11px] font-medium mt-0.5 leading-snug text-indigo-700">
+                Rekod ini dijana automatik daripada borang Transfer In (Qty In &amp; Qty Out diselaraskan ikut Transfer In).
+                Untuk membuat pembetulan atau pemadaman, sila kemaskini rekod asal di Transfer In.
+              </p>
+            </div>
           </div>
+          <Link
+            href={`/forms/production/transfer-in/${report.sourceTransferInId}`}
+            className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black uppercase"
+          >
+            Lihat Transfer In
+          </Link>
         </div>
       )}
 
-      {!isVoid && !report.linkedDoNumber && (
+      {!isVoid && !report.sourceTransferInId && (
         <div className="print:hidden flex items-start gap-3 p-4 rounded-xl border bg-gray-50 border-gray-200">
           {state.editable ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
@@ -132,7 +128,8 @@ export default async function RawMaterialViewPage({ params }: { params: Promise<
             <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           )}
           <p className="text-[11px] font-medium text-gray-600 leading-snug">
-            Tiada stock out dalam borang ini, jadi tiada DO dijana. {state.editable ? "" : lockReason}
+            {report.referenceDoNumber ? `DO Rujukan: ${report.referenceDoNumber}. ` : ""}
+            Rekod manual Daily Raw Material (Warehouse). {state.editable ? "" : lockReason}
           </p>
         </div>
       )}

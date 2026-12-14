@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { getCIPRecords, signCIPStage } from "../../cip/actions"
@@ -248,6 +249,8 @@ export function MaintenanceCIPReportClient({
               ))}
             </select>
           </div>
+
+          <GmpExcelExportButton formType="cip" month={month} year={year} />
 
           <button
             type="button"

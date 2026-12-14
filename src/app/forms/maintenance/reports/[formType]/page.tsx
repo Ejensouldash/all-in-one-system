@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import { getMonthlyMaintenanceReport } from "@/app/actions/maintenance-reports"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
 import { ArrowLeft, Printer, RefreshCw } from "lucide-react"
 import { SECTION_TASKS } from "../../cleaning/CleaningForm"
 import { getGmpStaffInitial } from "@/lib/gmpStaff"
@@ -298,6 +299,15 @@ export default function MaintenanceMonthlyReportPage() {
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
+
+            <GmpExcelExportButton
+              formType={formType}
+              month={month}
+              year={year}
+              area={formType === "cleaning" ? selectedSection : undefined}
+              disabled={loading}
+              className="flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-black uppercase tracking-wider transition-colors shadow-md disabled:opacity-50"
+            />
 
             <button
               onClick={handlePrint}

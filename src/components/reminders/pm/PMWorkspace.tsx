@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CalendarDays,
   List,
@@ -42,13 +42,22 @@ import { PMFields, PICPicker, buttonClass, fieldClass } from "./PMFields"
 import {
   getPMData,
   assignPMPic,
-  completePMOccurrence,
   savePMSchedule,
   archivePMSchedule,
   unarchivePMSchedule,
   simulatePMTaskReminderAction,
   updatePMOccurrenceWork,
 } from "@/app/actions/reminder-pm"
+import {
+  PM_SAVE_TIMEOUT_MS,
+  clearPMDraft,
+  loadPMDraft,
+  postPMJson,
+  pruneStalePMDrafts,
+  sanitizePMError,
+  savePMDraft,
+  withPMTimeout,
+} from "@/lib/reminders/pm-client-helpers"
 import {
   canCompletePM,
   pmStatus,
@@ -82,26 +91,23 @@ type PMSchedule = PMData["schedules"][number]
 
 type Banner = { kind: "ok" | "err"; text: string } | null
 
-function sanitizeError(err: unknown): string {
-  if (err instanceof Error) {
-    const msg = err.message
-    if (
-      msg.includes("Server Components render") ||
-      msg.includes("omitted in production") ||
-      msg.includes("digest property") ||
-      msg.includes("Prisma") ||
-      msg.includes("prisma") ||
-      msg.includes("Unique constraint") ||
-      msg.includes("Foreign key") ||
-      msg.includes("database") ||
-      msg.includes("SELECT") ||
-      msg.includes("syntax error")
-    ) {
-      return "Database error: Preventive Maintenance tables have not been created or migrations have not run."
-    }
-    return msg
+type CompleteOccurrenceApiResponse = {
+  success: true
+  alreadyCompletedBySelf?: boolean
+  occurrence?: {
+    id: string
+    result: string | null
+    notes: string | null
+    inspectedDate: string | null
+    completedChecklist: string[]
+    completedById: string | null
+    completedAt: string
   }
-  return "An unexpected error occurred. Please try again."
+}
+
+type OccurrenceSignatures = {
+  performedSignature: string | null
+  verifiedSignature: string | null
 }
 
 export function PMWorkspace() {
@@ -140,6 +146,14 @@ export function PMWorkspace() {
   const [performedSignature, setPerformedSignature] = useState<string | null>(null)
   const [completionError, setCompletionError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [restoredDraft, setRestoredDraft] = useState(false)
+
+  // Lazy-loaded signature cache for completed occurrences (avoids heavy getPMData payloads)
+  const [signatureCache, setSignatureCache] = useState<Record<string, OccurrenceSignatures>>({})
+  const signatureCacheRef = useRef<Record<string, OccurrenceSignatures>>({})
+  const [loadingSignatures, setLoadingSignatures] = useState(false)
+  const loadSeqRef = useRef(0)
+  const signatureFetchSeqRef = useRef(0)
 
   // SuperAdmin Simulation state
   const [isSimulating, setIsSimulating] = useState(false)
@@ -242,48 +256,158 @@ export function PMWorkspace() {
 
       flash({ kind: "ok", text: `${type.toUpperCase()} file successfully downloaded.` })
     } catch (err) {
-      flash({ kind: "err", text: sanitizeError(err) })
+      flash({ kind: "err", text: sanitizePMError(err) })
     } finally {
       setExportingType(null)
     }
   }
 
+  // Prune expired local inspection drafts once on mount
+  useEffect(() => {
+    pruneStalePMDrafts()
+  }, [])
+
+  // Lazy-load signatures for a single completed occurrence when its modal opens
+  const fetchOccurrenceSignatures = useCallback(async (occurrenceId: string) => {
+    const seq = ++signatureFetchSeqRef.current
+    setLoadingSignatures(true)
+    try {
+      const res = await fetch(
+        `/api/reminders/pm/occurrences/${encodeURIComponent(occurrenceId)}/signatures`,
+        {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+        }
+      )
+      if (!res.ok) return
+      const payload = (await res.json().catch(() => null)) as {
+        success?: boolean
+        data?: OccurrenceSignatures
+      } | null
+      if (seq !== signatureFetchSeqRef.current) return
+      if (payload?.success && payload.data) {
+        const entry: OccurrenceSignatures = {
+          performedSignature: payload.data.performedSignature ?? null,
+          verifiedSignature: payload.data.verifiedSignature ?? null,
+        }
+        signatureCacheRef.current[occurrenceId] = entry
+        setSignatureCache((prev) => ({
+          ...prev,
+          [occurrenceId]: entry,
+        }))
+      }
+    } catch {
+      // Non-fatal: modal still displays all inspection details
+    } finally {
+      if (seq === signatureFetchSeqRef.current) {
+        setLoadingSignatures(false)
+      }
+    }
+  }, [])
+
+  // Hydrate modal form state from an occurrence + optional local draft
+  const hydrateOccurrenceModal = useCallback(
+    (occ: PMOccurrence, todayStr: string, userId?: string) => {
+      setSelectedOccurrence(occ)
+      setCompletionError("")
+      setSimulationResult(null)
+      setTaskPicIds(occ.picIds || [])
+      setIsEditingTaskPic(false)
+      setApplyToFutureSchedules(false)
+      setIsEditingWork(false)
+      setEditingChecklist(occ.checklist ? [...occ.checklist] : [""])
+      setApplyWorkToFuture(false)
+      setWorkEditError("")
+
+      if (occ.completedAt) {
+        clearPMDraft(userId, occ.id)
+        setRestoredDraft(false)
+        setCompletionResult(occ.result === "ISSUE" ? "ISSUE" : "OK")
+        setCompletionNotes(occ.notes || "")
+        setCompletionDate(occ.inspectedDate || todayStr)
+        setCompletedChecklist(
+          occ.completedChecklist && occ.completedChecklist.length > 0
+            ? occ.completedChecklist
+            : []
+        )
+        setPerformedSignature(null)
+        if (!signatureCacheRef.current[occ.id]) {
+          void fetchOccurrenceSignatures(occ.id)
+        }
+      } else {
+        const draft = loadPMDraft(userId, occ.id, occ.checklist)
+        if (draft) {
+          setCompletionResult(draft.result)
+          setCompletionNotes(draft.notes)
+          const minDate = occ.schedule?.activationDate || "2026-01-01"
+          const validDraftDate =
+            draft.inspectedDate &&
+            draft.inspectedDate >= minDate &&
+            draft.inspectedDate <= todayStr
+              ? draft.inspectedDate
+              : todayStr
+          setCompletionDate(validDraftDate)
+          setCompletedChecklist(draft.completedChecklist)
+          setRestoredDraft(true)
+        } else {
+          setCompletionResult(occ.result === "ISSUE" ? "ISSUE" : "OK")
+          setCompletionNotes(occ.notes || "")
+          setCompletionDate(occ.inspectedDate || todayStr)
+          setCompletedChecklist(
+            occ.completedChecklist && occ.completedChecklist.length > 0
+              ? occ.completedChecklist
+              : []
+          )
+          setRestoredDraft(false)
+        }
+        setPerformedSignature(null)
+      }
+    },
+    [fetchOccurrenceSignatures]
+  )
+
   // Fetch PM Data
   const loadData = useCallback(
     async (occurrenceId?: string, showFullLoading = true) => {
+      const seq = ++loadSeqRef.current
       try {
         if (showFullLoading) {
           setLoading(true)
         }
         const targetId =
           occurrenceId ||
-          (typeof window !== "undefined"
+          (showFullLoading && typeof window !== "undefined"
             ? new URLSearchParams(window.location.search).get("occurrence") || undefined
             : undefined)
 
-        const result = await getPMData(fromDate, toDate, targetId)
+        const result = await withPMTimeout(
+          getPMData(fromDate, toDate, targetId),
+          35_000,
+          "Loading PM schedules"
+        )
+        if (seq !== loadSeqRef.current) return
         setData(result)
 
-        // If URL requested an occurrence, auto-open it
-        if (targetId) {
+        // Auto-open deep-linked occurrence only on explicit/initial loads so silent
+        // background syncs never reset an open inspection modal.
+        if (targetId && showFullLoading) {
           const matched = result.occurrences.find((o) => o.id === targetId)
           if (matched) {
-            setSelectedOccurrence(matched)
-            setCompletionResult(matched.result === "ISSUE" ? "ISSUE" : "OK")
-            setCompletionNotes(matched.notes || "")
-            setCompletionDate(matched.inspectedDate || result.today)
-            setCompletionError("")
+            hydrateOccurrenceModal(matched, result.today, result.userId)
           }
         }
       } catch (err) {
-        flash({ kind: "err", text: sanitizeError(err) })
+        if (seq === loadSeqRef.current) {
+          flash({ kind: "err", text: sanitizePMError(err) })
+        }
       } finally {
-        if (showFullLoading) {
+        if (showFullLoading && seq === loadSeqRef.current) {
           setLoading(false)
         }
       }
     },
-    [fromDate, toDate]
+    [fromDate, toDate, hydrateOccurrenceModal]
   )
 
   useEffect(() => {
@@ -305,23 +429,28 @@ export function PMWorkspace() {
     }
   }, [cursor, data?.today])
 
+  // Auto-save in-progress inspection form to localStorage so network drops or
+  // session timeouts never force the user to re-tick the entire checklist.
+  useEffect(() => {
+    if (!selectedOccurrence || selectedOccurrence.completedAt || !data?.userId) return
+    savePMDraft(data.userId, selectedOccurrence.id, {
+      completedChecklist,
+      result: completionResult,
+      notes: completionNotes,
+      inspectedDate: completionDate,
+    })
+  }, [
+    selectedOccurrence,
+    data?.userId,
+    completedChecklist,
+    completionResult,
+    completionNotes,
+    completionDate,
+  ])
+
   // Open occurrence modal and sync URL
   const openOccurrence = (occ: PMOccurrence) => {
-    setSelectedOccurrence(occ)
-    setCompletionResult(occ.result === "ISSUE" ? "ISSUE" : "OK")
-    setCompletionNotes(occ.notes || "")
-    setCompletionDate(occ.inspectedDate || (data ? data.today : new Date().toISOString().slice(0, 10)))
-    setCompletedChecklist(occ.completedChecklist && occ.completedChecklist.length > 0 ? occ.completedChecklist : [])
-    setPerformedSignature(occ.performedSignature || null)
-    setCompletionError("")
-    setSimulationResult(null)
-    setTaskPicIds(occ.picIds || [])
-    setIsEditingTaskPic(false)
-    setApplyToFutureSchedules(false)
-    setIsEditingWork(false)
-    setEditingChecklist(occ.checklist ? [...occ.checklist] : [""])
-    setApplyWorkToFuture(false)
-    setWorkEditError("")
+    hydrateOccurrenceModal(occ, data?.today || mytDate(), data?.userId)
 
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href)
@@ -332,11 +461,13 @@ export function PMWorkspace() {
   }
 
   // Close occurrence modal and clean URL
-  const closeOccurrence = () => {
+  const closeOccurrence = (options?: { force?: boolean }) => {
+    if (!options?.force && (submitting || isSavingPic || isSavingWork)) return
     setSelectedOccurrence(null)
     setCompletedChecklist([])
     setPerformedSignature(null)
     setCompletionError("")
+    setRestoredDraft(false)
     setSimulationResult(null)
     setIsEditingTaskPic(false)
     setIsEditingWork(false)
@@ -353,14 +484,18 @@ export function PMWorkspace() {
     if (!selectedOccurrence) return
     setIsSavingPic(true)
     try {
-      await assignPMPic(selectedOccurrence.id, taskPicIds, applyToFutureSchedules)
+      await withPMTimeout(
+        assignPMPic(selectedOccurrence.id, taskPicIds, applyToFutureSchedules),
+        PM_SAVE_TIMEOUT_MS,
+        "Saving PIC assignment"
+      )
       flash({ kind: "ok", text: "PIC successfully updated for this task." })
       setIsEditingTaskPic(false)
       setSelectedOccurrence((prev) => (prev ? { ...prev, picIds: taskPicIds } : null))
-      await loadData(undefined, false)
+      setIsSavingPic(false)
+      void loadData(undefined, false)
     } catch (err) {
-      flash({ kind: "err", text: sanitizeError(err) })
-    } finally {
+      flash({ kind: "err", text: sanitizePMError(err) })
       setIsSavingPic(false)
     }
   }
@@ -377,8 +512,13 @@ export function PMWorkspace() {
     setIsSavingWork(true)
     setWorkEditError("")
     try {
-      await updatePMOccurrenceWork(selectedOccurrence.id, filtered, applyWorkToFuture)
+      await withPMTimeout(
+        updatePMOccurrenceWork(selectedOccurrence.id, filtered, applyWorkToFuture),
+        PM_SAVE_TIMEOUT_MS,
+        "Saving work instructions"
+      )
       setSelectedOccurrence((prev) => (prev ? { ...prev, checklist: filtered } : null))
+      setCompletedChecklist((prev) => prev.filter((item) => filtered.includes(item)))
       setIsEditingWork(false)
       flash({
         kind: "ok",
@@ -386,10 +526,10 @@ export function PMWorkspace() {
           ? "Work instructions updated for this task and future occurrences."
           : "Work instructions updated for this task.",
       })
-      await loadData(undefined, false)
+      setIsSavingWork(false)
+      void loadData(undefined, false)
     } catch (err) {
-      setWorkEditError(sanitizeError(err))
-    } finally {
+      setWorkEditError(sanitizePMError(err))
       setIsSavingWork(false)
     }
   }
@@ -427,9 +567,9 @@ export function PMWorkspace() {
     }
   }
 
-  // Handle task completion submit
+  // Handle task completion submit via resilient REST API route (with timeout & idempotency)
   const handleComplete = async () => {
-    if (!selectedOccurrence) return
+    if (!selectedOccurrence || submitting) return
     setCompletionError("")
 
     if (completionResult === "ISSUE" && !completionNotes.trim()) {
@@ -454,33 +594,59 @@ export function PMWorkspace() {
       return
     }
 
+    const targetOccurrenceId = selectedOccurrence.id
+    const submittedSignature = performedSignature
+    const submittedChecklist = [...completedChecklist]
+    const submittedNotes = completionNotes.trim() || null
+    const submittedResult = completionResult
+    const submittedDate = completionDate
+
     setSubmitting(true)
     try {
-      await completePMOccurrence(
-        selectedOccurrence.id,
-        completionResult,
-        completionNotes,
-        completionDate,
-        performedSignature,
-        completedChecklist
+      const response = await postPMJson<CompleteOccurrenceApiResponse>(
+        `/api/reminders/pm/occurrences/${encodeURIComponent(targetOccurrenceId)}/complete`,
+        {
+          result: submittedResult,
+          notes: completionNotes,
+          inspectedDate: submittedDate,
+          performedSignature: submittedSignature,
+          completedChecklist: submittedChecklist,
+        },
+        PM_SAVE_TIMEOUT_MS
       )
 
+      // Clear persisted draft now that server committed the inspection
+      clearPMDraft(data?.userId, targetOccurrenceId)
+
+      // Cache submitted signature so reopening this completed record shows it immediately
+      const cachedEntry: OccurrenceSignatures = {
+        performedSignature: submittedSignature,
+        verifiedSignature: signatureCacheRef.current[targetOccurrenceId]?.verifiedSignature ?? null,
+      }
+      signatureCacheRef.current[targetOccurrenceId] = cachedEntry
+      setSignatureCache((prev) => ({
+        ...prev,
+        [targetOccurrenceId]: cachedEntry,
+      }))
+
       // Optimistic in-memory update so task card immediately reflects completion
-      const completedAtDate = new Date()
+      const completedAtDate = response.occurrence?.completedAt
+        ? new Date(response.occurrence.completedAt)
+        : new Date()
       setData((prev) => {
         if (!prev) return prev
         return {
           ...prev,
           occurrences: prev.occurrences.map((o) => {
-            if (o.id === selectedOccurrence.id) {
+            if (o.id === targetOccurrenceId) {
               return {
                 ...o,
-                result: completionResult,
-                notes: completionNotes.trim() || null,
-                inspectedDate: completionDate,
-                performedSignature,
-                completedChecklist: completedChecklist || [],
-                completedById: prev.userId,
+                result: response.occurrence?.result ?? submittedResult,
+                notes: response.occurrence?.notes ?? submittedNotes,
+                inspectedDate: response.occurrence?.inspectedDate ?? submittedDate,
+                completedChecklist:
+                  response.occurrence?.completedChecklist ?? submittedChecklist,
+                completedById: response.occurrence?.completedById ?? prev.userId,
                 completedAt: completedAtDate,
               }
             }
@@ -489,13 +655,19 @@ export function PMWorkspace() {
         }
       })
 
-      flash({ kind: "ok", text: "Inspection successfully recorded." })
-      closeOccurrence()
-      // Silent background sync - does not blank the screen with a full spinner
-      await loadData(undefined, false)
+      setSubmitting(false)
+      flash({
+        kind: "ok",
+        text: response.alreadyCompletedBySelf
+          ? "Inspection was already saved and synced."
+          : "Inspection successfully recorded.",
+      })
+      closeOccurrence({ force: true })
+      // Non-blocking background sync — submitting is already reset so the user can
+      // immediately open and complete the next task without waiting.
+      void loadData(undefined, false)
     } catch (err) {
-      setCompletionError(sanitizeError(err))
-    } finally {
+      setCompletionError(sanitizePMError(err))
       setSubmitting(false)
     }
   }
@@ -548,10 +720,14 @@ export function PMWorkspace() {
 
     setSavingSchedule(true)
     try {
-      await savePMSchedule(
-        scheduleModal.schedule?.id || null,
-        { ...scheduleForm, checklist: filteredChecklist },
-        scheduleActivation
+      await withPMTimeout(
+        savePMSchedule(
+          scheduleModal.schedule?.id || null,
+          { ...scheduleForm, checklist: filteredChecklist },
+          scheduleActivation
+        ),
+        PM_SAVE_TIMEOUT_MS,
+        "Saving schedule"
       )
       flash({
         kind: "ok",
@@ -559,11 +735,11 @@ export function PMWorkspace() {
           ? "Schedule successfully updated."
           : "New schedule successfully created.",
       })
+      setSavingSchedule(false)
       setScheduleModal({ open: false, schedule: null })
-      await loadData(undefined, false)
+      void loadData(undefined, false)
     } catch (err) {
-      setScheduleError(sanitizeError(err))
-    } finally {
+      setScheduleError(sanitizePMError(err))
       setSavingSchedule(false)
     }
   }
@@ -580,12 +756,12 @@ export function PMWorkspace() {
 
     setSavingSchedule(true)
     try {
-      await archivePMSchedule(sched.id)
+      await withPMTimeout(archivePMSchedule(sched.id), PM_SAVE_TIMEOUT_MS, "Archiving schedule")
       flash({ kind: "ok", text: `Schedule "${sched.equipment}" has been archived.` })
-      await loadData(undefined, false)
+      setSavingSchedule(false)
+      void loadData(undefined, false)
     } catch (err) {
-      flash({ kind: "err", text: sanitizeError(err) })
-    } finally {
+      flash({ kind: "err", text: sanitizePMError(err) })
       setSavingSchedule(false)
     }
   }
@@ -602,12 +778,12 @@ export function PMWorkspace() {
 
     setSavingSchedule(true)
     try {
-      await unarchivePMSchedule(sched.id)
+      await withPMTimeout(unarchivePMSchedule(sched.id), PM_SAVE_TIMEOUT_MS, "Restoring schedule")
       flash({ kind: "ok", text: `Schedule "${sched.equipment}" has been restored and reactivated.` })
-      await loadData(undefined, false)
+      setSavingSchedule(false)
+      void loadData(undefined, false)
     } catch (err) {
-      flash({ kind: "err", text: sanitizeError(err) })
-    } finally {
+      flash({ kind: "err", text: sanitizePMError(err) })
       setSavingSchedule(false)
     }
   }
@@ -2145,7 +2321,12 @@ export function PMWorkspace() {
 
       {/* Task Completion / Detail Modal */}
       {selectedOccurrence && (
-        <ModalShell open={Boolean(selectedOccurrence)} onClose={closeOccurrence} maxWidth="max-w-xl">
+        <ModalShell
+          open={Boolean(selectedOccurrence)}
+          onClose={() => closeOccurrence()}
+          closeable={!submitting && !isSavingPic && !isSavingWork}
+          maxWidth="max-w-xl"
+        >
           <div className="p-6 space-y-5">
             <div className="flex items-start justify-between gap-3 border-b pb-4">
               <div>
@@ -2163,8 +2344,9 @@ export function PMWorkspace() {
               </div>
               <button
                 type="button"
-                onClick={closeOccurrence}
-                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                disabled={submitting || isSavingPic || isSavingWork}
+                onClick={() => closeOccurrence()}
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2373,15 +2555,19 @@ export function PMWorkspace() {
                   <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 block mb-1.5">
                     Inspector Signature (Checked By):
                   </span>
-                  {selectedOccurrence.performedSignature ? (
+                  {signatureCache[selectedOccurrence.id]?.performedSignature ? (
                     <div className="inline-block rounded-xl border border-gray-200 bg-white p-2 shadow-xs">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={selectedOccurrence.performedSignature}
+                        src={signatureCache[selectedOccurrence.id]?.performedSignature || ""}
                         alt="Inspector Signature"
                         className="h-16 max-w-full object-contain"
                       />
                     </div>
+                  ) : loadingSignatures && !(selectedOccurrence.id in signatureCache) ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading signature…
+                    </span>
                   ) : (
                     <span className="text-xs text-gray-400 italic">No signature recorded</span>
                   )}
@@ -2423,16 +2609,20 @@ export function PMWorkspace() {
                           </strong>
                         </div>
                       </div>
-                      {selectedOccurrence.verifiedSignature && (
+                      {signatureCache[selectedOccurrence.id]?.verifiedSignature ? (
                         <div className="inline-block rounded-xl border border-gray-200 bg-white p-2 shadow-xs">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={selectedOccurrence.verifiedSignature}
+                            src={signatureCache[selectedOccurrence.id]?.verifiedSignature || ""}
                             alt="Supervisor Signature"
                             className="h-16 max-w-full object-contain"
                           />
                         </div>
-                      )}
+                      ) : loadingSignatures && !(selectedOccurrence.id in signatureCache) ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading signature…
+                        </span>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="flex items-center justify-between rounded-xl bg-amber-50/70 border border-amber-200 p-2.5 text-xs text-amber-800">
@@ -2463,13 +2653,27 @@ export function PMWorkspace() {
                       Inspection Record Form
                     </h4>
 
-                    {completionError && (
-                      <p
-                        role="alert"
-                        className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
-                      >
-                        {completionError}
-                      </p>
+                    {restoredDraft && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+                        <span className="font-medium">
+                          Unsaved checklist draft restored from this device.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearPMDraft(data?.userId, selectedOccurrence.id)
+                            setCompletedChecklist([])
+                            setCompletionResult("OK")
+                            setCompletionNotes("")
+                            setCompletionDate(data?.today || mytDate())
+                            setRestoredDraft(false)
+                            setCompletionError("")
+                          }}
+                          className="shrink-0 font-bold text-indigo-700 underline hover:text-indigo-900"
+                        >
+                          Clear Draft
+                        </button>
+                      </div>
                     )}
 
                     {/* Interactive Checklist Section */}
@@ -2731,7 +2935,16 @@ export function PMWorkspace() {
                       />
                     </div>
 
-                    <div className="sticky bottom-0 z-10 pt-2 pb-1 bg-white/95 backdrop-blur-xs -mx-1 px-1">
+                    <div className="sticky bottom-0 z-10 pt-2 pb-1 bg-white/95 backdrop-blur-xs -mx-1 px-1 space-y-2">
+                      {completionError && (
+                        <div
+                          role="alert"
+                          className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700 flex items-start gap-2 shadow-xs"
+                        >
+                          <CircleAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+                          <span>{completionError}</span>
+                        </div>
+                      )}
                       <button
                         type="button"
                         disabled={submitting}
@@ -2742,6 +2955,8 @@ export function PMWorkspace() {
                           <>
                             <Loader2 className="h-4 w-4 animate-spin" /> Saving…
                           </>
+                        ) : completionError ? (
+                          "Retry & Record Inspection"
                         ) : (
                           "Confirm & Record Inspection"
                         )}
@@ -2811,7 +3026,10 @@ export function PMWorkspace() {
       {scheduleModal.open && (
         <ModalShell
           open={scheduleModal.open}
-          onClose={() => setScheduleModal({ open: false, schedule: null })}
+          onClose={() => {
+            if (!savingSchedule) setScheduleModal({ open: false, schedule: null })
+          }}
+          closeable={!savingSchedule}
           maxWidth="max-w-2xl"
         >
           <div className="p-6 space-y-5">
@@ -2826,8 +3044,9 @@ export function PMWorkspace() {
               </div>
               <button
                 type="button"
+                disabled={savingSchedule}
                 onClick={() => setScheduleModal({ open: false, schedule: null })}
-                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2868,8 +3087,9 @@ export function PMWorkspace() {
             <div className="flex items-center justify-end gap-2 border-t pt-4">
               <button
                 type="button"
+                disabled={savingSchedule}
                 onClick={() => setScheduleModal({ open: false, schedule: null })}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50"
+                className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>

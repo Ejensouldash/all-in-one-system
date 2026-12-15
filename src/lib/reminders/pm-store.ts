@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@prisma/client"
-import { datesBetween, mytDate } from "./pm-core"
+import { addDays, datesBetween, mytDate, needsMaterialization } from "./pm-core"
 
 export type PMTransaction = Prisma.TransactionClient
-// Serialize materialization with edits/completion so an old schedule can never
+export { needsMaterialization }
+
+// Serialize materialization with schedule edits/imports so an old schedule can never
 // recreate deleted future occurrences after an edit commits.
 export async function lockPM(tx: PMTransaction) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(73032026)`
@@ -32,10 +34,12 @@ export async function materializePM(tx: PMTransaction, through: string, schedule
     checklist: string[]
     picIds: string[]
   }[] = []
+  const advancedScheduleIds: string[] = []
 
   for (const schedule of schedules) {
     const from = schedule.generationFrom > schedule.activationDate ? schedule.generationFrom : schedule.activationDate
     if (from > through) continue
+    advancedScheduleIds.push(schedule.id)
     const dates = datesBetween(schedule, from, through)
     for (const dueDate of dates) {
       allOccurrences.push({
@@ -57,6 +61,21 @@ export async function materializePM(tx: PMTransaction, through: string, schedule
         skipDuplicates: true,
       })
     }
+  }
+
+  // Advance generationFrom past `through` inside the same locked transaction so
+  // subsequent reads do not re-generate and re-insert historical occurrences.
+  if (advancedScheduleIds.length > 0) {
+    const nextGenerationFrom = addDays(through, 1)
+    await tx.reminderPMSchedule.updateMany({
+      where: {
+        id: { in: advancedScheduleIds },
+        generationFrom: { lte: through },
+      },
+      data: {
+        generationFrom: nextGenerationFrom,
+      },
+    })
   }
 }
 export async function ensurePMThrough(through: string) {

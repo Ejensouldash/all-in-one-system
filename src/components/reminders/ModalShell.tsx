@@ -14,29 +14,35 @@ export function ModalShell({
   onClose,
   children,
   maxWidth = "max-w-lg",
+  closeable = true,
 }: {
   open: boolean
   onClose: () => void
   children: ReactNode
   maxWidth?: string
+  closeable?: boolean
 }) {
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && closeable) onClose()
+    }
     window.addEventListener("keydown", onKey)
     document.body.style.overflow = "hidden"
     return () => {
       window.removeEventListener("keydown", onKey)
       document.body.style.overflow = ""
     }
-  }, [open, onClose])
+  }, [open, onClose, closeable])
 
   if (!open) return null
 
   return (
     <div
       className="reminder-backdrop fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onClose}
+      onClick={() => {
+        if (closeable) onClose()
+      }}
     >
       <div
         onClick={(e) => e.stopPropagation()}

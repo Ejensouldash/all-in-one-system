@@ -2,11 +2,20 @@
 
 import { createHash } from "node:crypto"
 import { prisma } from "@/lib/prisma"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import { parsePMWorkbook, suggestGroups } from "@/lib/reminders/pm-import"
-import { addDays, canCompletePM, mytDate, validDate, validRule, validateCompletion, type PMGroup, type PMInput, type PMSourceRow } from "@/lib/reminders/pm-core"
-import { lockPM, materializePM, pmVisibleWhere, type PMTransaction } from "@/lib/reminders/pm-store"
+import { addDays, mytDate, validDate, validRule, type PMGroup, type PMInput, type PMSourceRow } from "@/lib/reminders/pm-core"
+import { lockPM, materializePM, needsMaterialization, pmVisibleWhere, type PMTransaction } from "@/lib/reminders/pm-store"
+import {
+  canAssignPMPic,
+  canEditPMFrequency,
+  canEditPMWork,
+  canVerifyPM,
+  executeCompletePMOccurrence,
+  executeVerifyPMOccurrence,
+  requirePMMutationAccess,
+  requirePMReadAccess,
+} from "@/lib/reminders/pm-mutations"
 import { sendEmailWithDetails } from "@/lib/mailer"
 import { generatePMTaskCalendarInvite } from "@/lib/fuv-calendar"
 import { buildPMSingleTaskEmailHtml } from "@/lib/reminders/pm-dispatch"
@@ -14,9 +23,7 @@ import { sendTelegramMessage, getTelegramConfig, buildPMTaskTelegramHtml } from 
 import type { Prisma } from "@prisma/client"
 
 async function accessPM(admin = false) {
-  const access = await getAccessInfo()
-  if (!access || !hasAnyModule(access, ["REMINDERS"]) || (admin && !access.isSuperAdmin)) throw new Error("Access denied: Reminders module required.")
-  return access
+  return requirePMReadAccess(admin)
 }
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
 async function usersPM() {
@@ -36,47 +43,63 @@ async function validatePics(inputs: PMInput[]) {
   if (inputs.some(i => i.picIds.some(id => !eligible.has(id)))) throw new Error("All PICs must have an active account, email, and Reminders access. Check PIC assignments.")
 }
 
-function canAssignPMPic(access: { isSuperAdmin: boolean; role?: string; unitName?: string | null; modules: string[] }) {
-  return (
-    access.isSuperAdmin ||
-    access.modules.includes("REMINDERS_ASSIGN_PIC") ||
-    ["SUPERADMIN", "ADMIN", "SUPERVISOR", "MANAGER", "LEADER"].includes(access.role?.toUpperCase() || "") ||
-    access.unitName === "Information Technology"
-  )
-}
-
-function canEditPMWork(access: { isSuperAdmin: boolean; role?: string; unitName?: string | null; modules: string[] }) {
-  return (
-    access.isSuperAdmin ||
-    access.modules.includes("REMINDERS_EDIT_WORK") ||
-    ["SUPERADMIN", "ADMIN"].includes(access.role?.toUpperCase() || "") ||
-    access.unitName === "Information Technology"
-  )
-}
-
-function canEditPMFrequency(access: { isSuperAdmin: boolean; role?: string; unitName?: string | null; modules: string[] }) {
-  return (
-    access.isSuperAdmin ||
-    access.modules.includes("REMINDERS_EDIT_FREQUENCY") ||
-    ["SUPERADMIN", "ADMIN"].includes(access.role?.toUpperCase() || "") ||
-    access.unitName === "Information Technology"
-  )
-}
-
 export async function getPMData(from: string, to: string, occurrenceId?: string) {
   const access = await accessPM()
   const today = mytDate()
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(today, 730) || (Date.parse(to) - Date.parse(from)) / 86400000 > 366) throw new Error("Select a range of maximum one year, up to two years ahead.")
-  const schedules = await prisma.reminderPMSchedule.findMany({ where: pmVisibleWhere(access), orderBy: { equipment: "asc" } })
-  if (schedules.length > 0) {
-    await prisma.$transaction(async tx => { await lockPM(tx); await materializePM(tx, to > today ? to : today, schedules.map(s => s.id)) }, { timeout: 30000 })
+  const schedules = await prisma.reminderPMSchedule.findMany({
+    where: pmVisibleWhere(access),
+    select: {
+      id: true,
+      sourceKey: true,
+      importId: true,
+      equipment: true,
+      srs: true,
+      checklist: true,
+      startDate: true,
+      intervalUnit: true,
+      intervalCount: true,
+      activationDate: true,
+      generationFrom: true,
+      picIds: true,
+      createdById: true,
+      archivedAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { equipment: "asc" },
+  })
+  const materializeThrough = to > today ? to : today
+  if (schedules.length > 0 && needsMaterialization(schedules, materializeThrough)) {
+    await prisma.$transaction(
+      async tx => {
+        await lockPM(tx)
+        await materializePM(tx, materializeThrough, schedules.map(s => s.id))
+      },
+      { timeout: 30000 }
+    )
   }
   const occurrences = await prisma.reminderPMOccurrence.findMany({
     where: {
       scheduleId: { in: schedules.map(s => s.id) },
       AND: [{ OR: [{ dueDate: { gte: from, lte: to } }, { dueDate: { lt: today }, completedAt: null }, ...(occurrenceId ? [{ id: occurrenceId }] : [])] }],
     },
-    include: {
+    select: {
+      id: true,
+      scheduleId: true,
+      dueDate: true,
+      equipment: true,
+      srs: true,
+      checklist: true,
+      picIds: true,
+      completedChecklist: true,
+      result: true,
+      notes: true,
+      inspectedDate: true,
+      completedById: true,
+      completedAt: true,
+      verifiedById: true,
+      verifiedAt: true,
       schedule: { select: { id: true, activationDate: true, archivedAt: true, intervalUnit: true, intervalCount: true, startDate: true } },
     },
     orderBy: { dueDate: "asc" },
@@ -99,7 +122,7 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
 }
 
 export async function assignPMPic(occurrenceId: string, picIds: string[], applyToFutureSchedules = false) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   if (!canAssignPMPic(access)) {
     throw new Error("You do not have permission to assign or change PIC.")
   }
@@ -164,7 +187,7 @@ async function replaceFuture(tx: PMTransaction, id: string, input: PMInput, toda
 }
 
 export async function confirmPMImport(importId: string, rawGroups: PMGroup[], activationDate: string) {
-  const access = await accessPM(true)
+  const access = await requirePMMutationAccess({ admin: true })
   const today = mytDate()
   if (!validDate(activationDate) || activationDate < today || activationDate > addDays(today, 730)) throw new Error("Activation date must be today or in the future (maximum two years).")
   if (!Array.isArray(rawGroups) || !rawGroups.length || rawGroups.length > 250 || rawGroups.some(g => g.reviewed !== true)) throw new Error("Confirm each work group before activating.")
@@ -211,7 +234,7 @@ export async function confirmPMImport(importId: string, rawGroups: PMGroup[], ac
 }
 
 export async function savePMSchedule(id: string | null, raw: PMInput, activationDate: string) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   const input = cleanPM(raw)
   await validatePics([input])
   const today = mytDate()
@@ -244,7 +267,7 @@ export async function updatePMOccurrenceWork(
   checklist: string[],
   propagateToFuture = false
 ) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   if (!canEditPMWork(access)) {
     throw new Error("Permission denied: 'Edit PMC Work Instructions' module is required to modify work instructions.")
   }
@@ -289,7 +312,7 @@ export async function updatePMOccurrenceWork(
 }
 
 export async function archivePMSchedule(id: string) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   await prisma.$transaction(async tx => {
     await lockPM(tx)
     const schedule = await tx.reminderPMSchedule.findUniqueOrThrow({ where: { id } })
@@ -304,7 +327,7 @@ export async function archivePMSchedule(id: string) {
 }
 
 export async function unarchivePMSchedule(id: string) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   await prisma.$transaction(async tx => {
     await lockPM(tx)
     const schedule = await tx.reminderPMSchedule.findUniqueOrThrow({ where: { id } })
@@ -326,15 +349,6 @@ export async function unarchivePMSchedule(id: string) {
   return { success: true }
 }
 
-function canVerifyPM(access: { isSuperAdmin: boolean; role: string; unitName: string | null }) {
-  return (
-    access.isSuperAdmin ||
-    ["SUPERADMIN", "ADMIN", "SUPERVISOR", "MANAGER", "LEADER"].includes(access.role?.toUpperCase() || "") ||
-    access.unitName === "Information Technology" ||
-    access.unitName === "Maintenance"
-  )
-}
-
 export async function completePMOccurrence(
   id: string,
   result: string,
@@ -343,76 +357,22 @@ export async function completePMOccurrence(
   performedSignature: string,
   completedChecklist: string[]
 ) {
-  const access = await accessPM()
-  if (!performedSignature || !performedSignature.trim()) {
-    throw new Error("Inspector signature (Checked By) is required.")
-  }
-
-  await prisma.$transaction(async tx => {
-    await lockPM(tx)
-    const task = await tx.reminderPMOccurrence.findUniqueOrThrow({ where: { id }, include: { schedule: true } })
-    if (!canCompletePM(access, task.picIds, canAssignPMPic(access))) {
-      throw new Error("Only assigned PICs, Superadmin, or authorized personnel can record this inspection.")
-    }
-    if (task.completedAt) throw new Error("This inspection has already been completed.")
-    validateCompletion(
-      result,
-      notes,
-      inspectedDate,
-      mytDate(),
-      task.schedule.activationDate,
-      task.checklist,
-      completedChecklist,
-      performedSignature
-    )
-    await tx.reminderPMOccurrence.update({
-      where: { id },
-      data: {
-        result,
-        notes: notes.trim() || null,
-        inspectedDate,
-        performedSignature,
-        completedChecklist: completedChecklist || [],
-        completedById: access.userId,
-        completedAt: new Date(),
-      },
-    })
+  const access = await requirePMMutationAccess()
+  const res = await executeCompletePMOccurrence(access, {
+    id,
+    result,
+    notes,
+    inspectedDate,
+    performedSignature,
+    completedChecklist,
   })
-  revalidatePath("/reminders")
-  revalidatePath("/reminders/summary")
-  return { success: true }
+  return { success: res.success, alreadyCompletedBySelf: res.alreadyCompletedBySelf }
 }
 
 export async function verifyPMOccurrence(id: string, signature: string) {
-  const access = await accessPM()
-  if (!canVerifyPM(access)) {
-    throw new Error("Only Supervisor/Manager/Superadmin are authorized to verify.")
-  }
-  if (!signature || !signature.trim()) {
-    throw new Error("Supervisor signature (Verified By) is required.")
-  }
-
-  await prisma.$transaction(async tx => {
-    await lockPM(tx)
-    const task = await tx.reminderPMOccurrence.findUniqueOrThrow({ where: { id } })
-    if (!task.completedAt) {
-      throw new Error("This task has not yet been completed by an inspector.")
-    }
-    if (task.verifiedAt) {
-      throw new Error("This task has already been verified.")
-    }
-
-    await tx.reminderPMOccurrence.update({
-      where: { id },
-      data: {
-        verifiedById: access.userId,
-        verifiedSignature: signature,
-        verifiedAt: new Date(),
-      },
-    })
-  })
-  revalidatePath("/reminders")
-  revalidatePath("/reminders/summary")
+  const access = await requirePMMutationAccess()
+  const res = await executeVerifyPMOccurrence(access, id, signature)
+  return { success: res.success, alreadyVerifiedBySelf: res.alreadyVerifiedBySelf }
 }
 
 export type PMSummaryFilter = "ALL" | "COMPLETED" | "PENDING_VERIFICATION" | "VERIFIED" | "NOT_COMPLETED"
@@ -528,7 +488,7 @@ export async function getPMSummaryData(
 
 
 export async function assignPMOccurrence(id: string, picIds: string[]) {
-  const access = await accessPM()
+  const access = await requirePMMutationAccess()
   if (!Array.isArray(picIds) || picIds.length > 30 || picIds.some(id => typeof id !== "string")) throw new Error("Select valid PICs.")
   await validatePics([{ picIds } as PMInput])
   await prisma.$transaction(async tx => {
@@ -537,7 +497,7 @@ export async function assignPMOccurrence(id: string, picIds: string[]) {
     if (!access.isSuperAdmin && task.schedule.createdById !== access.userId) throw new Error("Permission denied to change PIC.")
     if (task.completedAt || task.dueDate < mytDate()) throw new Error("Historical PIC cannot be changed.")
     await tx.reminderPMOccurrence.update({ where: { id }, data: { picIds: [...new Set(picIds)] } })
-  })
+  }, { timeout: 30000 })
   revalidatePath("/reminders")
 }
 

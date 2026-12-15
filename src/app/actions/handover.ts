@@ -177,8 +177,16 @@ export async function receiveHandover(id: string, signature: string, receiverId:
     const transferIn = await prisma.transferIn.create({
       data: {
         doNumber,
-        receiveDate: new Date(),
-        receiveTime: new Date().toLocaleTimeString(),
+        // The handover date is the production day the user chose, which can be backdated.
+        // The warehouse record follows it, not the day the warehouse signs.
+        receiveDate: handover.date,
+        // Malaysia time as HH:mm, the format shift matching in daily reports parses.
+        receiveTime: new Date().toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Kuala_Lumpur",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }),
         receiverName,
         items: {
           create: handover.items

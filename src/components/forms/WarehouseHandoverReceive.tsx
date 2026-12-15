@@ -54,7 +54,12 @@ export function WarehouseHandoverReceive({ handover, userId, userName }: { hando
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-gray-500 mb-1">Prepared By (Production)</p>
             <p className="text-lg font-black">{handover.productionStaff.name}</p>
-            <p className="text-sm font-bold text-gray-600">{new Date(handover.createdAt).toLocaleString('en-GB')}</p>
+            <p className="text-sm font-bold text-gray-600">
+              Handover Date: {new Date(handover.date).toLocaleDateString('en-GB', { timeZone: 'UTC' })}
+            </p>
+            <p className="text-xs font-bold text-gray-400">
+              Submitted {new Date(handover.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' })}
+            </p>
           </div>
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-gray-500 mb-1">Status</p>

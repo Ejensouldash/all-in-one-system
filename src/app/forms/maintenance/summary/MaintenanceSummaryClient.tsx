@@ -63,6 +63,8 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "finished-goods", label: "SGMP/21/FIR - Finished Goods" },
   { value: "retention-sample", label: "SGMP-21 RSR (Retention Sample)" },
   { value: "product-recall", label: "SGMP/22/PR - Product Recall" },
+  { value: "stf", label: "SGMP/22/STF - Stock Transfer Form" },
+  { value: "dfgdr", label: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records" },
   { value: "uv-machine-3-in-1", label: "UV Machine 3 In 1 Checklist" },
   { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
   { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
@@ -347,6 +349,23 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "vehicleNo", label: "Vehicle", type: "text" },
     { key: "status", label: "Status", type: "text" },
   ],
+  stf: [
+    { key: "handoverNumber", label: "Handover / Ref No", type: "text" },
+    { key: "transferTo", label: "Transfer To", type: "text" },
+    { key: "transferTime", label: "Time", type: "text" },
+    { key: "totalBoxes", label: "Total Box", type: "number" },
+    { key: "senderName", label: "Sender", type: "text" },
+    { key: "recipientName", label: "Recipient", type: "text" },
+    { key: "status", label: "Status", type: "text" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
+  dfgdr: [
+    { key: "handoverRefs", label: "Handover Refs", type: "text" },
+    { key: "rowCount", label: "Rows", type: "number" },
+    { key: "totalBoxes", label: "Total Box", type: "number" },
+    { key: "preparedBy", label: "Prepared By", type: "text" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
 }
 
 function formatDate(d: string | Date) {
@@ -498,7 +517,9 @@ export function MaintenanceSummaryClient({
     if (!signingRecord) return
     const verifierName = isPmirOrMrForm(formType)
       ? normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
-      : userName
+      : formType === "dfgdr"
+        ? selectedVerifier || "Firdaus"
+        : userName
     const res = await verifyMaintenanceRecord(formType, signingRecord.id, verifierName, signature)
     if (res.success) {
       setSigningRecord(null)
@@ -840,11 +861,25 @@ export function MaintenanceSummaryClient({
         description={
           isPmirOrMrForm(formType)
             ? `Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
-            : `Tandatangan digital oleh ${userName} untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
+            : formType === "dfgdr"
+              ? `Tandatangan digital oleh Firdaus untuk mengesahkan rekod SGMP/22/DFGDR.`
+              : `Tandatangan digital oleh ${userName} untuk mengesahkan rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
         }
         defaultSignatureUrl={userSignatureUrl}
-        verifierOptions={isPmirOrMrForm(formType) ? PMIR_MR_VERIFIERS : undefined}
-        defaultVerifier={isPmirOrMrForm(formType) ? normalizePmirMrVerifier(userName) || "Firdaus" : undefined}
+        verifierOptions={
+          isPmirOrMrForm(formType)
+            ? PMIR_MR_VERIFIERS
+            : formType === "dfgdr"
+              ? ["Firdaus"]
+              : undefined
+        }
+        defaultVerifier={
+          isPmirOrMrForm(formType)
+            ? normalizePmirMrVerifier(userName) || "Firdaus"
+            : formType === "dfgdr"
+              ? "Firdaus"
+              : undefined
+        }
       />
 
       <GenericSignatureModal
@@ -855,7 +890,9 @@ export function MaintenanceSummaryClient({
           const ids = pendingRecords.map(r => r.id)
           const verifierName = isPmirOrMrForm(formType)
             ? normalizePmirMrVerifier(selectedVerifier || "Firdaus") || "Firdaus"
-            : userName
+            : formType === "dfgdr"
+              ? selectedVerifier || "Firdaus"
+              : userName
           const res = await batchVerifyMaintenanceRecords(formType, ids, verifierName, signature)
           if (res.success) {
             setIsBatchSignModalOpen(false)
@@ -867,16 +904,30 @@ export function MaintenanceSummaryClient({
           }
         }}
         userName={userName}
-        role={isPmirOrMrForm(formType) ? "Verifier" : "Supervisor"}
+        role={isPmirOrMrForm(formType) || formType === "dfgdr" ? "Verifier" : "Supervisor"}
         title={`Sahkan Semua (${pendingRecords.length} Rekod)`}
         description={
           isPmirOrMrForm(formType)
             ? `Pilih pengesah (Firdaus / Hasmi) dan tandatangan untuk mengesahkan ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType}.`
-            : `Tandatangan digital oleh ${userName} akan digunakan untuk mengesahkan dan mengunci ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType} yang belum disahkan.`
+            : formType === "dfgdr"
+              ? `Tandatangan digital oleh Firdaus akan digunakan untuk mengesahkan ${pendingRecords.length} rekod SGMP/22/DFGDR yang belum disahkan.`
+              : `Tandatangan digital oleh ${userName} akan digunakan untuk mengesahkan dan mengunci ${pendingRecords.length} rekod ${FORM_TYPES.find(f => f.value === formType)?.label || formType} yang belum disahkan.`
         }
         defaultSignatureUrl={userSignatureUrl}
-        verifierOptions={isPmirOrMrForm(formType) ? PMIR_MR_VERIFIERS : undefined}
-        defaultVerifier={isPmirOrMrForm(formType) ? normalizePmirMrVerifier(userName) || "Firdaus" : undefined}
+        verifierOptions={
+          isPmirOrMrForm(formType)
+            ? PMIR_MR_VERIFIERS
+            : formType === "dfgdr"
+              ? ["Firdaus"]
+              : undefined
+        }
+        defaultVerifier={
+          isPmirOrMrForm(formType)
+            ? normalizePmirMrVerifier(userName) || "Firdaus"
+            : formType === "dfgdr"
+              ? "Firdaus"
+              : undefined
+        }
       />
     </div>
   )

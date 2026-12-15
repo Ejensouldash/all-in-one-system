@@ -137,6 +137,22 @@ export default async function MaintenanceReportsDashboard() {
 
   const productionReports = [
     {
+      title: "SGMP/22/STF",
+      description: "SGMP/22/STF - Stock Transfer Form (Auto-sync Handover + Digital Stamps)",
+      icon: <Boxes className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/stf",
+      gradient: "from-emerald-950 via-teal-900 to-slate-900",
+      accent: "bg-emerald-400"
+    },
+    {
+      title: "SGMP/22/DFGDR",
+      description: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records",
+      icon: <ClipboardList className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/dfgdr",
+      gradient: "from-indigo-950 via-blue-900 to-slate-900",
+      accent: "bg-indigo-400"
+    },
+    {
       title: "SGMP/07/WMDR",
       description: "SGMP/07/WMDR - Waste Management Disposal Record",
       icon: <Trash2 className="h-6 w-6 mr-3" />,

@@ -16,6 +16,7 @@ import {
 import {
   buildCIPSheet,
   buildCleaningSheet,
+  buildDfgdrSheet,
   buildFoodHandlerSheet,
   buildFUVSheet,
   buildLFCRSheet,
@@ -25,6 +26,7 @@ import {
   buildMPLSheet,
   buildMWBSheet,
   buildMWLSheet,
+  buildStfSheet,
   buildUVMachineSheet,
   buildWasteDisposalSheet,
   buildWasteManagementSheet,
@@ -84,7 +86,9 @@ export const GMP_EXCEL_REGISTRY: GmpExcelEntry[] = [
   { formType: "wqtr", code: "SGMP/18/WQTR", title: "Water Quality Testing Record", category: "QC", filenamePrefix: "SGMP_18_WQTR", build: buildWQTRSheet },
   { formType: "sef", code: "SGMP/06/SEF", title: "Sensory Evaluation Form", category: "QC", filenamePrefix: "SGMP_06_SEF", build: buildSEFSheet },
 
-  // Production (16)
+  // Production (18)
+  { formType: "stf", code: "SGMP/22/STF", title: "Stock Transfer Form", category: "PRODUCTION", filenamePrefix: "SGMP_22_STF_Stock_Transfer", build: buildStfSheet },
+  { formType: "dfgdr", code: "SGMP/22/DFGDR", title: "Daily Finished Goods Distribution Records", category: "PRODUCTION", filenamePrefix: "SGMP_22_DFGDR_Finished_Goods_Distribution", build: buildDfgdrSheet },
   { formType: "waste-management", code: "SGMP/07/WMDR", title: "Waste Management Disposal Record", category: "PRODUCTION", filenamePrefix: "SGMP_07_WMDR", build: buildWasteManagementSheet },
   { formType: "waste-disposal", code: "SGMP/07/WDIR", title: "Waste Disposal Inspection Record", category: "PRODUCTION", filenamePrefix: "SGMP_07_WDIR", build: buildWasteDisposalSheet },
   { formType: "food-handler", code: "SGMP/09/FHDIR", title: "Food Handler Daily Inspection Records", category: "PRODUCTION", filenamePrefix: "SGMP_09_FHDIR", build: buildFoodHandlerSheet },

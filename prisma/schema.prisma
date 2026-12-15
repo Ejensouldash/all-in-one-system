@@ -5055,3 +5055,65 @@ model BdActivityLog {
   @@index([module, createdAt])
   @@index([referenceId])
 }
+
+// ---------------------------------------------------------------------------------------------
+// SGMP/22/STF (Stock Transfer Form) & SGMP/22/DFGDR (Daily Finished Goods Distribution Records)
+// Isolated GMP override & sign-off tables derived live from ProductionHandover records so edits
+// to GMP reports never mutate ProductionHandover, TransferIn, InventoryBatch, or DailyReport.
+// ---------------------------------------------------------------------------------------------
+
+model GmpStockTransferOverride {
+  id                    String    @id @default(uuid())
+  handoverId            String?   @unique
+  isManual              Boolean   @default(false)
+  transferNo            String?
+  transferDate          DateTime? @db.Date
+  transferTo            String    @default("BOMSB")
+  transferTime          String?
+  itemsJson             Json?
+  senderNameOverride    String?
+  recipientNameOverride String?
+  showSenderStamp       Boolean   @default(true)
+  showRecipientStamp    Boolean?
+  remarks               String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([transferDate])
+}
+
+model GmpDfgdrRecord {
+  id                String                @id @default(uuid())
+  distributionDate  DateTime              @unique @db.Date
+  preparedBy        String                @default("Ariffin Halim")
+  preparedSignature String?
+  verifiedBy        String?
+  verifiedSignature String?
+  verifiedAt        DateTime?
+  remarks           String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  rowOverrides      GmpDfgdrRowOverride[]
+}
+
+model GmpDfgdrRowOverride {
+  id                String         @id @default(uuid())
+  recordId          String
+  sourceKey         String?
+  isManual          Boolean        @default(false)
+  isHidden          Boolean        @default(false)
+  sortOrder         Int            @default(0)
+  sku               String
+  qtyBox            Int
+  remarks           String?
+  batchNumber       String
+  destination       String         @default("BOMSB")
+  internalVehicleNo String?
+  externalVehicleNo String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  record            GmpDfgdrRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, sourceKey])
+  @@index([recordId])
+}

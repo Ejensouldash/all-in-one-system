@@ -11,6 +11,10 @@ import {
 } from "@/lib/compliance/obligation-calculator"
 import { MonthDataPayload } from "@/lib/compliance/types"
 import { GMP_FORM_REGISTRY } from "@/lib/compliance/gmp-registry"
+import {
+  getResolvedDfgdrDays,
+  getResolvedStfRecords,
+} from "@/lib/gmp/finishedGoodsDistribution"
 
 const MONTH_NAMES = [
   "Januari",
@@ -105,6 +109,8 @@ export async function getComplianceMonthData(
       uvMachine,
       waterQualityRO,
       palletTransfer,
+      stfRecords,
+      dfgdrDays,
       pmOccurrences,
       draftsRes,
     ] = await Promise.all([
@@ -146,6 +152,8 @@ export async function getComplianceMonthData(
       prisma.productionUVMachineChecklist.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),
       prisma.productionWaterQualityRO.findMany({ where: { dateTime: dateQuery }, orderBy: { dateTime: "asc" } }),
       prisma.palletTransfer.findMany({ where: { occurredAt: dateQuery }, orderBy: { occurredAt: "asc" } }),
+      getResolvedStfRecords({ month, year }),
+      getResolvedDfgdrDays({ month, year }),
       prisma.reminderPMOccurrence.findMany({
         where: { dueDate: { startsWith: monthKeyPrefix } },
         orderBy: { dueDate: "asc" },
@@ -192,6 +200,19 @@ export async function getComplianceMonthData(
       uvMachine,
       waterQualityRO: waterQualityRO.map(r => ({ ...r, date: r.dateTime })),
       palletTransfer: palletTransfer.map(r => ({ ...r, date: r.occurredAt })),
+      stf: stfRecords.map((r) => ({
+        id: r.id,
+        date: r.transferDate,
+        verifiedBy: r.showRecipientStamp ? (r.recipientName || "BOMSB") : "BO2SB",
+        createdAt: r.createdAt,
+      })),
+      dfgdr: dfgdrDays.map((d) => ({
+        id: d.distributionDate,
+        date: d.distributionDate,
+        verifiedBy: d.verifiedBy,
+        verifiedSignature: d.verifiedSignature,
+        createdAt: `${d.distributionDate}T00:00:00.000Z`,
+      })),
       pmOccurrences,
       drafts: draftsRes.data || [],
     }

@@ -67,6 +67,7 @@ export default async function MarketingEventsPage() {
             id: true,
             status: true,
             documentNo: true,
+            revisionRemarks: true,
           },
         },
         createdAt: true,
@@ -109,6 +110,7 @@ export default async function MarketingEventsPage() {
             id: r.postEventReport.id,
             status: r.postEventReport.status,
             documentNo: r.postEventReport.documentNo,
+            revisionRemarks: r.postEventReport.revisionRemarks || null,
           }
         : null,
       createdAt: r.createdAt,

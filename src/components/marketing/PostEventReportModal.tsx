@@ -72,6 +72,13 @@ import {
 } from "@/lib/marketing/event-success-rate"
 import { EventSuccessScoreCard } from "./EventSuccessScoreCard"
 
+export interface PostEventReportSummary {
+  id: string
+  status: string
+  documentNo: string
+  revisionRemarks?: string | null
+}
+
 interface PostEventReportModalProps {
   isOpen: boolean
   onClose: () => void
@@ -85,6 +92,7 @@ interface PostEventReportModalProps {
   canApproveReport?: boolean
   proposalStatus?: string | null
   onOpenProposal?: () => void
+  onReportUpdated?: (summary: PostEventReportSummary) => void
 }
 
 type TabType = "SCOPE" | "FLOW" | "FINANCE" | "FEEDBACK" | "APPROVAL"
@@ -205,6 +213,7 @@ export function PostEventReportModal({
   canApproveReport = false,
   proposalStatus = null,
   onOpenProposal,
+  onReportUpdated,
 }: PostEventReportModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>("SCOPE")
   const [loading, setLoading] = useState(true)
@@ -828,6 +837,14 @@ export function PostEventReportModal({
       const res = await savePostEventReport(formData)
       if (res.success) {
         if ("breakdown" in res && res.breakdown) setScoreBreakdown(res.breakdown)
+        if ("report" in res && res.report) {
+          onReportUpdated?.({
+            id: res.report.id,
+            status: res.report.status,
+            documentNo: res.report.documentNo,
+            revisionRemarks: res.report.revisionRemarks ?? formData.revisionRemarks ?? null,
+          })
+        }
         setSuccessMsg("Report draft saved successfully. The success rate was recalculated.")
         setTimeout(() => setSuccessMsg(null), 3000)
       } else {
@@ -874,6 +891,14 @@ export function PostEventReportModal({
       const res = await submitPostEventReport(requisitionId)
       if (res.success) {
         setFormData({ ...formData, status: "SUBMITTED" })
+        if ("report" in res && res.report) {
+          onReportUpdated?.({
+            id: res.report.id,
+            status: "SUBMITTED",
+            documentNo: res.report.documentNo,
+            revisionRemarks: null,
+          })
+        }
         setScoreLocked(true)
         setSuccessMsg("Report submitted successfully. The success rate snapshot is now locked.")
         setActiveTab("APPROVAL")
@@ -907,6 +932,14 @@ export function PostEventReportModal({
           revisionRequestedBy: null,
           revisionRequestedAt: null,
         })
+        if (res.report) {
+          onReportUpdated?.({
+            id: res.report.id,
+            status: "APPROVED",
+            documentNo: res.report.documentNo,
+            revisionRemarks: null,
+          })
+        }
         setShowApproveConfirm(false)
         setShowRevisionForm(false)
         setRevisionDraftRemarks("")
@@ -945,6 +978,14 @@ export function PostEventReportModal({
           revisionRequestedBy: res.report?.revisionRequestedBy || currentUserName || "HOD",
           revisionRequestedAt: res.report?.revisionRequestedAt || new Date().toISOString(),
         })
+        if (res.report) {
+          onReportUpdated?.({
+            id: res.report.id,
+            status: "DRAFT",
+            documentNo: res.report.documentNo,
+            revisionRemarks: res.report.revisionRemarks || remarks,
+          })
+        }
         if ("breakdown" in res && res.breakdown) {
           setScoreBreakdown(res.breakdown)
         }

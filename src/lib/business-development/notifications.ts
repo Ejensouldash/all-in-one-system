@@ -57,9 +57,14 @@ const RECORD_TYPES = {
     title: "PO Credit Check Rejected",
     path: "/forms/sales-ordering",
   },
+  EXPEDITE: {
+    canonicalType: "EXPEDITE" as const,
+    title: "Expedite Delivery Request",
+    path: "/business-development/expedite",
+  },
 } as const
 
-export type BdCanonicalRecordType = "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK"
+export type BdCanonicalRecordType = "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK" | "EXPEDITE"
 
 export interface BdNotificationSettings {
   masterEnabled: boolean

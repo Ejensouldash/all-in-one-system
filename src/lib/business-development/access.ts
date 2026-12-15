@@ -16,13 +16,29 @@ export const BD_MODULES = {
   approverFinance: "BD_APPROVER_FINANCE",
   approverMd: "BD_APPROVER_MD",
   carManage: "BD_CAR_MANAGE",
+  // BD x SOD x LNW
+  poSubmit: "BD_PO_SUBMIT",
+  soUpload: "BD_SO_UPLOAD",
+  expediteRequest: "BD_EXPEDITE_REQUEST",
+  expediteSod: "BD_EXPEDITE_SOD",
+  kpiSubmit: "BD_KPI_SUBMIT",
+  kpiAdministrative: "BD_KPI_ADMINISTRATIVE",
+  kpiEvaluator: "BD_KPI_EVALUATOR",
 } as const
+
+/**
+ * SOD staff get these to upload Sales Orders and answer expedite requests. Like car admins they are not
+ * BD staff, so these alone do not open the BD dashboard and its claim and advance figures.
+ */
+const BD_NON_DASHBOARD_MODULES = ["BD_CAR_MANAGE", "BD_SO_UPLOAD", "BD_EXPEDITE_SOD"] as const
 
 /**
  * Modules that open the BD dashboard. Car admins are left out on purpose: the dashboard shows claim and
  * advance amounts, and looking after car keys does not need those.
  */
-export const ALL_BD_MODULES: string[] = Object.values(BD_MODULES).filter((id) => id !== "BD_CAR_MANAGE")
+export const ALL_BD_MODULES: string[] = Object.values(BD_MODULES).filter(
+  (id) => !(BD_NON_DASHBOARD_MODULES as readonly string[]).includes(id),
+)
 
 export const BD_APPROVER_MODULES: string[] = [
   BD_MODULES.adminCheck,
@@ -174,4 +190,102 @@ export function canManageBdNotifications(access: AccessInfo | null): boolean {
       BD_MODULES.approverHod,
     ])
   )
+}
+
+// ---------------------------------------------------------------------------------------------
+// BD x SOD x LNW
+// ---------------------------------------------------------------------------------------------
+
+/** Guided PO Submission: BD staff upload POs, SOD uploads SOs, everyone else with access views. */
+export function canAccessBdPoSubmission(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [
+      BD_MODULES.poSubmit,
+      BD_MODULES.soUpload,
+      BD_MODULES.orderTracking,
+      BD_MODULES.orderUploadManage,
+      BD_MODULES.adminCheck,
+      BD_MODULES.approverHod,
+    ])
+  )
+}
+
+export function canSubmitBdPo(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, [BD_MODULES.poSubmit, BD_MODULES.adminCheck])
+}
+
+/** Sales Orders are uploaded by SOD only. BD can open and download them but never upload or remove. */
+export function canUploadBdSo(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(BD_MODULES.soUpload)
+}
+
+export function canAccessBdExpedite(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [
+      BD_MODULES.expediteRequest,
+      BD_MODULES.expediteSod,
+      BD_MODULES.adminCheck,
+      BD_MODULES.approverHod,
+    ])
+  )
+}
+
+export function canRequestBdExpedite(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, [BD_MODULES.expediteRequest, BD_MODULES.adminCheck])
+}
+
+/** Only SOD may set one of the three official expedite statuses. */
+export function canDecideBdExpedite(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(BD_MODULES.expediteSod)
+}
+
+export function canAccessBdKpi(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [
+      BD_MODULES.kpiSubmit,
+      BD_MODULES.kpiAdministrative,
+      BD_MODULES.kpiEvaluator,
+      BD_MODULES.approverHod,
+    ])
+  )
+}
+
+export function canSubmitBdKpi(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || hasAnyModule(access, [BD_MODULES.kpiSubmit, BD_MODULES.kpiAdministrative])
+}
+
+/** Purpose 4 (Administrative) is reserved for Nur Adila and Nur Syazwani, who hold this module. */
+export function canSubmitBdKpiAdministrative(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(BD_MODULES.kpiAdministrative)
+}
+
+export function canEvaluateBdKpi(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(BD_MODULES.kpiEvaluator)
+}
+
+/** Short role label stored with every activity log entry. */
+export function describeBdActorRole(access: AccessInfo): string {
+  if (access.isSuperAdmin) return "Superadmin"
+  const labels: [string, string][] = [
+    [BD_MODULES.expediteSod, "SOD"],
+    [BD_MODULES.soUpload, "SOD"],
+    [BD_MODULES.kpiEvaluator, "Evaluator"],
+    [BD_MODULES.approverHod, "BD HOD"],
+    [BD_MODULES.adminCheck, "BD Admin"],
+  ]
+  for (const [moduleId, label] of labels) if (access.modules.includes(moduleId)) return label
+  return "BD Team"
 }

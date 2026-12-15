@@ -85,6 +85,7 @@ const COVERAGE_STAGES = [
   { id: "MD", label: "GM / MD Final", workflows: ["CLAIM"] as const },
   { id: "CAR_ADMIN", label: "Car Admin", workflows: ["CAR_REQUEST"] as const },
   { id: "CREDIT_HOLD", label: "Credit Hold Alert", workflows: ["CREDIT_CHECK"] as const },
+  { id: "SOD_URGENT", label: "SOD Urgent Queue", workflows: ["EXPEDITE"] as const },
 ] as const
 
 function getRecordTypeBadge(recordType: string) {
@@ -99,6 +100,8 @@ function getRecordTypeBadge(recordType: string) {
       return { label: "Car Requests", className: "bg-sky-50 text-sky-700 border-sky-200" }
     case "CREDIT_CHECK":
       return { label: "Credit Check", className: "bg-rose-50 text-rose-700 border-rose-200" }
+    case "EXPEDITE":
+      return { label: "Expedite", className: "bg-orange-50 text-orange-700 border-orange-200" }
     case "TEST":
       return { label: "Test", className: "bg-slate-100 text-slate-700 border-slate-200" }
     default:
@@ -127,6 +130,8 @@ function getStageBadge(stage: string) {
       return { label, className: "bg-blue-50 text-blue-700 border-blue-200" }
     case "CREDIT_HOLD":
       return { label, className: "bg-rose-50 text-rose-700 border-rose-200" }
+    case "SOD_URGENT":
+      return { label, className: "bg-orange-50 text-orange-700 border-orange-200" }
     case "REQUESTER":
       return { label, className: "bg-emerald-50 text-emerald-700 border-emerald-200" }
     default:
@@ -223,7 +228,7 @@ export function BdNotificationSettingsClient({
   const stageCoverage = useMemo(() => {
     const active = recipients.filter((r) => r.isEnabled)
     const countFor = (
-      recordType: "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK",
+      recordType: "CLAIM" | "ADVANCE" | "PETTY_CASH" | "CAR_REQUEST" | "CREDIT_CHECK" | "EXPEDITE",
       stage: string,
     ) => {
       const uniqueEmails = new Set(
@@ -250,6 +255,9 @@ export function BdNotificationSettingsClient({
         : null,
       creditCount: (st.workflows as readonly string[]).includes("CREDIT_CHECK")
         ? countFor("CREDIT_CHECK", st.id)
+        : null,
+      expediteCount: (st.workflows as readonly string[]).includes("EXPEDITE")
+        ? countFor("EXPEDITE", st.id)
         : null,
     }))
   }, [recipients])
@@ -753,6 +761,20 @@ export function BdNotificationSettingsClient({
                     </span>
                   </div>
                 )}
+                {st.expediteCount !== null && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Expedite</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-bold ${
+                        st.expediteCount > 0
+                          ? "bg-orange-100 text-orange-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {st.expediteCount}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -827,6 +849,7 @@ export function BdNotificationSettingsClient({
                 <option value="PETTY_CASH">Petty Cash Only</option>
                 <option value="CAR_REQUEST">Car Requests Only</option>
                 <option value="CREDIT_CHECK">Credit Check Rejected Only</option>
+                <option value="EXPEDITE">Expedite Delivery Only</option>
               </select>
 
               <select

@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // serverless bundle — it is not picked up automatically from public/.
   outputFileTracingIncludes: {
     '/api/analytics/report': ['./public/assets/BubblesO2_Logo.png'],
+    '/api/business-development/flow-export': ['./public/assets/BubblesO2_Logo.png'],
+    '/api/business-development/kpi/[id]/pdf': ['./public/assets/BubblesO2_Logo.png'],
   },
   experimental: {
     serverActions: {

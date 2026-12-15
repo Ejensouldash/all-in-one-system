@@ -70,6 +70,8 @@ export interface RawComplianceRecords {
   uvMachine?: any[]
   waterQualityRO?: any[]
   palletTransfer?: any[]
+  stf?: any[]
+  dfgdr?: any[]
   pmOccurrences: any[]
   drafts: Array<{ formType: string; updatedAt: Date | string }>
 }
@@ -165,6 +167,8 @@ export function calculateMonthCompliance(
   recordsByForm.set("uv-machine-3-in-1", records.uvMachine || [])
   recordsByForm.set("water-quality-ro", records.waterQualityRO || [])
   recordsByForm.set("pallet-transfer", records.palletTransfer || [])
+  recordsByForm.set("stf", records.stf || [])
+  recordsByForm.set("dfgdr", records.dfgdr || [])
 
   // Days array
   const days: ComplianceDaySummary[] = []

@@ -16,6 +16,15 @@ import {
   MER_LINES,
   MER_SHIFTS,
 } from "@/app/forms/maintenance/mer/constants"
+import {
+  getResolvedDfgdrDays,
+  getResolvedStfRecords,
+} from "@/lib/gmp/finishedGoodsDistribution"
+import {
+  DEFAULT_DESTINATION,
+  DEFAULT_DFGDR_PREPARED_BY,
+  DEFAULT_DFGDR_VERIFIED_BY,
+} from "@/lib/gmp/finishedGoodsDistributionTypes"
 
 const MER_LINE_VALUES = new Set<string>(MER_LINES.map((l) => l.value))
 const MER_SHIFT_VALUES = new Set<string>(MER_SHIFTS.map((s) => s.value))
@@ -324,6 +333,52 @@ export async function getMaintenanceSummaryRecords(
           remarks: t.remarks || "",
           verifiedBy: t.status,
           isLocked: true,
+        }))
+        break
+      }
+      case "stf": {
+        const stfRecords = await getResolvedStfRecords()
+        const filtered = stfRecords.filter((r) => {
+          if (startDate && r.transferDate < startDate) return false
+          if (endDate && r.transferDate > endDate) return false
+          return true
+        })
+        data = filtered.map((r) => ({
+          id: r.id,
+          date: r.transferDate,
+          handoverNumber: r.handoverNumber,
+          transferTo: r.transferTo,
+          transferTime: r.transferTime || "-",
+          totalBoxes: r.totalBoxes,
+          senderName: r.senderName,
+          recipientName: r.recipientName || "Pending",
+          status: r.status,
+          remarks: r.remarks,
+          // STF uses Handover signatures + digital company stamps (no separate GMP verify sign)
+          verifiedBy: r.showRecipientStamp
+            ? `Stamped (${r.recipientName || "BOMSB"})`
+            : "Stamped (Sender)",
+        }))
+        break
+      }
+      case "dfgdr": {
+        const dfgdrDays = await getResolvedDfgdrDays()
+        const filtered = dfgdrDays.filter((d) => {
+          if (startDate && d.distributionDate < startDate) return false
+          if (endDate && d.distributionDate > endDate) return false
+          return true
+        })
+        data = filtered.map((d) => ({
+          id: d.distributionDate,
+          date: d.distributionDate,
+          distributionDate: d.distributionDate,
+          rowCount: d.rows.length,
+          totalBoxes: d.totalBoxes,
+          handoverRefs: d.handoverNumbers.join(", ") || "Manual",
+          preparedBy: d.preparedBy,
+          remarks: d.remarks,
+          verifiedBy: d.verifiedBy,
+          verifiedSignature: d.verifiedSignature,
         }))
         break
       }
@@ -718,6 +773,48 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
       return { success: true }
     }
 
+    if (formType === "stf") {
+      const transferTo = String(data.transferTo ?? "").trim() || DEFAULT_DESTINATION
+      const transferTime = String(data.transferTime ?? "").trim()
+      const remarks = String(data.remarks ?? "").trim() || null
+      if (id.startsWith("ho:")) {
+        const handoverId = id.slice(3)
+        await prisma.gmpStockTransferOverride.upsert({
+          where: { handoverId },
+          update: { transferTo, transferTime, remarks },
+          create: { handoverId, isManual: false, transferTo, transferTime, remarks },
+        })
+      } else {
+        await prisma.gmpStockTransferOverride.update({
+          where: { id },
+          data: { transferTo, transferTime, remarks },
+        })
+      }
+      revalidatePath("/forms/maintenance/stf")
+      revalidatePath("/forms/maintenance/reports/stf")
+      revalidatePath("/forms/maintenance/summary")
+      return { success: true }
+    }
+
+    if (formType === "dfgdr") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) {
+        return { success: false, error: "Tarikh DFGDR tidak sah." }
+      }
+      const parsedDate = new Date(`${id}T00:00:00.000Z`)
+      const preparedBy = String(data.preparedBy ?? "").trim() || DEFAULT_DFGDR_PREPARED_BY
+      const remarks = String(data.remarks ?? "").trim() || null
+      await prisma.gmpDfgdrRecord.upsert({
+        where: { distributionDate: parsedDate },
+        update: { preparedBy, remarks },
+        create: { distributionDate: parsedDate, preparedBy, remarks },
+      })
+      revalidatePath("/forms/maintenance/dfgdr")
+      revalidatePath("/forms/maintenance/reports/dfgdr")
+      revalidatePath("/forms/maintenance/summary")
+      revalidatePath("/forms/maintenance/compliance")
+      return { success: true }
+    }
+
     const config = SUMMARY_UPDATE_CONFIGS[formType]
     if (!config) {
       return { success: false, error: "Invalid form type" }
@@ -976,6 +1073,30 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         break
       case "pallet-transfer":
         return { success: false, error: "Sila urus atau batalkan rekod Pallet Ledger terus di tab Pallet Ledger." }
+      case "stf": {
+        if (id.startsWith("ho:")) {
+          await prisma.gmpStockTransferOverride.deleteMany({
+            where: { handoverId: id.slice(3) },
+          })
+        } else {
+          await prisma.gmpStockTransferOverride.delete({ where: { id } })
+        }
+        revalidatePath("/forms/maintenance/stf")
+        revalidatePath("/forms/maintenance/reports/stf")
+        break
+      }
+      case "dfgdr": {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
+          await prisma.gmpDfgdrRecord.deleteMany({
+            where: { distributionDate: new Date(`${id}T00:00:00.000Z`) },
+          })
+        } else {
+          await prisma.gmpDfgdrRecord.delete({ where: { id } })
+        }
+        revalidatePath("/forms/maintenance/dfgdr")
+        revalidatePath("/forms/maintenance/reports/dfgdr")
+        break
+      }
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -1189,6 +1310,34 @@ export async function verifyMaintenanceRecord(
         revalidatePath("/forms/maintenance/mer")
         revalidatePath("/forms/maintenance/reports/mer")
         break
+      case "dfgdr": {
+        const verifier = verifiedBy?.trim() || DEFAULT_DFGDR_VERIFIED_BY
+        const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(id)
+          ? new Date(`${id}T00:00:00.000Z`)
+          : null
+        if (parsedDate) {
+          await prisma.gmpDfgdrRecord.upsert({
+            where: { distributionDate: parsedDate },
+            update: { verifiedBy: verifier, verifiedSignature, verifiedAt: new Date() },
+            create: {
+              distributionDate: parsedDate,
+              preparedBy: DEFAULT_DFGDR_PREPARED_BY,
+              verifiedBy: verifier,
+              verifiedSignature,
+              verifiedAt: new Date(),
+            },
+          })
+        } else {
+          await prisma.gmpDfgdrRecord.update({
+            where: { id },
+            data: { verifiedBy: verifier, verifiedSignature, verifiedAt: new Date() },
+          })
+        }
+        revalidatePath("/forms/maintenance/dfgdr")
+        revalidatePath("/forms/maintenance/reports/dfgdr")
+        revalidatePath("/forms/maintenance/compliance")
+        break
+      }
       default:
         return { success: false, error: "Invalid form type" }
     }
@@ -1390,6 +1539,29 @@ export async function batchVerifyMaintenanceRecords(
         revalidatePath("/forms/maintenance/mer")
         revalidatePath("/forms/maintenance/reports/mer")
         break
+      case "dfgdr": {
+        const verifier = verifiedBy?.trim() || DEFAULT_DFGDR_VERIFIED_BY
+        const now = new Date()
+        for (const itemId of ids) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(itemId)) {
+            const parsedDate = new Date(`${itemId}T00:00:00.000Z`)
+            await prisma.gmpDfgdrRecord.upsert({
+              where: { distributionDate: parsedDate },
+              update: { verifiedBy: verifier, verifiedSignature, verifiedAt: now },
+              create: {
+                distributionDate: parsedDate,
+                preparedBy: DEFAULT_DFGDR_PREPARED_BY,
+                verifiedBy: verifier,
+                verifiedSignature,
+                verifiedAt: now,
+              },
+            })
+          }
+        }
+        revalidatePath("/forms/maintenance/dfgdr")
+        revalidatePath("/forms/maintenance/reports/dfgdr")
+        break
+      }
       default:
         return { success: false, error: "Invalid form type" }
     }

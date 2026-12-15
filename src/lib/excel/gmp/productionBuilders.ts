@@ -1,6 +1,13 @@
 import ExcelJS from "exceljs"
 import { prisma } from "@/lib/prisma"
 import {
+  getResolvedDfgdrDays,
+  getResolvedStfRecords,
+} from "@/lib/gmp/finishedGoodsDistribution"
+import {
+  formatIsoToDisplayDate,
+} from "@/lib/gmp/finishedGoodsDistributionTypes"
+import {
   addOfficialGmpHeader,
   addTableHeaders,
   addTableRows,
@@ -761,5 +768,148 @@ export async function buildWaterQualityROSheet(wb: ExcelJS.Workbook, filter: Gmp
   ])
   addTableRows(ws, dataStart, headers.length, rows, ["center", "center", "left", "center", "center", "center", "center", "right", "right", "right", "center", "center", "center", "left"])
   finalizeGmpSheet(ws, [5, 18, 18, 9, 11, 11, 11, 13, 13, 14, 13, 13, 12, 24], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}
+
+export async function buildStfSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const records = await getResolvedStfRecords({ month: filter.month, year: filter.year })
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.handoverNumber, r.transferTo, r.senderName, r.recipientName, r.remarks],
+      filter.search
+    )
+  )
+
+  const rows: (string | number)[][] = []
+  let rowNo = 1
+  for (const r of filtered) {
+    for (const skuRow of r.items) {
+      if (skuRow.lines.length === 0) continue
+      for (const line of skuRow.lines) {
+        rows.push([
+          rowNo++,
+          formatIsoToDisplayDate(r.transferDate),
+          r.transferTime || "-",
+          r.handoverNumber,
+          r.transferTo,
+          skuRow.description,
+          line.batchNumber || "-",
+          line.qty,
+          r.senderName,
+          r.showSenderStamp ? "STAMPED (BO2SB)" : "-",
+          r.recipientName || "-",
+          r.showRecipientStamp ? "STAMPED (BOMSB)" : "PENDING",
+          r.status,
+        ])
+      }
+    }
+  }
+
+  const sheetName = sanitizeSheetName("SGMP-22 STF", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "No", "Transfer Date", "Time", "Ref / Handover No", "Transfer To",
+    "Description (SKU)", "Product Batch Number", "Quantity (Box)",
+    "Sender (BO2SB)", "Sender Stamp", "Recipient (BOMSB)", "Recipient Stamp", "Status",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "STOCK TRANSFER FORM",
+      recNo: "SGMP/22/STF",
+      issueNo: "1/10/2022",
+      revNo: "1",
+      effectiveDate: "01/10/2025",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL FORMS: ${filtered.length} | TOTAL LINES: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "center", "center", "center",
+    "left", "center", "right", "left", "center", "left", "center", "center",
+  ])
+  finalizeGmpSheet(ws, [5, 13, 11, 16, 12, 24, 18, 13, 18, 16, 18, 16, 12], dataStart - 1, true)
+  return { sheetName, recordCount: filtered.length }
+}
+
+export async function buildDfgdrSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const days = await getResolvedDfgdrDays({ month: filter.month, year: filter.year })
+
+  const rows: (string | number)[][] = []
+  let rowNo = 1
+  for (const day of days) {
+    for (const r of day.rows) {
+      if (
+        !matchesSearch(
+          [r.batchNumber, r.remarks, r.destination, r.internalVehicleNo, r.externalVehicleNo, day.preparedBy, day.verifiedBy],
+          filter.search
+        )
+      ) {
+        continue
+      }
+      rows.push([
+        rowNo++,
+        formatIsoToDisplayDate(day.distributionDate),
+        r.sku === "p425_6" ? "/" : "",
+        r.sku === "p425_24" ? "/" : "",
+        r.sku === "p800_12" ? "/" : "",
+        r.sku === "p800_20" ? "/" : "",
+        r.qtyBox,
+        r.remarks || "",
+        r.batchNumber,
+        r.destination || "BOMSB",
+        r.internalVehicleNo || "",
+        r.externalVehicleNo || "",
+        day.preparedBy,
+        day.verifiedBy || "Pending",
+      ])
+    }
+  }
+
+  const sheetName = sanitizeSheetName("SGMP-22 DFGDR", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "No", "Distribution Date",
+    "425ml x 6", "425ml x 24", "800ml x 12", "800ml x 20",
+    "BOX", "REMARKS", "BATCH NUMBER", "DESTINATION",
+    "INTERNAL VEHICLE NO", "EXTERNAL VEHICLE NO",
+    "PREPARED BY", "VERIFIED BY",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "DAILY FINISHED GOODS DISTRIBUTION RECORDS",
+      recNo: "SGMP/22/DFGDR",
+      issueNo: "1/10/22",
+      revNo: "1",
+      effectiveDate: "12/4/23",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL DAYS: ${days.length} | TOTAL ROWS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers, [
+    { label: "No", rowSpan: 2 },
+    { label: "Date", rowSpan: 2 },
+    { label: "TYPE OF FINISHED GOODS", colSpan: 4 },
+    { label: "QUANTITY", colSpan: 2 },
+    { label: "BATCH NUMBER", rowSpan: 2 },
+    { label: "DESTINATION", rowSpan: 2 },
+    { label: "METHOD DISTRIBUTION", colSpan: 2 },
+    { label: "PREPARED BY", rowSpan: 2 },
+    { label: "VERIFIED BY", rowSpan: 2 },
+  ])
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center",
+    "center", "center", "center", "center",
+    "right", "left", "center", "center",
+    "center", "center",
+    "left", "left",
+  ])
+  finalizeGmpSheet(ws, [5, 13, 10, 10, 10, 10, 9, 16, 16, 13, 16, 16, 16, 16], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowLeft, Save, Loader2, CheckCircle2 } from "lucide-react"
+import { ArrowLeft, Save, Loader2, CheckCircle2, FileText } from "lucide-react"
 import Link from "next/link"
 import { receiveHandover } from "@/app/actions/handover"
 import { GenericSignatureModal } from "./GenericSignatureModal"
@@ -45,6 +45,14 @@ export function WarehouseHandoverReceive({ handover, userId, userName }: { hando
           <p className="font-bold text-gray-600 uppercase tracking-widest text-sm mt-2 ml-14">
             {handover.handoverNumber}
           </p>
+        </div>
+        <div className="mt-4 md:mt-0">
+          <Link
+            href={`/forms/maintenance/reports/stf?handoverId=${handover.id}`}
+            className="inline-flex items-center text-xs font-black uppercase tracking-wider border-2 border-black bg-white px-4 py-2.5 hover:bg-black hover:text-white transition-all shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-y-[2px] hover:translate-x-[2px]"
+          >
+            <FileText className="h-4 w-4 mr-2" /> View / Print STF (SGMP/22/STF)
+          </Link>
         </div>
       </div>
 

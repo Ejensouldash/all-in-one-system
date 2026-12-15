@@ -484,6 +484,28 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     description: "RO water quality parameters (pH, turbidity, colour, smell, conductivity & UV).",
     notes: "Rekod ujian kualiti air RO pengeluaran.",
   },
+  {
+    formType: "stf",
+    formCode: "SGMP/22/STF",
+    formTitle: "Stock Transfer Form",
+    category: "PRODUCTION",
+    frequency: "EVENT_BASED",
+    requiresVerification: false,
+    route: "/forms/maintenance/stf",
+    description: "Auto-synced Stock Transfer Form from Production Handover with digital company stamps (BO2SB & BOMSB).",
+    notes: "Berasaskan kejadian (Event-based). Dijana automatik setiap kali Handover Form dicipta.",
+  },
+  {
+    formType: "dfgdr",
+    formCode: "SGMP/22/DFGDR",
+    formTitle: "Daily Finished Goods Distribution Records",
+    category: "PRODUCTION",
+    frequency: "EVENT_BASED",
+    requiresVerification: true,
+    route: "/forms/maintenance/dfgdr",
+    description: "Daily finished goods distribution log derived from Production Handover (Prepared: Ariffin Halim, Verified: Firdaus).",
+    notes: "Berasaskan kejadian (Event-based). Dijana mengikut tarikh Handover dengan pengesahan Firdaus.",
+  },
 ]
 
 export const GMP_SECTIONS_LIST = [

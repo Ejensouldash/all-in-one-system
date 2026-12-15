@@ -52,7 +52,7 @@ import {
   GalleryImageItem
 } from "@/app/actions/marketing-feedback"
 import { QRCodeCanvas } from "qrcode.react"
-import { PostEventReportModal } from "@/components/marketing/PostEventReportModal"
+import { PostEventReportModal, type PostEventReportSummary } from "@/components/marketing/PostEventReportModal"
 import { EventProposalModal, type EventProposalSummary } from "@/components/marketing/EventProposalModal"
 
 export interface EventRequisitionItem {
@@ -82,11 +82,13 @@ export interface EventRequisitionItem {
     documentNo: string
     approvedBy?: string | null
     approvedAt?: string | null
+    rejectionReason?: string | null
   } | null
   postEventReport?: {
     id: string
     status: string
     documentNo: string
+    revisionRemarks?: string | null
   } | null
   createdAt: Date | string
   updatedAt: Date | string
@@ -103,6 +105,7 @@ interface MarketingEventsClientProps {
   currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
+  canApproveProposal?: boolean
   canApproveReport?: boolean
 }
 
@@ -209,6 +212,7 @@ export function MarketingEventsClient({
   currentUserSignatureUrl = null,
   canEdit = false,
   canSetBudget = false,
+  canApproveProposal = false,
   canApproveReport = false,
 }: MarketingEventsClientProps) {
   const [requisitions, setRequisitions] = useState<EventRequisitionItem[]>(initialRequisitions)
@@ -263,6 +267,27 @@ export function MarketingEventsClient({
     )
     setPostEventReportItem(prev =>
       prev && prev.id === requisitionId ? { ...prev, eventProposal: summary } : prev
+    )
+  }
+
+  const handlePostEventReportUpdated = (
+    requisitionId: string,
+    summary: PostEventReportSummary
+  ) => {
+    setRequisitions(prev =>
+      prev.map(r => (r.id === requisitionId ? { ...r, postEventReport: summary } : r))
+    )
+    setSelectedItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, postEventReport: summary } : prev
+    )
+    setQrModalItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, postEventReport: summary } : prev
+    )
+    setFeedbackModalItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, postEventReport: summary } : prev
+    )
+    setProposalModalItem(prev =>
+      prev && prev.id === requisitionId ? { ...prev, postEventReport: summary } : prev
     )
   }
   const [activeFeedbackTab, setActiveFeedbackTab] = useState<"FEEDBACK" | "GALLERY">("FEEDBACK")
@@ -782,7 +807,7 @@ export function MarketingEventsClient({
                             <>
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                Approved
+                                Event Approved
                               </span>
                               {item.eventProposal?.status === "APPROVED" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
@@ -792,9 +817,11 @@ export function MarketingEventsClient({
                               ) : item.eventProposal?.status === "SUBMITTED" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
                                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                  Proposal Pending
+                                  Proposal Pending HOD
                                 </span>
-                              ) : item.eventProposal?.status === "REJECTED" ? (
+                              ) : item.eventProposal?.status === "REJECTED" ||
+                                (item.eventProposal?.status === "DRAFT" &&
+                                  Boolean(item.eventProposal?.rejectionReason)) ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
                                   <XCircle className="w-3.5 h-3.5 text-rose-600" />
                                   Proposal Revision
@@ -808,6 +835,34 @@ export function MarketingEventsClient({
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50/70 text-amber-700 border border-amber-200/80 text-[11px] font-bold">
                                   <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
                                   Proposal Needed
+                                </span>
+                              )}
+
+                              {item.postEventReport?.status === "APPROVED" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
+                                  <FileText className="w-3.5 h-3.5 text-teal-600" />
+                                  Post-Event Approved
+                                </span>
+                              ) : item.postEventReport?.status === "SUBMITTED" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                                  Post-Event Pending HOD
+                                </span>
+                              ) : item.postEventReport?.status === "DRAFT" &&
+                                Boolean(item.postEventReport?.revisionRemarks) ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                                  <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                  Post-Event Revision
+                                </span>
+                              ) : item.postEventReport?.status === "DRAFT" ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold">
+                                  <FileText className="w-3.5 h-3.5 text-sky-600" />
+                                  Post-Event Draft
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-500 border border-slate-200 text-[11px] font-bold">
+                                  <FileText className="w-3.5 h-3.5 text-slate-400" />
+                                  Post-Event Not Started
                                 </span>
                               )}
                             </>
@@ -1154,7 +1209,10 @@ export function MarketingEventsClient({
           onClose={() => setProposalModalItem(null)}
           requisitionId={proposalModalItem.id}
           eventName={proposalModalItem.eventName}
+          currentUserName={user?.name || "Staff"}
+          currentUserSignatureUrl={currentUserSignatureUrl}
           canEdit={canEdit}
+          canApproveProposal={canApproveProposal}
           onProposalUpdated={(summary) => handleProposalUpdated(proposalModalItem.id, summary)}
         />
       )}
@@ -1174,6 +1232,9 @@ export function MarketingEventsClient({
           canSetBudget={canSetBudget}
           canApproveReport={canApproveReport}
           proposalStatus={postEventReportItem.eventProposal?.status || null}
+          onReportUpdated={(summary) =>
+            handlePostEventReportUpdated(postEventReportItem.id, summary)
+          }
           onOpenProposal={() => {
             const target = postEventReportItem
             setPostEventReportItem(null)

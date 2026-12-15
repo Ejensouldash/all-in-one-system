@@ -84,6 +84,7 @@ export interface EventProposalPdfData {
   approvedBy?: string | null
   approvedAt?: string | null
   approvalRemarks?: string | null
+  approvalSignatureUrl?: string | null
   rejectedBy?: string | null
   rejectedAt?: string | null
   rejectionReason?: string | null
@@ -1274,10 +1275,11 @@ export function EventProposalIsoDocument({ data }: { data: EventProposalPdfData 
               </View>
             ) : null}
 
-            {data.status === "REJECTED" && data.rejectionReason ? (
+            {(data.status === "REJECTED" || (data.status === "DRAFT" && Boolean(data.rejectionReason))) &&
+            data.rejectionReason ? (
               <View style={[s.calloutRose, { marginTop: 0, marginBottom: 8 }]}>
                 <Text style={{ fontSize: 7.2, fontFamily: "Helvetica-Bold", color: C.rose }}>
-                  REVISION / REJECTION REASON ({data.rejectedBy || "Reviewer"})
+                  REVISION REMARKS ({data.rejectedBy || "HOD"})
                 </Text>
                 <Text style={{ fontSize: 8, color: C.ink, marginTop: 2 }}>
                   {data.rejectionReason}
@@ -1297,16 +1299,22 @@ export function EventProposalIsoDocument({ data }: { data: EventProposalPdfData 
               </View>
 
               <View style={s.signBox}>
-                <Text style={s.signTitle}>Reviewed &amp; Approved By (Marketing / HOD)</Text>
+                <Text style={s.signTitle}>Approved By (HOD)</Text>
+                {data.status === "APPROVED" && data.approvalSignatureUrl ? (
+                  <Image
+                    src={data.approvalSignatureUrl}
+                    style={{ height: 34, maxWidth: 130, objectFit: "contain", marginBottom: 4 }}
+                  />
+                ) : null}
                 <Text style={s.signName}>
                   {data.status === "APPROVED" && data.approvedBy
                     ? data.approvedBy
-                    : "Pending Management Approval"}
+                    : "Pending HOD Approval"}
                 </Text>
                 <Text style={s.signDate}>
                   {data.status === "APPROVED" && data.approvedAt
                     ? `Approved: ${data.approvedAt}`
-                    : "Awaiting Sign-Off"}
+                    : "Awaiting HOD Sign-Off"}
                 </Text>
               </View>
             </View>

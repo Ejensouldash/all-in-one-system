@@ -6,6 +6,7 @@ import {
   canAccessMarketingEvents,
   canEditMarketingEvents,
   canSetMarketingEventBudget,
+  canApproveMarketingEventProposal,
   canApproveMarketingEventReport,
 } from "@/lib/access"
 import { MarketingEventsClient, EventRequisitionItem } from "./MarketingEventsClient"
@@ -58,6 +59,7 @@ export default async function MarketingEventsPage() {
             documentNo: true,
             approvedBy: true,
             approvedAt: true,
+            rejectionReason: true,
           },
         },
         postEventReport: {
@@ -65,6 +67,7 @@ export default async function MarketingEventsPage() {
             id: true,
             status: true,
             documentNo: true,
+            revisionRemarks: true,
           },
         },
         createdAt: true,
@@ -99,6 +102,7 @@ export default async function MarketingEventsPage() {
             documentNo: r.eventProposal.documentNo,
             approvedBy: r.eventProposal.approvedBy,
             approvedAt: r.eventProposal.approvedAt?.toISOString() || null,
+            rejectionReason: r.eventProposal.rejectionReason || null,
           }
         : null,
       postEventReport: r.postEventReport
@@ -106,6 +110,7 @@ export default async function MarketingEventsPage() {
             id: r.postEventReport.id,
             status: r.postEventReport.status,
             documentNo: r.postEventReport.documentNo,
+            revisionRemarks: r.postEventReport.revisionRemarks || null,
           }
         : null,
       createdAt: r.createdAt,
@@ -117,6 +122,7 @@ export default async function MarketingEventsPage() {
 
   const canEdit = canEditMarketingEvents(access)
   const canSetBudget = canSetMarketingEventBudget(access)
+  const canApproveProposal = canApproveMarketingEventProposal(access)
   const canApproveReport = canApproveMarketingEventReport(access)
 
   return (
@@ -131,6 +137,7 @@ export default async function MarketingEventsPage() {
         currentUserSignatureUrl={access.signatureUrl}
         canEdit={canEdit}
         canSetBudget={canSetBudget}
+        canApproveProposal={canApproveProposal}
         canApproveReport={canApproveReport}
       />
     </div>

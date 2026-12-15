@@ -15,7 +15,6 @@ interface DfgdrDocumentSheetProps {
 export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProps) {
   const rows = day.rows
   const padCount = Math.max(0, minRows - rows.length)
-  const activeSpan = Math.max(rows.length, 1)
 
   return (
     <div
@@ -94,48 +93,48 @@ export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProp
       </div>
 
       {/* Main Landscape Table matching Image 1 */}
-      <table className="w-full border-collapse border border-black text-[10px]">
+      <table className="w-full table-fixed border-collapse border border-black text-[10px]">
         <thead>
           <tr className="bg-gray-100 print:bg-gray-100">
             <th
               colSpan={4}
-              className="border border-black py-1 px-1 text-center font-bold uppercase"
+              className="border border-black py-1 px-1 text-center font-bold uppercase w-[24%]"
             >
               TYPE OF FINISHED GOODS
             </th>
             <th
               colSpan={2}
-              className="border border-black py-1 px-1 text-center font-bold uppercase"
+              className="border border-black py-1 px-1 text-center font-bold uppercase w-[16%]"
             >
               QUANTITY
             </th>
             <th
               rowSpan={2}
-              className="border border-black py-1 px-2 text-center font-bold uppercase w-[12%]"
+              className="border border-black py-1 px-1.5 text-center font-bold uppercase w-[12%]"
             >
               BATCH NUMBER
             </th>
             <th
               rowSpan={2}
-              className="border border-black py-1 px-2 text-center font-bold uppercase w-[11%]"
+              className="border border-black py-1 px-1.5 text-center font-bold uppercase w-[10%]"
             >
               DESTINATION
             </th>
             <th
               colSpan={2}
-              className="border border-black py-1 px-1 text-center font-bold uppercase"
+              className="border border-black py-1 px-1 text-center font-bold uppercase w-[18%]"
             >
               METHOD DISTRIBUTION
             </th>
             <th
               rowSpan={2}
-              className="border border-black py-1 px-1 text-center font-bold uppercase w-[9%]"
+              className="border border-black py-1 px-1 text-center font-bold uppercase w-[10%]"
             >
               PREPARED BY
             </th>
             <th
               rowSpan={2}
-              className="border border-black py-1 px-1 text-center font-bold uppercase w-[9%]"
+              className="border border-black py-1 px-1 text-center font-bold uppercase w-[10%]"
             >
               VERIFIED BY
             </th>
@@ -144,7 +143,7 @@ export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProp
             {DFGDR_SKU_COLUMNS.map((col) => (
               <th
                 key={col.key}
-                className="border border-black py-1 px-1 text-center font-bold w-[6.5%] whitespace-nowrap"
+                className="border border-black py-1 px-0.5 text-center font-bold w-[6%] whitespace-nowrap"
               >
                 {col.label}
               </th>
@@ -155,12 +154,12 @@ export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProp
             <th className="border border-black py-1 px-1 text-center font-bold w-[10%]">
               REMARKS
             </th>
-            <th className="border border-black py-1 px-1 text-center font-bold w-[7.5%] leading-tight">
+            <th className="border border-black py-1 px-0.5 text-center font-bold w-[9%] leading-tight">
               INTERNAL
               <br />
               VEHICLE NO
             </th>
-            <th className="border border-black py-1 px-1 text-center font-bold w-[7.5%] leading-tight">
+            <th className="border border-black py-1 px-0.5 text-center font-bold w-[9%] leading-tight">
               EXTERNAL
               <br />
               VEHICLE NO
@@ -170,20 +169,20 @@ export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProp
 
         <tbody>
           {rows.length === 0 ? (
-            <tr className="h-8">
-              <td colSpan={10} className="border border-black text-center text-gray-400 italic py-3">
+            <tr className="h-[26px]">
+              <td colSpan={10} className="border border-black text-center text-gray-400 italic py-2">
                 Tiada rekod pengeluaran / pengedaran bagi tarikh ini.
               </td>
-              <td className="border border-black p-1 text-center align-middle">
+              <td className="border border-black px-1 py-0.5 text-center align-middle">
                 <SignatureCell name={day.preparedBy} signature={day.preparedSignature} />
               </td>
-              <td className="border border-black p-1 text-center align-middle">
+              <td className="border border-black px-1 py-0.5 text-center align-middle">
                 <SignatureCell name={day.verifiedBy} signature={day.verifiedSignature} />
               </td>
             </tr>
           ) : (
-            rows.map((row, idx) => (
-              <tr key={row.rowKey} className="h-[26px]">
+            rows.map((row) => (
+              <tr key={row.rowKey} className="h-[28px]">
                 {DFGDR_SKU_COLUMNS.map((col) => (
                   <td
                     key={col.key}
@@ -192,48 +191,38 @@ export function DfgdrDocumentSheet({ day, minRows = 16 }: DfgdrDocumentSheetProp
                     {row.sku === col.key ? "/" : ""}
                   </td>
                 ))}
-                <td className="border border-black px-1.5 text-center font-bold align-middle">
+                <td className="border border-black px-1 text-center font-bold align-middle">
                   {row.qtyBox}
                 </td>
-                <td className="border border-black px-1.5 text-center font-semibold uppercase align-middle">
+                <td className="border border-black px-1 text-center font-semibold uppercase align-middle break-words">
                   {row.remarks || ""}
                 </td>
-                <td className="border border-black px-1.5 text-center font-semibold align-middle whitespace-nowrap">
+                <td className="border border-black px-1 text-center font-semibold align-middle whitespace-nowrap">
                   {row.batchNumber}
                 </td>
-                <td className="border border-black px-1.5 text-center font-bold uppercase align-middle">
+                <td className="border border-black px-1 text-center font-bold uppercase align-middle">
                   {row.destination || "BOMSB"}
                 </td>
-                <td className="border border-black px-1 text-center align-middle uppercase">
+                <td className="border border-black px-1 text-center align-middle uppercase break-words">
                   {row.internalVehicleNo || ""}
                 </td>
-                <td className="border border-black px-1 text-center align-middle uppercase">
+                <td className="border border-black px-1 text-center align-middle uppercase break-words">
                   {row.externalVehicleNo || ""}
                 </td>
 
-                {/* Prepared By & Verified By span across active data rows — Signatures ONLY (NO stamps) */}
-                {idx === 0 && (
-                  <>
-                    <td
-                      rowSpan={activeSpan}
-                      className="border border-black p-1.5 text-center align-middle"
-                    >
-                      <SignatureCell
-                        name={day.preparedBy}
-                        signature={day.preparedSignature}
-                      />
-                    </td>
-                    <td
-                      rowSpan={activeSpan}
-                      className="border border-black p-1.5 text-center align-middle"
-                    >
-                      <SignatureCell
-                        name={day.verifiedBy}
-                        signature={day.verifiedSignature}
-                      />
-                    </td>
-                  </>
-                )}
+                {/* Individual bordered cell per row matching official GMP hardcopy — signature image only */}
+                <td className="border border-black px-1 py-0.5 text-center align-middle">
+                  <SignatureCell
+                    name={day.preparedBy}
+                    signature={day.preparedSignature}
+                  />
+                </td>
+                <td className="border border-black px-1 py-0.5 text-center align-middle">
+                  <SignatureCell
+                    name={day.verifiedBy}
+                    signature={day.verifiedSignature}
+                  />
+                </td>
               </tr>
             ))
           )}
@@ -284,21 +273,17 @@ function SignatureCell({
   signature: string | null
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-1 min-h-[42px]">
+    <div
+      className="flex items-center justify-center h-[22px]"
+      title={name || undefined}
+    >
       {signature ? (
         <img
           src={signature}
           alt={name || "Signature"}
-          className="max-h-12 max-w-[95px] object-contain mix-blend-multiply"
+          className="h-[20px] max-w-[78px] object-contain mix-blend-multiply"
         />
       ) : null}
-      {name ? (
-        <span className="text-[9px] font-bold uppercase leading-tight text-center break-words">
-          {name}
-        </span>
-      ) : (
-        <span className="text-[9px] text-gray-300 print:hidden">Pending</span>
-      )}
     </div>
   )
 }

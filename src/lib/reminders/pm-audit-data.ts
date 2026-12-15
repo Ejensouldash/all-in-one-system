@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { mytDate, ruleLabel, pmStatus, validDate } from "./pm-core"
-import { lockPM, materializePM, pmVisibleWhere } from "./pm-store"
+import { lockPM, materializePM, needsMaterialization, pmVisibleWhere } from "./pm-store"
 import { generatePMExecutiveSummaryAI } from "./pm-ai-summary"
 import type { PMAuditMatrixRow, PMAuditRecord } from "@/lib/pdf/PMAuditReportDocument"
 
@@ -38,8 +38,8 @@ export async function fetchPMAuditData(
     orderBy: [{ equipment: "asc" }, { srs: "asc" }],
   })
 
-  // 2. Materialize occurrences if needed
-  if (schedules.length > 0 && to >= today) {
+  // 2. Materialize occurrences only if at least one schedule is behind `to`
+  if (schedules.length > 0 && to >= today && needsMaterialization(schedules, to)) {
     await prisma.$transaction(
       async (tx) => {
         await lockPM(tx)

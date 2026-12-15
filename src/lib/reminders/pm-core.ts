@@ -212,3 +212,29 @@ export function validateCompletion(
     }
   }
 }
+
+export type MaterializableSchedule = {
+  archivedAt?: Date | string | null
+  activationDate: string
+  generationFrom: string
+}
+
+/**
+ * Returns true if at least one active schedule still has unmaterialized dates
+ * up to `through`. Allows read paths like `getPMData` to skip opening a
+ * transaction and acquiring the global advisory lock when already caught up.
+ */
+export function needsMaterialization(
+  schedules: readonly MaterializableSchedule[],
+  through: string
+): boolean {
+  for (const schedule of schedules) {
+    if (schedule.archivedAt) continue
+    const from =
+      schedule.generationFrom > schedule.activationDate
+        ? schedule.generationFrom
+        : schedule.activationDate
+    if (from <= through) return true
+  }
+  return false
+}

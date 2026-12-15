@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
   ArrowLeft,
@@ -20,7 +20,12 @@ import {
   FileCheck2,
   FileText,
 } from "lucide-react"
-import { getPMSummaryData, verifyPMOccurrence, type PMSummaryFilter } from "@/app/actions/reminder-pm"
+import { getPMSummaryData, type PMSummaryFilter } from "@/app/actions/reminder-pm"
+import {
+  PM_SAVE_TIMEOUT_MS,
+  postPMJson,
+  sanitizePMError,
+} from "@/lib/reminders/pm-client-helpers"
 import { ModalShell } from "../ModalShell"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { buttonClass } from "./PMFields"
@@ -48,7 +53,7 @@ export function PMSummaryClient() {
   const [verifyingOccurrence, setVerifyingOccurrence] = useState<SummaryOccurrence | null>(null)
   const [verifySignature, setVerifySignature] = useState<string | null>(null)
   const [verifyError, setVerifyError] = useState("")
-  const [isVerifying, startVerifying] = useTransition()
+  const [isVerifying, setIsVerifying] = useState(false)
 
   const flash = (b: Banner) => {
     setBanner(b)
@@ -96,9 +101,9 @@ export function PMSummaryClient() {
     })
   }, [data?.occurrences, searchQuery])
 
-  // Handle Supervisor Verify Submit
-  const handleVerify = () => {
-    if (!verifyingOccurrence) return
+  // Handle Supervisor Verify Submit via resilient REST API route
+  const handleVerify = async () => {
+    if (!verifyingOccurrence || isVerifying) return
     setVerifyError("")
 
     if (!verifySignature || !verifySignature.trim()) {
@@ -106,17 +111,23 @@ export function PMSummaryClient() {
       return
     }
 
-    startVerifying(async () => {
-      try {
-        await verifyPMOccurrence(verifyingOccurrence.id, verifySignature)
-        flash({ kind: "ok", text: "Inspection verified and signed by supervisor successfully!" })
-        setVerifyingOccurrence(null)
-        setVerifySignature(null)
-        await loadData()
-      } catch (err: unknown) {
-        setVerifyError(err instanceof Error ? err.message : "Failed to verify inspection record.")
-      }
-    })
+    const targetId = verifyingOccurrence.id
+    setIsVerifying(true)
+    try {
+      await postPMJson(
+        `/api/reminders/pm/occurrences/${encodeURIComponent(targetId)}/verify`,
+        { signature: verifySignature },
+        PM_SAVE_TIMEOUT_MS
+      )
+      setIsVerifying(false)
+      flash({ kind: "ok", text: "Inspection verified and signed by supervisor successfully!" })
+      setVerifyingOccurrence(null)
+      setVerifySignature(null)
+      void loadData()
+    } catch (err: unknown) {
+      setVerifyError(sanitizePMError(err))
+      setIsVerifying(false)
+    }
   }
 
   // Handle Export PM Summary PDF (All tasks along date range: completed & uncompleted)
@@ -677,10 +688,12 @@ export function PMSummaryClient() {
         <ModalShell
           open={Boolean(verifyingOccurrence)}
           onClose={() => {
+            if (isVerifying) return
             setVerifyingOccurrence(null)
             setVerifySignature(null)
             setVerifyError("")
           }}
+          closeable={!isVerifying}
           maxWidth="max-w-lg"
         >
           <div className="p-6 space-y-4">
@@ -696,21 +709,13 @@ export function PMSummaryClient() {
               </div>
               <button
                 type="button"
+                disabled={isVerifying}
                 onClick={() => setVerifyingOccurrence(null)}
-                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-
-            {verifyError && (
-              <p
-                role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
-              >
-                {verifyError}
-              </p>
-            )}
 
             {/* Task summary */}
             <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2 text-xs">
@@ -748,28 +753,41 @@ export function PMSummaryClient() {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={() => setVerifyingOccurrence(null)}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isVerifying}
-                onClick={handleVerify}
-                className={buttonClass}
-              >
-                {isVerifying ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Verifying…
-                  </>
-                ) : (
-                  "Verify & Sign Report"
-                )}
-              </button>
+            <div className="space-y-2 pt-3 border-t border-gray-100">
+              {verifyError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
+                >
+                  {verifyError}
+                </p>
+              )}
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isVerifying}
+                  onClick={() => setVerifyingOccurrence(null)}
+                  className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isVerifying}
+                  onClick={handleVerify}
+                  className={buttonClass}
+                >
+                  {isVerifying ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Verifying…
+                    </>
+                  ) : verifyError ? (
+                    "Retry Verification"
+                  ) : (
+                    "Verify & Sign Report"
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </ModalShell>

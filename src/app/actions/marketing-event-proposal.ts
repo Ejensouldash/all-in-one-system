@@ -3,7 +3,11 @@
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/auth"
-import { getAccessInfo, canAccessMarketingEvents, canEditMarketingEvents } from "@/lib/access"
+import {
+  getAccessInfo,
+  canAccessMarketingEvents,
+  canApproveMarketingEventProposal,
+} from "@/lib/access"
 import { uploadMarketingPhotoToR2 } from "@/lib/marketing-r2"
 import { logUserAction } from "./audit"
 import {
@@ -168,6 +172,7 @@ export interface EventProposalFormData {
   approvedBy?: string | null
   approvedAt?: string | null
   approvalRemarks?: string | null
+  approvalSignatureUrl?: string | null
   rejectedBy?: string | null
   rejectedAt?: string | null
   rejectionReason?: string | null
@@ -253,6 +258,23 @@ async function getActorName(fallback = "Staff"): Promise<string> {
     // outside request scope
   }
   return fallback
+}
+
+async function resolveApproverSignatureUrl(approverName?: string | null): Promise<string | null> {
+  const clean = approverName?.trim()
+  if (!clean) return null
+  try {
+    const user = await prisma.user.findFirst({
+      where: {
+        name: { equals: clean, mode: "insensitive" },
+        signatureUrl: { not: null },
+      },
+      select: { signatureUrl: true },
+    })
+    return user?.signatureUrl || null
+  } catch {
+    return null
+  }
 }
 
 async function sendProposalNotifications(params: {
@@ -449,6 +471,8 @@ export async function getEventProposal(requisitionId: string) {
 
     if (requisition.eventProposal) {
       const p = requisition.eventProposal
+      const approvalSignatureUrl =
+        p.status === "APPROVED" ? await resolveApproverSignatureUrl(p.approvedBy) : null
       const proposalData: EventProposalFormData = {
         id: p.id,
         requisitionId: p.requisitionId,
@@ -502,6 +526,7 @@ export async function getEventProposal(requisitionId: string) {
         approvedBy: p.approvedBy,
         approvedAt: p.approvedAt?.toISOString() || null,
         approvalRemarks: p.approvalRemarks,
+        approvalSignatureUrl,
         rejectedBy: p.rejectedBy,
         rejectedAt: p.rejectedAt?.toISOString() || null,
         rejectionReason: p.rejectionReason,
@@ -619,11 +644,14 @@ export async function saveEventProposal(formData: EventProposalFormData) {
       select: { id: true, status: true },
     })
 
-    // Protect APPROVED proposals from unauthorized edits
-    if (existing?.status === "APPROVED" && !canEditMarketingEvents(access)) {
+    // Lock SUBMITTED and APPROVED proposals from editing, matching the Post-Event Report workflow
+    if (existing?.status === "APPROVED" || existing?.status === "SUBMITTED") {
       return {
         success: false as const,
-        error: "This proposal is already approved and locked. Only authorized editors can modify it.",
+        error:
+          existing.status === "APPROVED"
+            ? "This event proposal has already been approved and is locked from further editing."
+            : "This event proposal has been submitted for HOD approval and is locked from editing. Ask an HOD approver to return it for revision if changes are needed.",
       }
     }
 
@@ -732,15 +760,8 @@ export async function saveEventProposal(formData: EventProposalFormData) {
       sanitizedBudget.reduce((sum, row) => sum + row.estimatedAmount, 0)
     )
 
-    // Preserve APPROVED/SUBMITTED status unless currently DRAFT or REJECTED
-    const nextStatus: ProposalStatus =
-      existing?.status === "APPROVED"
-        ? "APPROVED"
-        : existing?.status === "SUBMITTED"
-        ? "SUBMITTED"
-        : existing?.status === "REJECTED"
-        ? "REJECTED"
-        : "DRAFT"
+    // Editable proposals always save in DRAFT status (SUBMITTED/APPROVED are already locked above)
+    const nextStatus: ProposalStatus = "DRAFT"
 
     const payload = {
       documentNo: formData.documentNo?.trim() || `BOMSB/ADMN/MKT/PROP/${Date.now()}`,
@@ -823,6 +844,7 @@ export async function saveEventProposal(formData: EventProposalFormData) {
         additionalManpowerCount: saved.additionalManpowerCount,
         approvedBy: saved.approvedBy,
         approvedAt: saved.approvedAt?.toISOString() || null,
+        rejectionReason: saved.rejectionReason,
       },
     }
   } catch (error: unknown) {
@@ -926,16 +948,19 @@ export async function submitEventProposal(requisitionId: string) {
 }
 
 /**
- * Approves a submitted Event Proposal (requires MARKETING_EVENTS_EDIT or SUPERADMIN).
+ * Approves a submitted Event Proposal (HOD action).
+ * Requires the dedicated MARKETING_EVENTS_PROPOSAL_APPROVE permission (or superadmin).
+ * Approver name and registered digital signature are always read from the signed-in user's
+ * live database record to prevent spoofing and stamp the official ISO PDF automatically.
  */
 export async function approveEventProposal(requisitionId: string, approvalRemarks?: string) {
   try {
     const access = await getAccessInfo()
-    if (!canEditMarketingEvents(access)) {
+    if (!canApproveMarketingEventProposal(access)) {
       return {
         success: false as const,
         error:
-          "Unauthorized: Only users with MARKETING_EVENTS_EDIT permission or SuperAdmin can approve event proposals.",
+          "You do not have permission to approve Event Proposals. Ask a superadmin to grant the Approve Event Proposal (HOD) module.",
       }
     }
 
@@ -948,21 +973,35 @@ export async function approveEventProposal(requisitionId: string, approvalRemark
       return { success: false as const, error: "Event proposal not found." }
     }
 
+    if (requisition.eventProposal.status === "APPROVED") {
+      return { success: false as const, error: "This event proposal has already been approved." }
+    }
+
     if (requisition.eventProposal.status !== "SUBMITTED") {
       return {
         success: false as const,
-        error: "Only submitted proposals can be approved.",
+        error:
+          "Only submitted proposals can be approved. Please submit the draft for HOD approval first.",
       }
     }
 
-    const actorName = await getActorName(access?.name || "Approver")
+    const resolvedApproverName = access?.name?.trim() || ""
+    if (!resolvedApproverName) {
+      return {
+        success: false as const,
+        error: "Unable to resolve your account name for approval. Please contact an administrator.",
+      }
+    }
+
+    const resolvedSignatureUrl = access?.signatureUrl || null
+    const approvedAt = new Date()
 
     const updated = await prisma.marketingEventProposal.update({
       where: { requisitionId },
       data: {
         status: "APPROVED",
-        approvedBy: actorName,
-        approvedAt: new Date(),
+        approvedBy: resolvedApproverName,
+        approvedAt,
         approvalRemarks: approvalRemarks?.trim() || null,
         rejectionReason: null,
         rejectedBy: null,
@@ -974,14 +1013,16 @@ export async function approveEventProposal(requisitionId: string, approvalRemark
       action: "APPROVED",
       proposal: updated,
       requisition,
-      actorName,
+      actorName: resolvedApproverName,
       remarks: updated.approvalRemarks,
     })
 
     try {
       await logUserAction(
         "Approved Event Proposal",
-        `Approved proposal ${updated.documentNo} for ${requisition.eventName} by ${actorName}. Remarks: ${updated.approvalRemarks || "None"}`
+        `${requisition.requestNumber} (${requisition.eventName}) proposal ${updated.documentNo} approved by ${resolvedApproverName}${
+          resolvedSignatureUrl ? " (with registered digital signature)" : " (no digital signature on file)"
+        }. Remarks: ${updated.approvalRemarks || "None"}`
       )
     } catch {
       // non-blocking
@@ -1000,8 +1041,9 @@ export async function approveEventProposal(requisitionId: string, approvalRemark
         status: updated.status as ProposalStatus,
         documentNo: updated.documentNo,
         approvedBy: updated.approvedBy,
-        approvedAt: updated.approvedAt?.toISOString() || null,
+        approvedAt: approvedAt.toISOString(),
         approvalRemarks: updated.approvalRemarks,
+        approvalSignatureUrl: resolvedSignatureUrl,
       },
     }
   } catch (error: unknown) {
@@ -1012,22 +1054,27 @@ export async function approveEventProposal(requisitionId: string, approvalRemark
 }
 
 /**
- * Rejects / requests revision on a submitted Event Proposal (requires MARKETING_EVENTS_EDIT or SUPERADMIN).
+ * Returns a submitted Event Proposal back to DRAFT for staff revision (HOD action).
+ * Requires the dedicated MARKETING_EVENTS_PROPOSAL_APPROVE permission (or superadmin)
+ * and a mandatory revision remark.
  */
 export async function rejectEventProposal(requisitionId: string, rejectionReason: string) {
   try {
     const access = await getAccessInfo()
-    if (!canEditMarketingEvents(access)) {
+    if (!canApproveMarketingEventProposal(access)) {
       return {
         success: false as const,
         error:
-          "Unauthorized: Only users with MARKETING_EVENTS_EDIT permission or SuperAdmin can reject event proposals.",
+          "You do not have permission to return Event Proposals for revision. Ask a superadmin to grant the Approve Event Proposal (HOD) module.",
       }
     }
 
     const cleanReason = rejectionReason?.trim()
     if (!cleanReason) {
-      return { success: false as const, error: "Please provide a reason for rejection / revision." }
+      return {
+        success: false as const,
+        error: "Please enter a revision remark explaining what needs to be updated.",
+      }
     }
 
     const requisition = await prisma.marketingEventRequisition.findUnique({
@@ -1039,6 +1086,13 @@ export async function rejectEventProposal(requisitionId: string, rejectionReason
       return { success: false as const, error: "Event proposal not found." }
     }
 
+    if (requisition.eventProposal.status === "APPROVED") {
+      return {
+        success: false as const,
+        error: "Approved proposals cannot be returned for revision.",
+      }
+    }
+
     if (requisition.eventProposal.status !== "SUBMITTED") {
       return {
         success: false as const,
@@ -1046,14 +1100,15 @@ export async function rejectEventProposal(requisitionId: string, rejectionReason
       }
     }
 
-    const actorName = await getActorName(access?.name || "Reviewer")
+    const actorName = access?.name?.trim() || "HOD"
+    const requestedAt = new Date()
 
     const updated = await prisma.marketingEventProposal.update({
       where: { requisitionId },
       data: {
-        status: "REJECTED",
+        status: "DRAFT",
         rejectedBy: actorName,
-        rejectedAt: new Date(),
+        rejectedAt: requestedAt,
         rejectionReason: cleanReason,
       },
     })
@@ -1068,8 +1123,8 @@ export async function rejectEventProposal(requisitionId: string, rejectionReason
 
     try {
       await logUserAction(
-        "Rejected Event Proposal",
-        `Returned proposal ${updated.documentNo} for ${requisition.eventName} by ${actorName}. Reason: ${cleanReason}`
+        "Returned Event Proposal for Revision",
+        `${requisition.requestNumber} (${requisition.eventName}) proposal ${updated.documentNo} returned to DRAFT by ${actorName}. Remarks: ${cleanReason}`
       )
     } catch {
       // non-blocking
@@ -1088,25 +1143,31 @@ export async function rejectEventProposal(requisitionId: string, rejectionReason
         status: updated.status as ProposalStatus,
         documentNo: updated.documentNo,
         rejectedBy: updated.rejectedBy,
-        rejectedAt: updated.rejectedAt?.toISOString() || null,
+        rejectedAt: requestedAt.toISOString(),
         rejectionReason: updated.rejectionReason,
       },
     }
   } catch (error: unknown) {
-    const errMsg = error instanceof Error ? error.message : "Failed to reject event proposal."
+    const errMsg =
+      error instanceof Error ? error.message : "Failed to return event proposal for revision."
     console.error("Error in rejectEventProposal:", errMsg)
     return { success: false as const, error: errMsg }
   }
 }
 
 /**
- * Reopens a REJECTED or SUBMITTED proposal back to DRAFT for editing.
+ * Reopens a submitted Event Proposal back to DRAFT (HOD action only).
+ * Approved proposals remain permanently locked.
  */
 export async function reopenEventProposalDraft(requisitionId: string) {
   try {
     const access = await getAccessInfo()
-    if (!canAccessMarketingEvents(access)) {
-      return { success: false as const, error: "Unauthorized access to marketing events." }
+    if (!canApproveMarketingEventProposal(access)) {
+      return {
+        success: false as const,
+        error:
+          "Only an HOD approver with Approve Event Proposal (HOD) access can return a submitted proposal to draft.",
+      }
     }
 
     const existing = await prisma.marketingEventProposal.findUnique({
@@ -1118,10 +1179,10 @@ export async function reopenEventProposalDraft(requisitionId: string) {
       return { success: false as const, error: "Event proposal not found." }
     }
 
-    if (existing.status === "APPROVED" && !canEditMarketingEvents(access)) {
+    if (existing.status === "APPROVED") {
       return {
         success: false as const,
-        error: "Only authorized editors can reopen an approved proposal.",
+        error: "Approved proposals are permanently locked and cannot be reopened.",
       }
     }
 

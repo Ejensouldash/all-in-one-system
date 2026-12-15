@@ -169,6 +169,24 @@ export async function generateEventProposalIsoPdfBuffer(
     resolveImages(rawDesignImages),
   ])
 
+  let resolvedApprovalSignature: string | null = null
+  if (proposal.status === "APPROVED" && proposal.approvedBy?.trim()) {
+    try {
+      const approverUser = await prisma.user.findFirst({
+        where: {
+          name: { equals: proposal.approvedBy.trim(), mode: "insensitive" },
+          signatureUrl: { not: null },
+        },
+        select: { signatureUrl: true },
+      })
+      if (approverUser?.signatureUrl) {
+        resolvedApprovalSignature = await resolveImageToDataUri(approverUser.signatureUrl)
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+
   const dateFromStr = formatDateDisplay(requisition.eventDateFrom)
   const dateToStr = formatDateDisplay(requisition.eventDateTo)
   const eventDates =
@@ -239,6 +257,7 @@ export async function generateEventProposalIsoPdfBuffer(
     approvedBy: proposal.approvedBy,
     approvedAt: proposal.approvedAt ? formatDateDisplay(proposal.approvedAt) : null,
     approvalRemarks: proposal.approvalRemarks,
+    approvalSignatureUrl: resolvedApprovalSignature,
     rejectedBy: proposal.rejectedBy,
     rejectedAt: proposal.rejectedAt ? formatDateDisplay(proposal.rejectedAt) : null,
     rejectionReason: proposal.rejectionReason,

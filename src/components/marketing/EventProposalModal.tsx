@@ -31,6 +31,8 @@ import {
   Search,
   UserPlus,
   ShieldCheck,
+  Lock,
+  Info,
 } from "lucide-react"
 import {
   getEventProposal,
@@ -38,7 +40,6 @@ import {
   submitEventProposal,
   approveEventProposal,
   rejectEventProposal,
-  reopenEventProposalDraft,
   uploadProposalFile,
   type EventProposalFormData,
   type ProposalCatalogOptions,
@@ -57,6 +58,7 @@ export interface EventProposalSummary {
   documentNo: string
   approvedBy?: string | null
   approvedAt?: string | null
+  rejectionReason?: string | null
 }
 
 interface EventProposalModalProps {
@@ -64,7 +66,10 @@ interface EventProposalModalProps {
   onClose: () => void
   requisitionId: string
   eventName: string
+  currentUserName?: string
+  currentUserSignatureUrl?: string | null
   canEdit?: boolean
+  canApproveProposal?: boolean
   onProposalUpdated?: (summary: EventProposalSummary) => void
 }
 
@@ -200,7 +205,9 @@ export function EventProposalModal({
   onClose,
   requisitionId,
   eventName,
-  canEdit = false,
+  currentUserName = "Staff",
+  currentUserSignatureUrl = null,
+  canApproveProposal = false,
   onProposalUpdated,
 }: EventProposalModalProps) {
   const [activeTab, setActiveTab] = useState<ProposalTab>("OVERVIEW_BOOTH")
@@ -249,9 +256,11 @@ export function EventProposalModal({
 
   const [selectedVideoDesignId, setSelectedVideoDesignId] = useState("")
 
-  // Approval / Rejection inputs
+  // Approval / Rejection inputs (HOD workflow)
   const [approvalRemarksInput, setApprovalRemarksInput] = useState("")
   const [rejectionReasonInput, setRejectionReasonInput] = useState("")
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false)
+  const [showRevisionForm, setShowRevisionForm] = useState(false)
 
   // Lightbox
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
@@ -324,11 +333,11 @@ export function EventProposalModal({
 
   if (!isOpen) return null
 
-  const isLocked = formData?.status === "APPROVED" && !canEdit
-  const isReadOnly = isLocked || formData?.status === "SUBMITTED"
+  const isLocked = formData?.status === "SUBMITTED" || formData?.status === "APPROVED"
+  const isReadOnly = isLocked
 
   const handleSaveDraft = async (silent = false): Promise<boolean> => {
-    if (!formData) return false
+    if (!formData || isReadOnly) return false
     setSaving(true)
     if (!silent) {
       setErrorMsg(null)
@@ -355,8 +364,9 @@ export function EventProposalModal({
           documentNo: res.proposal.documentNo,
           approvedBy: res.proposal.approvedBy,
           approvedAt: res.proposal.approvedAt,
+          rejectionReason: res.proposal.rejectionReason,
         })
-        if (!silent) setSuccessMsg("Event proposal saved successfully.")
+        if (!silent) setSuccessMsg("Event proposal draft saved successfully.")
         return true
       } else {
         setErrorMsg(res.error || "Failed to save proposal.")
@@ -371,13 +381,21 @@ export function EventProposalModal({
   }
 
   const handleSubmitForApproval = async () => {
-    if (!formData) return
+    if (!formData || isReadOnly) return
     setErrorMsg(null)
     setSuccessMsg(null)
 
     if (!formData.venueName.trim() && !formData.boothNotes.trim()) {
       setErrorMsg("Please enter Venue Name or Booth Setup notes in Tab 1 before submitting.")
       setActiveTab("OVERVIEW_BOOTH")
+      return
+    }
+
+    if (
+      !confirm(
+        "Submit this event proposal draft for HOD review and sign-off? Editing will be locked until HOD approves or returns it for revision."
+      )
+    ) {
       return
     }
 
@@ -398,6 +416,8 @@ export function EventProposalModal({
                 submittedBy: res.proposal.submittedBy,
                 submittedAt: res.proposal.submittedAt,
                 rejectionReason: null,
+                rejectedBy: null,
+                rejectedAt: null,
               }
             : prev
         )
@@ -405,8 +425,9 @@ export function EventProposalModal({
           id: res.proposal.id,
           status: "SUBMITTED",
           documentNo: res.proposal.documentNo,
+          rejectionReason: null,
         })
-        setSuccessMsg("Proposal submitted for approval! Email notification has been queued.")
+        setSuccessMsg("Proposal submitted for HOD approval! Editing is now locked pending HOD review.")
         setActiveTab("APPROVAL")
       } else {
         setErrorMsg(res.error || "Failed to submit proposal.")
@@ -419,7 +440,7 @@ export function EventProposalModal({
   }
 
   const handleApprove = async () => {
-    if (!formData) return
+    if (!formData || !canApproveProposal) return
     setReviewing(true)
     setErrorMsg(null)
     setSuccessMsg(null)
@@ -431,10 +452,14 @@ export function EventProposalModal({
             ? {
                 ...prev,
                 status: "APPROVED",
-                approvedBy: res.proposal.approvedBy,
-                approvedAt: res.proposal.approvedAt,
+                approvedBy: res.proposal.approvedBy || currentUserName,
+                approvedAt: res.proposal.approvedAt || new Date().toISOString(),
                 approvalRemarks: res.proposal.approvalRemarks,
+                approvalSignatureUrl:
+                  res.proposal.approvalSignatureUrl ?? currentUserSignatureUrl ?? null,
                 rejectionReason: null,
+                rejectedBy: null,
+                rejectedAt: null,
               }
             : prev
         )
@@ -444,8 +469,13 @@ export function EventProposalModal({
           documentNo: res.proposal.documentNo,
           approvedBy: res.proposal.approvedBy,
           approvedAt: res.proposal.approvedAt,
+          rejectionReason: null,
         })
-        setSuccessMsg("Event Proposal APPROVED! The event is now cleared to proceed.")
+        setShowApproveConfirm(false)
+        setShowRevisionForm(false)
+        setRejectionReasonInput("")
+        setApprovalRemarksInput("")
+        setSuccessMsg("Event Proposal successfully approved and locked!")
       } else {
         setErrorMsg(res.error || "Failed to approve proposal.")
       }
@@ -457,65 +487,46 @@ export function EventProposalModal({
   }
 
   const handleReject = async () => {
-    if (!formData) return
-    if (!rejectionReasonInput.trim()) {
-      setErrorMsg("Please enter a revision / rejection reason before rejecting.")
+    if (!formData || !canApproveProposal) return
+    const remarks = rejectionReasonInput.trim()
+    if (!remarks) {
+      setErrorMsg("Please enter revision remarks before returning the proposal to draft.")
       return
     }
     setReviewing(true)
     setErrorMsg(null)
     setSuccessMsg(null)
     try {
-      const res = await rejectEventProposal(requisitionId, rejectionReasonInput)
+      const res = await rejectEventProposal(requisitionId, remarks)
       if (res.success) {
         setFormData((prev) =>
           prev
             ? {
                 ...prev,
-                status: "REJECTED",
-                rejectedBy: res.proposal.rejectedBy,
-                rejectedAt: res.proposal.rejectedAt,
-                rejectionReason: res.proposal.rejectionReason,
+                status: "DRAFT",
+                rejectedBy: res.proposal.rejectedBy || currentUserName || "HOD",
+                rejectedAt: res.proposal.rejectedAt || new Date().toISOString(),
+                rejectionReason: res.proposal.rejectionReason || remarks,
               }
             : prev
         )
         onProposalUpdated?.({
           id: res.proposal.id,
-          status: "REJECTED",
-          documentNo: res.proposal.documentNo,
-        })
-        setSuccessMsg("Proposal returned for revision. The team has been notified.")
-        setRejectionReasonInput("")
-      } else {
-        setErrorMsg(res.error || "Failed to reject proposal.")
-      }
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to reject proposal.")
-    } finally {
-      setReviewing(false)
-    }
-  }
-
-  const handleReopenDraft = async () => {
-    if (!formData) return
-    setReviewing(true)
-    setErrorMsg(null)
-    setSuccessMsg(null)
-    try {
-      const res = await reopenEventProposalDraft(requisitionId)
-      if (res.success) {
-        setFormData((prev) => (prev ? { ...prev, status: "DRAFT" } : prev))
-        onProposalUpdated?.({
-          id: res.proposal.id,
           status: "DRAFT",
           documentNo: res.proposal.documentNo,
+          rejectionReason: res.proposal.rejectionReason || remarks,
         })
-        setSuccessMsg("Proposal reopened as Draft. You can now edit and resubmit.")
+        setShowRevisionForm(false)
+        setShowApproveConfirm(false)
+        setRejectionReasonInput("")
+        setSuccessMsg("Proposal returned to draft for revision. Staff can now edit and re-submit.")
       } else {
-        setErrorMsg(res.error || "Failed to reopen proposal.")
+        setErrorMsg(res.error || "Failed to return proposal for revision.")
       }
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to reopen proposal.")
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to return proposal for revision."
+      )
     } finally {
       setReviewing(false)
     }
@@ -694,7 +705,7 @@ export function EventProposalModal({
         }
       case "SUBMITTED":
         return {
-          label: "Pending Approval",
+          label: "Pending HOD Approval",
           cls: "bg-amber-100 text-amber-800 border-amber-200",
           icon: <Clock className="w-3.5 h-3.5" />,
         }
@@ -705,6 +716,13 @@ export function EventProposalModal({
           icon: <XCircle className="w-3.5 h-3.5" />,
         }
       default:
+        if (formData?.rejectionReason) {
+          return {
+            label: "Revision Required (Draft)",
+            cls: "bg-rose-100 text-rose-800 border-rose-200",
+            icon: <RotateCcw className="w-3.5 h-3.5" />,
+          }
+        }
         return {
           label: "Draft",
           cls: "bg-slate-100 text-slate-700 border-slate-200",
@@ -812,20 +830,12 @@ export function EventProposalModal({
           })}
         </div>
 
-        {/* STATUS ALERTS */}
-        {(errorMsg || successMsg || formData?.status === "REJECTED") && (
+        {/* STATUS ALERTS & LOCK / REVISION BANNERS */}
+        {(errorMsg ||
+          successMsg ||
+          (!loading && isLocked) ||
+          (!loading && !isLocked && Boolean(formData?.rejectionReason))) && (
           <div className="px-5 pt-3 space-y-2 shrink-0">
-            {formData?.status === "REJECTED" && formData.rejectionReason && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-900">
-                <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold">
-                    Revision Requested by {formData.rejectedBy || "Reviewer"}:
-                  </p>
-                  <p className="mt-0.5 whitespace-pre-wrap">{formData.rejectionReason}</p>
-                </div>
-              </div>
-            )}
             {errorMsg && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs font-semibold text-rose-800">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
@@ -836,6 +846,61 @@ export function EventProposalModal({
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs font-semibold text-emerald-800">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>{successMsg}</span>
+              </div>
+            )}
+            {!loading && isLocked && formData && (
+              <div
+                className={`p-3 rounded-xl flex items-start gap-2.5 text-xs border ${
+                  formData.status === "APPROVED"
+                    ? "bg-emerald-50/90 border-emerald-200 text-emerald-900"
+                    : "bg-amber-50/90 border-amber-200 text-amber-900"
+                }`}
+              >
+                <Lock
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    formData.status === "APPROVED" ? "text-emerald-600" : "text-amber-600"
+                  }`}
+                />
+                <div>
+                  <span className="font-bold">
+                    {formData.status === "APPROVED"
+                      ? "Proposal Approved & Locked (Read-Only)"
+                      : "Proposal Submitted & Locked (Read-Only)"}
+                  </span>
+                  <span className="ml-1.5 opacity-90">
+                    {formData.status === "APPROVED"
+                      ? `Approved by ${formData.approvedBy || "HOD"}${
+                          formData.approvedAt
+                            ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}`
+                            : ""
+                        }. Proposal details cannot be modified.`
+                      : "Awaiting HOD approval. Editing is locked unless an HOD approver returns it for revision."}
+                  </span>
+                </div>
+              </div>
+            )}
+            {!loading && !isLocked && formData?.rejectionReason && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-900">
+                <RotateCcw className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-bold text-rose-950">
+                    Revision Requested by {formData.rejectedBy || "HOD"}
+                    {formData.rejectedAt
+                      ? ` on ${new Date(formData.rejectedAt).toLocaleDateString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}`
+                      : ""}
+                  </p>
+                  <p className="text-rose-800 whitespace-pre-wrap leading-relaxed">
+                    {formData.rejectionReason}
+                  </p>
+                </div>
               </div>
             )}
           </div>
@@ -2919,25 +2984,69 @@ export function EventProposalModal({
                     </div>
                   </div>
 
-                  {/* Workflow Actions Card */}
-                  <div className="p-5 rounded-2xl border border-slate-200 bg-white space-y-4">
-                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-teal-600" />
-                      Proposal Approval Workflow
-                    </h3>
+                  {/* Workflow Actions Card (Mirrors Post-Event Report HOD Workflow) */}
+                  <div className="border border-slate-200 rounded-2xl p-6 bg-slate-50 text-center max-w-2xl mx-auto space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-teal-100 text-teal-800 flex items-center justify-center mx-auto shadow-sm">
+                      <ShieldCheck className="w-7 h-7" />
+                    </div>
 
-                    {/* DRAFT / REJECTED -> SUBMIT */}
-                    {(formData.status === "DRAFT" || formData.status === "REJECTED") && (
-                      <div className="space-y-3">
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          Once all booth details, checklists, merchandise, assets, designs, and manpower requirements are filled in, submit this proposal for review and approval before the event starts.
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Proposal Status: <span className="text-teal-700">{statusBadge.label}</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {formData.status === "APPROVED"
+                          ? `This proposal has been formally reviewed and approved by ${formData.approvedBy || "HOD"}${
+                              formData.approvedAt
+                                ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}`
+                                : ""
+                            }.`
+                          : formData.status === "SUBMITTED"
+                          ? `Submitted by ${formData.submittedBy || formData.preparedBy}${
+                              formData.submittedAt
+                                ? ` on ${new Date(formData.submittedAt).toLocaleDateString("en-GB", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}`
+                                : ""
+                            }. Awaiting HOD review and sign-off.`
+                          : "This proposal is currently in draft status. Complete all booth details, checklists, merchandise, assets, designs, and manpower plans before submitting to HOD."}
+                      </p>
+
+                      {formData.status === "APPROVED" && formData.approvalSignatureUrl && (
+                        <div className="mt-3 inline-flex flex-col items-center rounded-xl border border-emerald-200 bg-white px-5 py-2.5 shadow-xs">
+                          <img
+                            src={formData.approvalSignatureUrl}
+                            alt={`Signature of ${formData.approvedBy || "HOD"}`}
+                            className="h-12 max-w-[180px] object-contain"
+                          />
+                          <span className="mt-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                            Verified Digital Signature
+                          </span>
+                        </div>
+                      )}
+
+                      {formData.status === "APPROVED" && formData.approvalRemarks && (
+                        <p className="mt-3 text-xs text-emerald-900 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 text-left">
+                          <strong>HOD Remarks:</strong> {formData.approvalRemarks}
                         </p>
-                        <div className="flex flex-wrap gap-2">
+                      )}
+                    </div>
+
+                    {/* Primary Action Row */}
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                      {(formData.status === "DRAFT" || formData.status === "REJECTED") && (
+                        <>
                           <button
                             type="button"
                             disabled={saving || submitting}
                             onClick={() => handleSaveDraft(false)}
-                            className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center gap-2 cursor-pointer"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
                           >
                             {saving ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -2951,141 +3060,189 @@ export function EventProposalModal({
                             type="button"
                             disabled={saving || submitting}
                             onClick={handleSubmitForApproval}
-                            className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 shadow-sm cursor-pointer"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
                           >
                             {submitting ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
-                              <Send className="w-4 h-4" />
+                              <Send className="w-4 h-4 text-emerald-400" />
                             )}
                             <span>
-                              {formData.status === "REJECTED"
-                                ? "Resubmit Proposal for Approval"
-                                : "Submit Proposal for Approval"}
+                              {formData.rejectionReason || formData.status === "REJECTED"
+                                ? "Resubmit For HOD Approval"
+                                : "Submit For Approval"}
                             </span>
                           </button>
-                        </div>
-                      </div>
-                    )}
+                        </>
+                      )}
 
-                    {/* SUBMITTED -> APPROVE / REJECT (for canEdit) or WAITING */}
-                    {formData.status === "SUBMITTED" && (
-                      <div className="space-y-4">
-                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                          <p className="font-bold">Awaiting Management / Marketing Approval</p>
-                          <p className="mt-0.5 text-amber-800">
-                            Submitted by <strong>{formData.submittedBy || formData.preparedBy}</strong>
-                            {formData.submittedAt
-                              ? ` on ${new Date(formData.submittedAt).toLocaleDateString("en-GB", {
-                                  day: "2-digit",
-                                  month: "short",
-                                  year: "numeric",
-                                })}`
-                              : ""}
-                            .
-                          </p>
-                        </div>
-
-                        {canEdit ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                            {/* Approve box */}
-                            <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2.5">
-                              <label className="block text-xs font-bold text-emerald-900">
-                                Approval Remarks (Optional)
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={approvalRemarksInput}
-                                onChange={(e) => setApprovalRemarksInput(e.target.value)}
-                                placeholder="e.g. Approved to proceed with booth setup & crew..."
-                                className="w-full px-2.5 py-2 rounded-lg border border-emerald-200 bg-white text-xs"
-                              />
-                              <button
-                                type="button"
-                                disabled={reviewing}
-                                onClick={handleApprove}
-                                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                {reviewing ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="w-4 h-4" />
-                                )}
-                                <span>Approve Proposal</span>
-                              </button>
-                            </div>
-
-                            {/* Reject box */}
-                            <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-2.5">
-                              <label className="block text-xs font-bold text-rose-900">
-                                Revision / Rejection Reason <span className="text-rose-600">*</span>
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={rejectionReasonInput}
-                                onChange={(e) => setRejectionReasonInput(e.target.value)}
-                                placeholder="Specify what needs to be amended..."
-                                className="w-full px-2.5 py-2 rounded-lg border border-rose-200 bg-white text-xs"
-                              />
-                              <button
-                                type="button"
-                                disabled={reviewing}
-                                onClick={handleReject}
-                                className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                {reviewing ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <XCircle className="w-4 h-4" />
-                                )}
-                                <span>Request Revision / Reject</span>
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-500">
-                            Only authorized Marketing approvers (<code>MARKETING_EVENTS_EDIT</code> or SuperAdmin) can approve or reject submitted proposals.
-                          </p>
-                        )}
-
-                        <div className="pt-1">
+                      {formData.status === "SUBMITTED" && canApproveProposal && (
+                        <>
                           <button
                             type="button"
+                            onClick={() => {
+                              setShowApproveConfirm((prev) => !prev)
+                              setShowRevisionForm(false)
+                              setErrorMsg(null)
+                            }}
                             disabled={reviewing}
-                            onClick={handleReopenDraft}
-                            className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
                           >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Withdraw &amp; Reopen as Draft</span>
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Approve Proposal (HOD Action)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRevisionForm((prev) => !prev)
+                              setShowApproveConfirm(false)
+                              setErrorMsg(null)
+                            }}
+                            disabled={reviewing}
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>Return for Revision</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {/* HOD Confirmation & Sign-Off Panel */}
+                    {formData.status === "SUBMITTED" && canApproveProposal && showApproveConfirm && (
+                      <div className="mt-4 text-left bg-white border border-emerald-200 rounded-xl p-4 space-y-3 shadow-xs">
+                        <div>
+                          <h4 className="text-xs font-bold text-emerald-950">
+                            Confirm HOD Approval &amp; Sign-Off
+                          </h4>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Your account name and registered digital signature will be stamped onto the official ISO Proposal PDF and the proposal will be permanently locked.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                              Approving Officer
+                            </span>
+                            <span className="block text-xs font-bold text-slate-900 mt-1">
+                              {currentUserName}
+                            </span>
+                          </div>
+
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                              Registered Digital Signature
+                            </span>
+                            {currentUserSignatureUrl ? (
+                              <div className="flex items-center gap-2">
+                                <div className="bg-white border border-slate-200 rounded-md px-2.5 py-1">
+                                  <img
+                                    src={currentUserSignatureUrl}
+                                    alt="Your registered signature"
+                                    className="h-10 max-w-[140px] object-contain"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-semibold text-emerald-700">
+                                  Ready to stamp
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-700 font-medium leading-snug">
+                                No signature on file. Your name and approval date will still be stamped; a superadmin can register your signature in User Management.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-emerald-950 mb-1">
+                            Approval Remarks (Optional)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={approvalRemarksInput}
+                            onChange={(e) => setApprovalRemarksInput(e.target.value)}
+                            placeholder="e.g. Approved to proceed with booth setup & crew..."
+                            className="w-full text-xs px-3 py-2 border border-emerald-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-400 bg-emerald-50/20"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowApproveConfirm(false)}
+                            disabled={reviewing}
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleApprove}
+                            disabled={reviewing}
+                            className="px-4 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                          >
+                            {reviewing ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirm &amp; Approve Proposal</span>
                           </button>
                         </div>
                       </div>
                     )}
 
-                    {/* APPROVED */}
-                    {formData.status === "APPROVED" && (
-                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-                        <div className="flex items-center gap-2 text-emerald-800 font-black text-sm">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                          <span>Proposal Verified &amp; Approved — Event Cleared to Run!</span>
+                    {/* HOD Return for Revision Panel */}
+                    {formData.status === "SUBMITTED" && canApproveProposal && showRevisionForm && (
+                      <div className="mt-4 text-left bg-white border border-rose-200 rounded-xl p-4 space-y-3 shadow-xs">
+                        <div>
+                          <label className="block text-xs font-bold text-rose-950 mb-1">
+                            Revision Remarks (Required)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={rejectionReasonInput}
+                            onChange={(e) => setRejectionReasonInput(e.target.value)}
+                            placeholder="Explain what needs to be updated or corrected before re-submission (e.g. revise manpower headcount, attach booth floorplan)..."
+                            className="w-full text-xs px-3 py-2 border border-rose-200 rounded-lg outline-none focus:ring-2 focus:ring-rose-400 bg-rose-50/30"
+                          />
                         </div>
-                        <p className="text-xs text-emerald-800">
-                          Approved by <strong>{formData.approvedBy || "Management"}</strong>
-                          {formData.approvedAt
-                            ? ` on ${new Date(formData.approvedAt).toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}`
-                            : ""}
-                          .
-                        </p>
-                        {formData.approvalRemarks && (
-                          <p className="text-xs text-emerald-900 bg-white/70 p-2.5 rounded-lg border border-emerald-200/70">
-                            <strong>Remarks:</strong> {formData.approvalRemarks}
-                          </p>
-                        )}
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRevisionForm(false)
+                              setRejectionReasonInput("")
+                            }}
+                            disabled={reviewing}
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleReject}
+                            disabled={reviewing || !rejectionReasonInput.trim()}
+                            className="px-4 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {reviewing ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirm Return to Draft</span>
+                          </button>
+                        </div>
                       </div>
+                    )}
+
+                    {formData.status === "SUBMITTED" && !canApproveProposal && (
+                      <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 inline-flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>Awaiting approval from a user with Approve Event Proposal (HOD) access.</span>
+                      </p>
                     )}
                   </div>
 
@@ -3125,7 +3282,14 @@ export function EventProposalModal({
               Doc No: <strong className="text-slate-800">{formData.documentNo}</strong>
             </div>
             <div className="flex items-center gap-2">
-              {!isReadOnly && (
+              {isLocked ? (
+                <span className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 text-slate-600 flex items-center gap-1.5 select-none">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>
+                    {formData.status === "APPROVED" ? "Approved & Locked" : "Locked (Submitted)"}
+                  </span>
+                </span>
+              ) : (
                 <button
                   type="button"
                   disabled={saving || submitting}

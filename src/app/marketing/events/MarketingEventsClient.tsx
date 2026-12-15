@@ -82,6 +82,7 @@ export interface EventRequisitionItem {
     documentNo: string
     approvedBy?: string | null
     approvedAt?: string | null
+    rejectionReason?: string | null
   } | null
   postEventReport?: {
     id: string
@@ -103,6 +104,7 @@ interface MarketingEventsClientProps {
   currentUserSignatureUrl?: string | null
   canEdit?: boolean
   canSetBudget?: boolean
+  canApproveProposal?: boolean
   canApproveReport?: boolean
 }
 
@@ -209,6 +211,7 @@ export function MarketingEventsClient({
   currentUserSignatureUrl = null,
   canEdit = false,
   canSetBudget = false,
+  canApproveProposal = false,
   canApproveReport = false,
 }: MarketingEventsClientProps) {
   const [requisitions, setRequisitions] = useState<EventRequisitionItem[]>(initialRequisitions)
@@ -792,9 +795,11 @@ export function MarketingEventsClient({
                               ) : item.eventProposal?.status === "SUBMITTED" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
                                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                  Proposal Pending
+                                  Proposal Pending HOD
                                 </span>
-                              ) : item.eventProposal?.status === "REJECTED" ? (
+                              ) : item.eventProposal?.status === "REJECTED" ||
+                                (item.eventProposal?.status === "DRAFT" &&
+                                  Boolean(item.eventProposal?.rejectionReason)) ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
                                   <XCircle className="w-3.5 h-3.5 text-rose-600" />
                                   Proposal Revision
@@ -1154,7 +1159,10 @@ export function MarketingEventsClient({
           onClose={() => setProposalModalItem(null)}
           requisitionId={proposalModalItem.id}
           eventName={proposalModalItem.eventName}
+          currentUserName={user?.name || "Staff"}
+          currentUserSignatureUrl={currentUserSignatureUrl}
           canEdit={canEdit}
+          canApproveProposal={canApproveProposal}
           onProposalUpdated={(summary) => handleProposalUpdated(proposalModalItem.id, summary)}
         />
       )}

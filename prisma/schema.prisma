@@ -4869,3 +4869,189 @@ model CorporateExecutiveChange {
   @@index([createdAt])
   @@map("corporate_executive_changes")
 }
+
+// ---------------------------------------------------------------------------------------------
+// BD x SOD x LNW OPERATIONAL FLOW
+// The SharePoint "SALES ORDERING & DELIVERED LIST" (tab 2026) is imported as a whole snapshot: an
+// import is written as IN_PROGRESS, then committed in one step so readers never see half a list.
+// rowKey stays the same for the same sheet row across imports, so expedite requests can find their
+// PO again after the next import. None of these tables touch BdOrderTracking or warehouse stock.
+// ---------------------------------------------------------------------------------------------
+
+model BdMasterListImport {
+  id             String    @id @default(uuid())
+  sourceYear     Int
+  fileName       String
+  sheetName      String
+  rowCount       Int       @default(0)
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS | ACTIVE | SUPERSEDED
+  importedById   String
+  importedByName String
+  createdAt      DateTime  @default(now())
+  committedAt    DateTime?
+
+  rows BdMasterListRow[]
+
+  @@index([sourceYear, status])
+}
+
+model BdMasterListRow {
+  id              String    @id @default(uuid())
+  importId        String
+  rowKey          String
+  sheetRow        Int
+  monthKey        String // yyyy-mm, from the MONTH column
+  poDate          DateTime? @db.Date
+  poNumber        String?
+  customerCode    String?
+  customerName    String
+  stationName     String?
+  area            String?
+  agent           String?
+  state           String?
+  deliveryTo      String?   @db.Text
+  reqDelivery     String?
+  qty425x24       Float     @default(0)
+  price425x24     Float?
+  qty425x6        Float     @default(0)
+  price425x6      Float?
+  qty800x12       Float     @default(0)
+  price800x12     Float?
+  qty800x20       Float     @default(0)
+  price800x20     Float?
+  totalQty        Float     @default(0)
+  totalPrice      Float?
+  soNumber        String?
+  soDate          DateTime? @db.Date
+  doNumber        String?
+  doDate          DateTime? @db.Date
+  deliveryDate    DateTime? @db.Date
+  deliveredQty    Float     @default(0)
+  invoiceNo       String?
+  method          String    @default("DELIVERY") // DELIVERY | PICKUP
+  rowFlag         String? // CANCEL | HOLD (from the sheet's colour legend)
+  remarks         String?   @db.Text
+
+  import BdMasterListImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@index([importId, monthKey])
+  @@index([importId, customerName])
+  @@index([rowKey])
+  @@index([poNumber])
+  @@index([soNumber])
+  @@index([doNumber])
+}
+
+// One file submitted through the Guided PO Submission portal, filed under the same folder path it
+// has in SharePoint (NORMAL ORDER > Documents > PURCHASE ORDER > ...). Never edited after upload.
+model BdPoSubmission {
+  id               String   @id @default(uuid())
+  docType          String // PO | SO
+  year             Int
+  monthFolder      String // e.g. DEC 2026
+  dateFolder       String // e.g. 15 DEC
+  category         String // NORMAL ORDER | PETROMART
+  destination      String // PO ILA | MAIN
+  mirroredPath     String
+  fileName         String
+  r2ObjectKey      String   @unique
+  mimeType         String
+  fileSize         Int
+  poNumber         String?
+  customerName     String?
+  submittedById    String
+  submittedByName  String
+  syncStatus       String   @default("LOCAL_ONLY") // LOCAL_ONLY | SYNCED | FAILED
+  sharepointItemId String?
+  syncError        String?  @db.Text
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([docType, createdAt])
+  @@index([category, createdAt])
+}
+
+model BdExpediteRequest {
+  id              String    @id @default(uuid())
+  referenceNo     String    @unique // EXP-2026-0001
+  rowKey          String?
+  customerCode    String?
+  customerName    String
+  poNumber        String
+  poDate          DateTime? @db.Date
+  poMonth         String? // yyyy-mm
+  soNumber        String?
+  itemSummary     String?
+  urgencyNote     String?   @db.Text
+  status          String    @default("PENDING") // PENDING | APPROVED | QC_HOLD | PAYMENT_HOLD | CANCELLED
+  requestedById   String
+  requestedByName String
+  decidedById     String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  cancelledAt     DateTime?
+  lateAlertSentAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([rowKey])
+  @@index([requestedById])
+}
+
+model BdKpiReport {
+  id               String    @id @default(uuid())
+  referenceNo      String    @unique // KPI-2026-0001
+  picUserId        String
+  picName          String
+  activityDate     DateTime  @db.Date
+  purpose          String // SALES_ENGAGEMENT | EVENT_ENGAGEMENT | CAMPAIGN_APPROACH | ADMINISTRATIVE
+  place            String
+  note             String    @db.Text
+  status           String    @default("PENDING") // PENDING | DONE
+  rating           Int?
+  evaluatorRemarks String?   @db.Text
+  evaluatedById    String?
+  evaluatedByName  String?
+  evaluatedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  attachments BdKpiAttachment[]
+
+  @@index([picUserId, activityDate])
+  @@index([status, createdAt])
+}
+
+model BdKpiAttachment {
+  id          String   @id @default(uuid())
+  reportId    String
+  fileName    String
+  r2ObjectKey String   @unique
+  mimeType    String
+  fileSize    Int
+  createdAt   DateTime @default(now())
+
+  report BdKpiReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+}
+
+// Append-only audit trail for the modules above. Rows are only ever inserted.
+model BdActivityLog {
+  id            String   @id @default(uuid())
+  module        String // MASTER_LIST | PO_SUBMISSION | EXPEDITE | KPI
+  action        String
+  referenceId   String?
+  referenceNo   String?
+  actorId       String?
+  actorName     String
+  actorRole     String
+  previousValue String?  @db.Text
+  newValue      String?  @db.Text
+  details       String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  @@index([module, createdAt])
+  @@index([referenceId])
+}

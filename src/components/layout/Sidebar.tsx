@@ -95,7 +95,16 @@ const BD_ALL_NAV_MODULES = [
   "BD_APPROVER_HR",
   "BD_APPROVER_FINANCE",
   "BD_APPROVER_MD",
+  "BD_PO_SUBMIT",
+  "BD_EXPEDITE_REQUEST",
+  "BD_KPI_SUBMIT",
+  "BD_KPI_ADMINISTRATIVE",
+  "BD_KPI_EVALUATOR",
 ]
+
+const BD_PO_SUBMISSION_NAV_MODULES = ["BD_PO_SUBMIT", "BD_SO_UPLOAD", "BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"]
+const BD_EXPEDITE_NAV_MODULES = ["BD_EXPEDITE_REQUEST", "BD_EXPEDITE_SOD", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"]
+const BD_KPI_NAV_MODULES = ["BD_KPI_SUBMIT", "BD_KPI_ADMINISTRATIVE", "BD_KPI_EVALUATOR", "BD_APPROVER_HOD"]
 
 const staffLinks: NavLink[] = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, module: "DASHBOARD" },
@@ -109,6 +118,9 @@ const staffLinks: NavLink[] = [
       { name: "Warehouse Dashboard", href: "/business-development/warehouse", modules: BD_ALL_NAV_MODULES },
       { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
       { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Submit PO", href: "/business-development/submit-po", modules: BD_PO_SUBMISSION_NAV_MODULES },
+      { name: "Expedite Delivery", href: "/business-development/expedite", modules: BD_EXPEDITE_NAV_MODULES },
+      { name: "KPI & Performance", href: "/business-development/kpi", modules: BD_KPI_NAV_MODULES },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
@@ -218,6 +230,9 @@ const adminLinks: NavLink[] = [
       { name: "Warehouse Dashboard", href: "/business-development/warehouse", modules: BD_ALL_NAV_MODULES },
       { name: "Customer Filing", href: "/business-development/customers", modules: ["BD_CUSTOMERS_FILING", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_CUSTOMERS", "SALES_ORDERING_CUSTOMERS_MANAGE", "SALES_ORDERING"] },
       { name: "PO & SO Tracking", href: "/business-development/tracking", modules: ["BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "SALES_ORDERING_ORDERS", "SALES_ORDERING_DOCUMENTS", "SALES_ORDERING"] },
+      { name: "Submit PO", href: "/business-development/submit-po", modules: BD_PO_SUBMISSION_NAV_MODULES },
+      { name: "Expedite Delivery", href: "/business-development/expedite", modules: BD_EXPEDITE_NAV_MODULES },
+      { name: "KPI & Performance", href: "/business-development/kpi", modules: BD_KPI_NAV_MODULES },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },

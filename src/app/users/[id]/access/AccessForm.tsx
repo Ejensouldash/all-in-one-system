@@ -138,6 +138,48 @@ const MODULE_CATEGORIES: CategoryDef[] = [
         description: "Approve car requests, confirm returned keys, and manage the car list. Does not show claims or advances.",
         icon: Car,
       },
+      {
+        id: "BD_PO_SUBMIT",
+        name: "Submit PO (Guided SharePoint Flow)",
+        description: "Upload customer Purchase Orders through the 6-step SharePoint-mirrored folder flow.",
+        icon: FileCheck,
+      },
+      {
+        id: "BD_SO_UPLOAD",
+        name: "Upload Sales Orders (SOD)",
+        description: "SOD only: upload generated Sales Orders into the PO folders. BD staff can only view and download SOs. Does not open the BD dashboard.",
+        icon: FileCheck,
+      },
+      {
+        id: "BD_EXPEDITE_REQUEST",
+        name: "Expedite Delivery — Request (BD)",
+        description: "Escalate undelivered POs to SOD, edit the urgency note, or withdraw a pending request.",
+        icon: FileSearch,
+      },
+      {
+        id: "BD_EXPEDITE_SOD",
+        name: "Expedite Delivery — SOD Urgent Queue",
+        description: "SOD only: answer expedite requests with one of the 3 official statuses. Receives the 3-day late alert. Does not open the BD dashboard.",
+        icon: ShieldCheck,
+      },
+      {
+        id: "BD_KPI_SUBMIT",
+        name: "KPI — Submit Activity Report",
+        description: "Log daily BD engagement (Sales, Event, Campaign) as the logged-in PIC, with attachments.",
+        icon: ClipboardCheck,
+      },
+      {
+        id: "BD_KPI_ADMINISTRATIVE",
+        name: "KPI — Administrative Purpose",
+        description: "Allows Purpose 4 (Administrative) on activity reports. Reserved for Nur Adila and Nur Syazwani.",
+        icon: ClipboardCheck,
+      },
+      {
+        id: "BD_KPI_EVALUATOR",
+        name: "KPI — Evaluator (En. Azman)",
+        description: "Rate activity reports (1–5 stars), add remarks, mark DONE and issue the formal confirmation letter.",
+        icon: Crown,
+      },
     ],
   },
   {

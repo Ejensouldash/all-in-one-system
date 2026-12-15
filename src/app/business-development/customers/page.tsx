@@ -24,11 +24,23 @@ export default async function BdCustomersPage({
       : "FOLDERS"
 
   const [customers, registrations, unmatchedDocs, staffUsers] = await Promise.all([
+    // Only the columns the folder list shows. A full row carries the imported sourceData JSON,
+    // which made this query ~470 KB and ~10 s for 300 customers.
     prisma.customer.findMany({
       orderBy: { legalName: "asc" },
       take: 300,
-      include: {
-        bdDocuments: { select: { id: true, category: true } },
+      select: {
+        id: true,
+        customerCode: true,
+        sageCustomerId: true,
+        legalName: true,
+        tradingName: true,
+        pic: true,
+        phonePrimary: true,
+        email: true,
+        zone: true,
+        creditTermsRaw: true,
+        bdDocuments: { select: { category: true } },
         _count: {
           select: {
             bdDocuments: true,

@@ -3,8 +3,8 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Upload, X } from "lucide-react"
-import { listAgingTabs, parseAgingSheet, pickGreenTab, type AgingTab, type DebtorParseResult } from "@/lib/business-development/debtor-aging-parse"
-import { AGING_BUCKETS, formatDay, formatRM, sumTotals, type DebtorTotals } from "@/lib/business-development/debtor-aging-shared"
+import { isExpiredRedTab, listAgingTabs, parseAgingSheet, pickGreenTab, type AgingTab, type DebtorParseResult } from "@/lib/business-development/debtor-aging-parse"
+import { EXCEL_AGING_BUCKETS, formatDay, formatRM, sumTotals, type DebtorTotals } from "@/lib/business-development/debtor-aging-shared"
 import {
   appendDebtorRows,
   cancelDebtorImport,
@@ -71,6 +71,10 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
       setError(`Tab "${tab.name}" is not named as a date (e.g. 10.12.2026), so its week is unknown.`)
       return
     }
+    if (isExpiredRedTab(tab)) {
+      setError(`Tab "${tab.name}" is marked RED (expired previous week) and cannot be imported. Please colour the latest week tab GREEN in Excel.`)
+      return
+    }
     setBusy(`Reading tab ${tab.name}…`)
     try {
       const XLSX = await import("xlsx")
@@ -132,8 +136,8 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
         setBusy(null)
         setError(
           greens.length > 1
-            ? `${greens.length} green tabs found (${greens.map((g) => g.name).join(", ")}). Choose the week to import.`
-            : "No green tab found. Choose the week to import below.",
+            ? `${greens.length} green tabs found (${greens.map((g) => g.name).join(", ")}). Keep only the latest week green, or select one green tab below.`
+            : "No green tab found in this workbook. Red tabs are expired and skipped — colour the latest week's tab GREEN in Excel before uploading.",
         )
         return
       }
@@ -180,6 +184,10 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
   }
 
   const datedTabs = tabs.filter((t) => t.statementDate)
+  const importableTabs = datedTabs.filter((t) => !isExpiredRedTab(t))
+  const greenTabs = importableTabs.filter((t) => t.color === "GREEN")
+  const selectableTabs = greenTabs.length > 0 ? greenTabs : importableTabs
+  const redCount = tabs.filter((t) => isExpiredRedTab(t)).length
 
   return (
     <>
@@ -225,38 +233,45 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-xs font-black uppercase tracking-wide text-slate-500">Workbook tabs</p>
                     <p className="text-[11px] text-slate-400">
-                      <span className="font-bold text-emerald-700">Green</span> = this week (imported) ·{" "}
-                      <span className="font-bold text-rose-600">Red</span> = previous weeks (skipped)
+                      <span className="font-bold text-emerald-700">Green</span> = latest week (imported) ·{" "}
+                      <span className="font-bold text-rose-600">Red ({redCount})</span> = expired (skipped)
                     </p>
                   </div>
                   <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                     {[...tabs].reverse().slice(0, 12).map((t) => (
-                      <span key={t.name} className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${TAB_TONE[t.color]} ${t.name === selected ? "ring-2 ring-teal-500" : ""}`}>
+                      <span
+                        key={t.name}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${TAB_TONE[t.color]} ${
+                          t.name === selected ? "ring-2 ring-teal-500" : isExpiredRedTab(t) ? "opacity-60 line-through" : ""
+                        }`}
+                      >
                         {t.name}
-                        {t.color === "GREEN" && " ✓"}
+                        {t.color === "GREEN" ? " ✓ Latest" : isExpiredRedTab(t) ? " (expired)" : ""}
                       </span>
                     ))}
                     {tabs.length > 12 && <span className="px-2 py-1 text-[11px] text-slate-400">+{tabs.length - 12} older</span>}
                   </div>
-                  <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-                    Week to import:
-                    <select
-                      value={selected}
-                      disabled={!!busy}
-                      onChange={(e) => {
-                        setSelected(e.target.value)
-                        void buildPreview(e.target.value, tabs)
-                      }}
-                      className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-900"
-                    >
-                      <option value="">— choose —</option>
-                      {[...datedTabs].reverse().map((t) => (
-                        <option key={t.name} value={t.name}>
-                          {t.name} ({t.color === "GREEN" ? "green" : t.color === "RED" ? "red" : "no colour"})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {selectableTabs.length > 1 && (
+                    <label className="mt-3 flex items-center gap-2 text-xs text-slate-600">
+                      Week to import (green / non-expired only):
+                      <select
+                        value={selected}
+                        disabled={!!busy}
+                        onChange={(e) => {
+                          setSelected(e.target.value)
+                          void buildPreview(e.target.value, tabs)
+                        }}
+                        className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-900"
+                      >
+                        <option value="">— choose —</option>
+                        {[...selectableTabs].reverse().map((t) => (
+                          <option key={t.name} value={t.name}>
+                            {t.name} ({t.color === "GREEN" ? "green — latest" : "uncoloured"})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </section>
               )}
 
@@ -274,12 +289,12 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
               {preview && !busy && (
                 <section className="space-y-4">
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <Stat label="Statement week" value={formatDay(preview.tab.statementDate)} hint={`Tab ${preview.tab.name}`} />
+                    <Stat label="Statement week" value={formatDay(preview.tab.statementDate)} hint={`Green tab ${preview.tab.name}`} />
                     <Stat label="Customers" value={preview.parsed.rows.length.toLocaleString("en-MY")} hint={`${preview.totals.debtors.toLocaleString("en-MY")} owe money · ${preview.totals.creditAccounts} in credit`} />
                     <Stat
-                      label="Total outstanding"
+                      label="Total outstanding (Net)"
                       value={formatRM(preview.totals.balance)}
-                      hint={preview.previous ? `${formatDay(preview.previous.statementDate)}: ${formatRM(preview.previous.balance)}` : "First week in the system"}
+                      hint={`Positive: ${formatRM(preview.totals.positiveBalance)} · Credit: ${formatRM(preview.totals.creditBalance)}`}
                       tone={preview.previous ? (preview.totals.balance <= preview.previous.balance ? "good" : "bad") : undefined}
                     />
                   </div>
@@ -288,18 +303,22 @@ export function AgingUploadButton({ latestDate }: { latestDate: string | null })
                     <table className="w-full text-xs">
                       <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
                         <tr>
-                          {AGING_BUCKETS.map((b) => (
+                          {EXCEL_AGING_BUCKETS.map((b) => (
                             <th key={b.key} className="px-3 py-2 text-right font-black">{b.label}</th>
                           ))}
+                          <th className="px-3 py-2 text-right font-black text-slate-900">Balance</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr>
-                          {AGING_BUCKETS.map((b) => (
+                          {EXCEL_AGING_BUCKETS.map((b) => (
                             <td key={b.key} className="px-3 py-2.5 text-right font-bold tabular-nums text-slate-800">
                               {formatRM(preview.totals[b.key], { compact: true })}
                             </td>
                           ))}
+                          <td className="px-3 py-2.5 text-right font-black tabular-nums text-slate-950">
+                            {formatRM(preview.totals.balance, { compact: true })}
+                          </td>
                         </tr>
                       </tbody>
                     </table>

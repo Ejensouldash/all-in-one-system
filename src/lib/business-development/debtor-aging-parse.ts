@@ -56,7 +56,46 @@ function utf8(content: unknown, maxBytes?: number): string {
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? null
 
-/** Lists every tab with its colour, read straight from the .xlsx package. */
+function applyTint(hex: string, tint: number): string {
+  if (!Number.isFinite(tint) || tint === 0) return hex
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)))
+  const r = parseInt(hex.slice(0, 2), 16)
+  const g = parseInt(hex.slice(2, 4), 16)
+  const b = parseInt(hex.slice(4, 6), 16)
+  const adj = (c: number) => (tint < 0 ? c * (1 + tint) : c + (255 - c) * tint)
+  return [adj(r), adj(g), adj(b)].map((c) => clamp(c).toString(16).padStart(2, "0")).join("").toUpperCase()
+}
+
+/** Standard OOXML clrScheme slot order for theme="0".."11". */
+const THEME_SLOTS = [
+  "lt1",
+  "dk1",
+  "lt2",
+  "dk2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+] as const
+
+function parseThemeColors(themeXml: string): string[] {
+  if (!themeXml) return []
+  const scheme = /<a:clrScheme\b[^>]*>([\s\S]*?)<\/a:clrScheme>/.exec(themeXml)?.[1] || ""
+  if (!scheme) return []
+  return THEME_SLOTS.map((slot) => {
+    const block = new RegExp(`<a:${slot}\\b[^>]*>([\\s\\S]*?)<\\/a:${slot}>`).exec(scheme)?.[1] || ""
+    const srgb = /<a:srgbClr\b[^>]*\bval="([0-9a-fA-F]{6})"/.exec(block)?.[1]
+    if (srgb) return srgb.toUpperCase()
+    const sys = /<a:sysClr\b[^>]*\blastClr="([0-9a-fA-F]{6})"/.exec(block)?.[1]
+    return sys ? sys.toUpperCase() : ""
+  })
+}
+
+/** Lists every tab with its colour, read straight from the .xlsx package (supports RGB and Theme colours). */
 export function listAgingTabs(XLSX: XLSXLib, data: ArrayBuffer | Uint8Array): AgingTab[] {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
   const zip = XLSX.CFB.read(bytes, { type: "buffer" })
@@ -64,6 +103,7 @@ export function listAgingTabs(XLSX: XLSXLib, data: ArrayBuffer | Uint8Array): Ag
 
   const workbookXml = utf8(file("xl/workbook.xml")?.content)
   const relsXml = utf8(file("xl/_rels/workbook.xml.rels")?.content)
+  const themeColors = parseThemeColors(utf8(file("xl/theme/theme1.xml")?.content))
   if (!workbookXml) return []
 
   const targets = new Map<string, string>()
@@ -81,23 +121,45 @@ export function listAgingTabs(XLSX: XLSXLib, data: ArrayBuffer | Uint8Array): Ag
     const state = attr(tag, "state")
     const target = rid ? targets.get(rid) : undefined
     let rgb: string | null = null
+    let color: AgingTabColor = "NONE"
     if (target) {
       // <sheetPr> is at the very start of the sheet XML; no need to decode megabytes of cells.
       const head = utf8(file(`xl/${target}`)?.content, 4096)
       const sheetPr = /<sheetPr\b[^>]*?(?:\/>|>[\s\S]*?<\/sheetPr>)/.exec(head)?.[0] || ""
       const tabColor = /<tabColor\b[^>]*\/?>/.exec(sheetPr)?.[0]
-      rgb = tabColor ? attr(tabColor, "rgb") : null
-      if (tabColor && !rgb) rgb = "THEME"
+      if (tabColor) {
+        const rawRgb = attr(tabColor, "rgb")
+        if (rawRgb) {
+          rgb = rawRgb
+          color = classifyRgb(rawRgb)
+        } else {
+          const themeIdx = attr(tabColor, "theme")
+          const tint = Number(attr(tabColor, "tint") ?? "0")
+          const baseHex = themeIdx != null ? themeColors[Number(themeIdx)] : ""
+          if (baseHex) {
+            const resolved = applyTint(baseHex, tint)
+            rgb = `FF${resolved}`
+            color = classifyRgb(resolved)
+          } else {
+            color = "OTHER"
+          }
+        }
+      }
     }
     tabs.push({
       name,
-      color: rgb === "THEME" ? "OTHER" : classifyRgb(rgb),
-      rgb: rgb === "THEME" ? null : rgb,
+      color,
+      rgb,
       hidden: state === "hidden" || state === "veryHidden",
       statementDate: statementDateFromTab(name),
     })
   }
   return tabs
+}
+
+/** Red tabs are expired previous weeks and must be skipped on upload. */
+export function isExpiredRedTab(tab: AgingTab): boolean {
+  return tab.color === "RED"
 }
 
 /** The week to import: the one visible green tab. Null when there is none or more than one. */

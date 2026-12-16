@@ -141,8 +141,14 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "BD_PO_SUBMIT",
         name: "Submit PO (Guided SharePoint Flow)",
-        description: "Upload customer Purchase Orders through the 6-step SharePoint-mirrored folder flow.",
+        description: "Upload customer Purchase Orders through the 6-step SharePoint-mirrored folder flow and Smart AI PO Scan.",
         icon: FileCheck,
+      },
+      {
+        id: "BD_PO_MANAGE",
+        name: "Submit PO — Rename & Delete",
+        description: "Rename or delete submitted PO/SO files in the Guided PO Submission portal (synced with storage and logged in activity trail).",
+        icon: FilePenLine,
       },
       {
         id: "BD_SO_UPLOAD",

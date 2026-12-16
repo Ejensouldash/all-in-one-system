@@ -9,6 +9,16 @@ export const AGING_BUCKETS = [
   { key: "d150", label: "150+ Days", months: 5 },
 ] as const
 
+/** Exact left-to-right column order and header spelling from DEBTORS AGING Excel. */
+export const EXCEL_AGING_BUCKETS = [
+  { key: "d150", label: "150 DAYS", months: 5 },
+  { key: "d120", label: "120 DAYS", months: 4 },
+  { key: "d90", label: "90 DAYS", months: 3 },
+  { key: "d60", label: "60 DAYS", months: 2 },
+  { key: "d30", label: "30 DAYS", months: 1 },
+  { key: "current", label: "Current", months: 0 },
+] as const
+
 export type AgingBucketKey = (typeof AGING_BUCKETS)[number]["key"]
 export type AgingBuckets = Record<AgingBucketKey, number>
 
@@ -128,6 +138,14 @@ export function formatDay(iso: string | null | undefined): string {
   return `${d} ${MONTH_SHORT[m - 1]} ${y}`
 }
 
+/** "2025-07-24" → "24/07/2025" (matches Excel Last Pay column). */
+export function formatExcelDate(iso: string | null | undefined): string {
+  if (!iso) return ""
+  const [y, m, d] = iso.split("-")
+  if (!y || !m || !d) return iso
+  return `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`
+}
+
 export function formatRM(n: number | null | undefined, opts: { compact?: boolean } = {}): string {
   const v = typeof n === "number" && Number.isFinite(n) ? n : 0
   if (opts.compact && Math.abs(v) >= 1000) {
@@ -172,9 +190,14 @@ export type DebtorRowInput = {
 
 export type DebtorTotals = AgingBuckets & {
   balance: number
+  pdc?: number
   mtdPay: number
   mtdSales: number
   ytdSales: number
+  positiveBalance?: number
+  creditBalance?: number
+  positiveD150?: number
+  d150Debtors?: number
   customers: number
   debtors: number // balance > 0
   creditAccounts: number // balance < 0
@@ -185,20 +208,32 @@ export function bucketsOf(r: AgingBuckets): AgingBuckets {
 }
 
 export function sumTotals(rows: DebtorRowInput[]): DebtorTotals {
-  const t: DebtorTotals = {
+  const t: Required<DebtorTotals> = {
     current: 0, d30: 0, d60: 0, d90: 0, d120: 0, d150: 0,
-    balance: 0, mtdPay: 0, mtdSales: 0, ytdSales: 0, customers: rows.length, debtors: 0, creditAccounts: 0,
+    balance: 0, pdc: 0, mtdPay: 0, mtdSales: 0, ytdSales: 0,
+    positiveBalance: 0, creditBalance: 0, positiveD150: 0, d150Debtors: 0,
+    customers: rows.length, debtors: 0, creditAccounts: 0,
   }
   for (const r of rows) {
     for (const b of AGING_BUCKETS) t[b.key] += r[b.key]
     t.balance += r.balance
+    t.pdc += r.pdc
     t.mtdPay += r.mtdPay
     t.mtdSales += r.mtdSales
     t.ytdSales += r.ytdSales
-    if (r.balance > 0.005) t.debtors++
-    else if (r.balance < -0.005) t.creditAccounts++
+    if (r.balance > 0.005) {
+      t.debtors++
+      t.positiveBalance += r.balance
+    } else if (r.balance < -0.005) {
+      t.creditAccounts++
+      t.creditBalance += r.balance
+    }
+    if (r.d150 > 0.005) {
+      t.positiveD150 += r.d150
+      t.d150Debtors++
+    }
   }
-  for (const k of ["current", "d30", "d60", "d90", "d120", "d150", "balance", "mtdPay", "mtdSales", "ytdSales"] as const) {
+  for (const k of ["current", "d30", "d60", "d90", "d120", "d150", "balance", "pdc", "mtdPay", "mtdSales", "ytdSales", "positiveBalance", "creditBalance", "positiveD150"] as const) {
     t[k] = Math.round(t[k] * 100) / 100
   }
   return t

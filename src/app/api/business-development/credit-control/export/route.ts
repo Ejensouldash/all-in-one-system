@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
 import { canAccessBdCreditControl } from "@/lib/business-development/access"
 import { getDebtorExportRows, type DebtorFilters } from "@/lib/business-development/debtor-aging-server"
-import { FOLLOW_UP_META, RISK_META, type FollowUpStatus, type RiskLevel } from "@/lib/business-development/debtor-aging-shared"
+import { FOLLOW_UP_META, RISK_META, formatExcelDate, type FollowUpStatus, type RiskLevel } from "@/lib/business-development/debtor-aging-shared"
 
 export const runtime = "nodejs"
 
@@ -38,36 +38,45 @@ export async function GET(request: NextRequest) {
 
   const sheet = XLSX.utils.json_to_sheet(
     rows.map((r) => ({
-      "Cust. No.": r.customerCode,
+      "Cust.No.": r.customerCode,
       Name: r.name,
-      "Name (2)": r.outletName ?? "",
+      "Name(2)": r.outletName ?? "",
+      "150 DAYS": r.d150,
+      "120 DAYS": r.d120,
+      "90 DAYS": r.d90,
+      "60 DAYS": r.d60,
+      "30 DAYS": r.d30,
+      Current: r.current,
+      Balance: r.balance,
+      "P.D.C.": r.pdc,
+      "Mtd-Pay": r.mtdPay,
+      "Mtd-Sales": r.mtdSales,
+      "Ytd-Sales": r.ytdSales,
+      Telephone: r.phone ?? "",
+      "Last Pay": formatExcelDate(r.lastPayDate),
+      "Cr-Limit": r.account.creditLimit ?? r.creditLimitRaw ?? "",
+      Term: r.account.termDaysOverride !== null ? `${r.account.termDaysOverride} DAYS` : (r.termRaw ?? (r.termDays !== null ? (r.termDays === 0 ? "CASH" : `${r.termDays} DAYS`) : "")),
       Area: r.area ?? "",
       Agent: r.agent ?? "",
-      Region: r.region2 ?? "",
-      Term: r.account.termDaysOverride ?? r.termDays ?? "",
-      Current: r.current,
-      "30 Days": r.d30,
-      "60 Days": r.d60,
-      "90 Days": r.d90,
-      "120 Days": r.d120,
-      "150+ Days": r.d150,
-      Balance: r.balance,
+      REGION: r.region ?? "",
+      REGION2: r.region2 ?? "",
       "Overdue Past Term": r.overdueAmount,
       "Balance Last Week": r.prevBalance ?? "",
       "Paid This Week": r.weekPay,
-      "Mtd-Pay": r.mtdPay,
-      "Last Pay": r.lastPayDate ?? "",
       Risk: RISK_META[r.riskLevel as RiskLevel]?.label ?? r.riskLevel,
-      "Credit Limit": r.account.creditLimit ?? "",
       "On Hold": r.account.onHold ? "YES" : "",
       PIC: r.account.picName ?? "",
       "Follow-up": r.account.lastStatus ? FOLLOW_UP_META[r.account.lastStatus as FollowUpStatus]?.label ?? r.account.lastStatus : "",
       "Promise Date": r.account.promiseDate ?? "",
       "Last Remark": r.account.lastRemark ?? "",
-      Telephone: r.phone ?? "",
     })),
   )
-  sheet["!cols"] = [{ wch: 10 }, { wch: 36 }, { wch: 30 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 6 }]
+  sheet["!cols"] = [
+    { wch: 11 }, { wch: 36 }, { wch: 28 },
+    { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 14 },
+    { wch: 11 }, { wch: 13 }, { wch: 13 }, { wch: 14 },
+    { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 11 }, { wch: 13 }, { wch: 16 }, { wch: 10 }, { wch: 11 },
+  ]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, sheet, snapshot.statementDate)
   const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer

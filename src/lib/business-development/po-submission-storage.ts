@@ -1,6 +1,8 @@
 import "server-only"
 
-import { assertR2Object, createPdfUploadUrl, readR2Object } from "@/lib/sales-ordering/r2"
+import type { Prisma } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
+import { assertR2Object, createPdfUploadUrl, deleteR2Object, putR2Object, readR2Object } from "@/lib/sales-ordering/r2"
 import {
   PO_CATEGORIES,
   PO_DESTINATIONS,
@@ -96,6 +98,80 @@ export async function confirmUploadedObject(objectKey: string): Promise<number |
   }
 }
 
+/** Upload buffer directly from server to R2 (used as CORS-safe fallback when browser PUT fails). */
+export async function uploadPoSubmissionBuffer(objectKey: string, body: Buffer | Uint8Array, mimeType: string) {
+  await putR2Object(objectKey, body, mimeType)
+}
+
+/** Delete an uploaded PO/SO file from R2 (best-effort if already absent). */
+export async function deletePoSubmissionObject(objectKey: string) {
+  try {
+    await deleteR2Object(objectKey)
+  } catch (error) {
+    console.warn("[BD PO Submission] R2 delete warning:", error)
+  }
+}
+
+/** Preview next daily running number (1, 2, 3...) for a docType + YYYY-MM-DD date. */
+export async function peekNextDailyPoRunningNumber(params: { docType: PoDocType; poDate: string; year: number; monthFolder: string; dateFolder: string }): Promise<number> {
+  const [maxByDate, countByDate] = await Promise.all([
+    prisma.bdPoSubmission.aggregate({
+      where: {
+        docType: params.docType,
+        OR: [
+          { poDate: params.poDate },
+          { poDate: null, year: params.year, monthFolder: params.monthFolder, dateFolder: params.dateFolder },
+        ],
+      },
+      _max: { runningNumber: true },
+    }),
+    prisma.bdPoSubmission.count({
+      where: {
+        docType: params.docType,
+        OR: [
+          { poDate: params.poDate },
+          { poDate: null, year: params.year, monthFolder: params.monthFolder, dateFolder: params.dateFolder },
+        ],
+      },
+    }),
+  ])
+  return Math.max(maxByDate._max.runningNumber ?? 0, countByDate) + 1
+}
+
+/**
+ * Atomically allocates the next daily running number inside a Prisma transaction using a Postgres
+ * advisory transaction lock so concurrent uploads on the same day never collide on 0001.
+ */
+export async function allocateDailyPoRunningNumber(
+  tx: Prisma.TransactionClient,
+  params: { docType: PoDocType; poDate: string; year: number; monthFolder: string; dateFolder: string },
+): Promise<number> {
+  const lockKey = `bd_po_seq:${params.docType}:${params.poDate}`
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+  const [maxByDate, countByDate] = await Promise.all([
+    tx.bdPoSubmission.aggregate({
+      where: {
+        docType: params.docType,
+        OR: [
+          { poDate: params.poDate },
+          { poDate: null, year: params.year, monthFolder: params.monthFolder, dateFolder: params.dateFolder },
+        ],
+      },
+      _max: { runningNumber: true },
+    }),
+    tx.bdPoSubmission.count({
+      where: {
+        docType: params.docType,
+        OR: [
+          { poDate: params.poDate },
+          { poDate: null, year: params.year, monthFolder: params.monthFolder, dateFolder: params.dateFolder },
+        ],
+      },
+    }),
+  ])
+  return Math.max(maxByDate._max.runningNumber ?? 0, countByDate) + 1
+}
+
 // ---------------------------------------------------------------------------------------------
 // SharePoint sync (Microsoft Graph). Active only when every variable below is set.
 //   SHAREPOINT_TENANT_ID, SHAREPOINT_CLIENT_ID, SHAREPOINT_CLIENT_SECRET, SHAREPOINT_DRIVE_ID
@@ -104,6 +180,8 @@ export async function confirmUploadedObject(objectKey: string): Promise<number |
 
 export interface SharePointSync {
   upload(segments: string[], fileName: string, body: Buffer, mimeType: string): Promise<{ itemId: string }>
+  rename(itemId: string, newFileName: string): Promise<void>
+  remove(itemId: string): Promise<void>
 }
 
 function graphConfig() {
@@ -115,24 +193,28 @@ function graphConfig() {
   return { tenantId, clientId, clientSecret, driveId }
 }
 
+async function fetchGraphToken(cfg: { tenantId: string; clientId: string; clientSecret: string }): Promise<string> {
+  const tokenRes = await fetch(`https://login.microsoftonline.com/${cfg.tenantId}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      scope: "https://graph.microsoft.com/.default",
+      grant_type: "client_credentials",
+    }),
+  })
+  if (!tokenRes.ok) throw new Error(`Graph token request failed (${tokenRes.status})`)
+  const { access_token: token } = (await tokenRes.json()) as { access_token: string }
+  return token
+}
+
 export function getSharePointSync(): SharePointSync | null {
   const cfg = graphConfig()
   if (!cfg) return null
   return {
     async upload(segments, fileName, body, mimeType) {
-      const tokenRes = await fetch(`https://login.microsoftonline.com/${cfg.tenantId}/oauth2/v2.0/token`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: cfg.clientId,
-          client_secret: cfg.clientSecret,
-          scope: "https://graph.microsoft.com/.default",
-          grant_type: "client_credentials",
-        }),
-      })
-      if (!tokenRes.ok) throw new Error(`Graph token request failed (${tokenRes.status})`)
-      const { access_token: token } = (await tokenRes.json()) as { access_token: string }
-
+      const token = await fetchGraphToken(cfg)
       const itemPath = [...segments, cleanUploadFileName(fileName)].map(encodeURIComponent).join("/")
       const base = `https://graph.microsoft.com/v1.0/drives/${cfg.driveId}/root:/${itemPath}`
       // Simple upload handles up to 250 MB on Graph; never overwrite a file already in SharePoint.
@@ -145,6 +227,49 @@ export function getSharePointSync(): SharePointSync | null {
       const item = (await res.json()) as { id: string }
       return { itemId: item.id }
     },
+    async rename(itemId, newFileName) {
+      const token = await fetchGraphToken(cfg)
+      const res = await fetch(`https://graph.microsoft.com/v1.0/drives/${cfg.driveId}/items/${encodeURIComponent(itemId)}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: cleanUploadFileName(newFileName) }),
+      })
+      if (!res.ok) throw new Error(`SharePoint rename failed (${res.status}): ${(await res.text()).slice(0, 300)}`)
+    },
+    async remove(itemId) {
+      const token = await fetchGraphToken(cfg)
+      const res = await fetch(`https://graph.microsoft.com/v1.0/drives/${cfg.driveId}/items/${encodeURIComponent(itemId)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok && res.status !== 404) {
+        throw new Error(`SharePoint delete failed (${res.status}): ${(await res.text()).slice(0, 300)}`)
+      }
+    },
+  }
+}
+
+export async function renameSubmissionInSharePoint(itemId: string | null | undefined, newFileName: string): Promise<{ ok: boolean; error?: string }> {
+  if (!itemId) return { ok: true }
+  const sync = getSharePointSync()
+  if (!sync) return { ok: true }
+  try {
+    await sync.rename(itemId, newFileName)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "SharePoint rename failed." }
+  }
+}
+
+export async function deleteSubmissionFromSharePoint(itemId: string | null | undefined): Promise<{ ok: boolean; error?: string }> {
+  if (!itemId) return { ok: true }
+  const sync = getSharePointSync()
+  if (!sync) return { ok: true }
+  try {
+    await sync.remove(itemId)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "SharePoint delete failed." }
   }
 }
 

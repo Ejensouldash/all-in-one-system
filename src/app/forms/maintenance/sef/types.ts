@@ -3,7 +3,7 @@ export type OverallResult = "PASS" | "FAIL_SUSPECT"
 export type QCAction = "RECOMMEND_QA_RELEASE" | "CONTINUE_QC_HOLD"
 
 export interface SampleEvaluation {
-  sampleNo: number // 1, 2, 3
+  sampleNo: number // 1, 2, 3, ... (dynamic based on sampleQuantity)
   appearance: SensoryAttributeResult
   odour: SensoryAttributeResult
   taste: SensoryAttributeResult

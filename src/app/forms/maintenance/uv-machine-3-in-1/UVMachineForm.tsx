@@ -45,6 +45,97 @@ function getCurrentTimeString(): string {
   })
 }
 
+function IndicatorLampSelector({
+  label,
+  radioName,
+  value,
+  onChange,
+  focusRingClass = "focus:ring-indigo-500",
+}: {
+  label: string
+  radioName: string
+  value: string
+  onChange: (val: string) => void
+  focusRingClass?: string
+}) {
+  return (
+    <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-3">
+      <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+        {label}
+      </label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label
+          className={`relative flex items-center p-4 rounded-xl border-2 cursor-pointer transition-all ${
+            value === "Green Light"
+              ? "border-emerald-500 bg-emerald-50/50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/20"
+              : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
+          }`}
+        >
+          <input
+            type="radio"
+            name={radioName}
+            value="Green Light"
+            checked={value === "Green Light"}
+            onChange={() => onChange("Green Light")}
+            className="sr-only"
+          />
+          <span
+            className={`w-4 h-4 rounded-full mr-3 ring-4 flex-shrink-0 ${
+              value === "Green Light" ? "bg-emerald-500 ring-emerald-200" : "bg-slate-300 ring-slate-100"
+            }`}
+          />
+          <div>
+            <div className="font-bold text-sm">Green Light</div>
+            <div className="text-xs text-slate-500">Normal Operating</div>
+          </div>
+        </label>
+
+        <label
+          className={`relative flex items-center p-4 rounded-xl border-2 cursor-pointer transition-all ${
+            value === "Red Light"
+              ? "border-rose-500 bg-rose-50/50 text-rose-950 shadow-sm ring-2 ring-rose-500/20"
+              : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
+          }`}
+        >
+          <input
+            type="radio"
+            name={radioName}
+            value="Red Light"
+            checked={value === "Red Light"}
+            onChange={() => onChange("Red Light")}
+            className="sr-only"
+          />
+          <span
+            className={`w-4 h-4 rounded-full mr-3 ring-4 flex-shrink-0 ${
+              value === "Red Light" ? "bg-rose-500 ring-rose-200" : "bg-slate-300 ring-slate-100"
+            }`}
+          />
+          <div>
+            <div className="font-bold text-sm">Red Light</div>
+            <div className="text-xs text-slate-500">Fault / Warning</div>
+          </div>
+        </label>
+      </div>
+
+      {/* Dropdown Alternative for strict dropdown compliance */}
+      <div className="pt-2">
+        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+          Dropdown Selection:
+        </label>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full px-4 py-2.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white focus:ring-2 ${focusRingClass} outline-none text-sm`}
+        >
+          <option value="">-- Sila Pilih Status Lampu (Select Status) --</option>
+          <option value="Green Light">🟢 Green Light (Normal Operating)</option>
+          <option value="Red Light">🔴 Red Light (Fault / Warning)</option>
+        </select>
+      </div>
+    </div>
+  )
+}
+
 export function UVMachineForm({ userName }: UVMachineFormProps) {
   const router = useRouter()
 
@@ -56,6 +147,7 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // LINE 1 Fields
+  const [line1RinsingStatus, setLine1RinsingStatus] = useState<string>("")
   const [line1Intensity, setLine1Intensity] = useState("")
   const [line1OperatingHours, setLine1OperatingHours] = useState("")
   const [line1RunningDays, setLine1RunningDays] = useState("")
@@ -67,7 +159,9 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
   const [line1Remarks, setLine1Remarks] = useState("")
 
   // LINE 2 Fields (Default to unselected so it never falsely completes)
-  const [line2MachineStatus, setLine2MachineStatus] = useState<string>("")
+  const [line2RinsingStatus, setLine2RinsingStatus] = useState<string>("")
+  const [line2FillingStatus, setLine2FillingStatus] = useState<string>("")
+  const [line2TotalRunningHours, setLine2TotalRunningHours] = useState("")
   const [line2Time, setLine2Time] = useState(getCurrentTimeString())
   const [line2Pic, setLine2Pic] = useState("")
   const [line2Signature, setLine2Signature] = useState<string | null>(null)
@@ -92,6 +186,7 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setExistingRecordId(rec.id)
 
         // Line 1
+        setLine1RinsingStatus(rec.line1RinsingStatus || "")
         setLine1Intensity(rec.line1Intensity || "")
         setLine1OperatingHours(rec.line1OperatingHours || "")
         setLine1RunningDays(rec.line1RunningDays || "")
@@ -104,13 +199,15 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
 
         // Line 1 is completed if it has readings and a signature
         const hasLine1 = Boolean(
-          (rec.line1Intensity || rec.line1OperatingHours || rec.line1RunningDays) &&
+          (rec.line1RinsingStatus || rec.line1Intensity || rec.line1OperatingHours || rec.line1RunningDays) &&
           rec.line1Signature
         )
         setIsLine1Completed(hasLine1)
 
         // Line 2: Only completed if status AND signature exist
-        setLine2MachineStatus(rec.line2MachineStatus || "")
+        setLine2RinsingStatus(rec.line2RinsingStatus || "")
+        setLine2FillingStatus(rec.line2FillingStatus || "")
+        setLine2TotalRunningHours(rec.line2TotalRunningHours || "")
         setLine2Time(rec.line2Time || getCurrentTimeString())
         setLine2Pic(rec.line2Pic || "")
         setExistingLine2Pic(rec.line2Pic || null)
@@ -118,11 +215,15 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setExistingLine2Signature(rec.line2Signature || null)
         setLine2Remarks(rec.line2Remarks || "")
 
-        const hasLine2 = Boolean(rec.line2MachineStatus && rec.line2Signature)
+        const hasLine2 = Boolean(
+          (rec.line2RinsingStatus || rec.line2FillingStatus || rec.line2MachineStatus) &&
+          rec.line2Signature
+        )
         setIsLine2Completed(hasLine2)
       } else {
         // No record for this date
         setExistingRecordId(null)
+        setLine1RinsingStatus("")
         setLine1Intensity("")
         setLine1OperatingHours("")
         setLine1RunningDays("")
@@ -134,7 +235,9 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setLine1Remarks("")
         setIsLine1Completed(false)
 
-        setLine2MachineStatus("")
+        setLine2RinsingStatus("")
+        setLine2FillingStatus("")
+        setLine2TotalRunningHours("")
         setLine2Time(getCurrentTimeString())
         setLine2Pic("")
         setExistingLine2Pic(null)
@@ -171,8 +274,12 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setErrorMessage("Please enter PIC Name for LINE 1.")
         return
       }
+      if (!line1RinsingStatus) {
+        setErrorMessage("Please select Rinsing Machine Status (Green Light / Red Light) for LINE 1.")
+        return
+      }
       if (!line1Intensity.trim() && !line1OperatingHours.trim()) {
-        setErrorMessage("Please enter at least UV Intensity or UV Operating Hours for LINE 1.")
+        setErrorMessage("Please enter at least UV Intensity or UV Operating Hours for LINE 1 Filling.")
         return
       }
       if (!line1Signature) {
@@ -186,8 +293,8 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         setErrorMessage("Please enter PIC Name for LINE 2.")
         return
       }
-      if (!line2MachineStatus) {
-        setErrorMessage("Please select UV Machine Status (Green Light / Red Light) for LINE 2.")
+      if (!line2RinsingStatus || !line2FillingStatus) {
+        setErrorMessage("Please select both Rinsing and Filling Machine Status (Green Light / Red Light) for LINE 2.")
         return
       }
       if (!line2Signature) {
@@ -206,6 +313,7 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         submissionType,
 
         // Line 1
+        line1RinsingStatus: submissionType === "LINE2" ? undefined : line1RinsingStatus,
         line1Intensity: submissionType === "LINE2" ? undefined : line1Intensity,
         line1OperatingHours: submissionType === "LINE2" ? undefined : line1OperatingHours,
         line1RunningDays: submissionType === "LINE2" ? undefined : line1RunningDays,
@@ -215,7 +323,9 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         line1Remarks: submissionType === "LINE2" ? undefined : line1Remarks,
 
         // Line 2
-        line2MachineStatus: submissionType === "LINE1" ? undefined : line2MachineStatus,
+        line2RinsingStatus: submissionType === "LINE1" ? undefined : line2RinsingStatus,
+        line2FillingStatus: submissionType === "LINE1" ? undefined : line2FillingStatus,
+        line2TotalRunningHours: submissionType === "LINE1" ? undefined : line2TotalRunningHours,
         line2Time: submissionType === "LINE1" ? undefined : line2Time,
         line2Pic: submissionType === "LINE1" ? undefined : line2Pic,
         line2Signature: submissionType === "LINE1" ? undefined : line2Signature,
@@ -348,50 +458,68 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         </div>
 
         <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            {/* UV Intensity */}
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                UV Intensity
-              </label>
-              <input
-                type="text"
-                value={line1Intensity}
-                onChange={(e) => setLine1Intensity(e.target.value)}
-                placeholder="e.g. 98% or 45 mW/cm²"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-              <p className="text-[11px] text-slate-400">Lamp radiation output percentage</p>
-            </div>
+          {/* Separated Rinsing & Filling Cards (matching Line 2 card design) */}
+          <div className="space-y-4">
+            {/* Rinsing: Machine Status Indicator Lamp */}
+            <IndicatorLampSelector
+              label="Rinsing — Machine Status Indicator Lamp"
+              radioName="line1RinsingStatusRadio"
+              value={line1RinsingStatus}
+              onChange={setLine1RinsingStatus}
+              focusRingClass="focus:ring-blue-500"
+            />
 
-            {/* UV Operating Hour */}
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                UV Operating Hour
+            {/* Filling: UV Intensity, UV Operating Hour, UV Total Running Days */}
+            <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-3">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                Filling
               </label>
-              <input
-                type="text"
-                value={line1OperatingHours}
-                onChange={(e) => setLine1OperatingHours(e.target.value)}
-                placeholder="e.g. 1,450 hrs"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-              <p className="text-[11px] text-slate-400">Accumulated lamp run hours</p>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* UV Intensity */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-1.5">
+                  <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    UV Intensity
+                  </label>
+                  <input
+                    type="text"
+                    value={line1Intensity}
+                    onChange={(e) => setLine1Intensity(e.target.value)}
+                    placeholder="e.g. 98% or 45 mW/cm²"
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  />
+                  <p className="text-[11px] text-slate-400">Lamp radiation output percentage</p>
+                </div>
 
-            {/* UV Total Running Days */}
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                UV Total Running Days
-              </label>
-              <input
-                type="text"
-                value={line1RunningDays}
-                onChange={(e) => setLine1RunningDays(e.target.value)}
-                placeholder="e.g. 165 days"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-              <p className="text-[11px] text-slate-400">Total days in service</p>
+                {/* UV Operating Hour */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-1.5">
+                  <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    UV Operating Hour
+                  </label>
+                  <input
+                    type="text"
+                    value={line1OperatingHours}
+                    onChange={(e) => setLine1OperatingHours(e.target.value)}
+                    placeholder="e.g. 1,450 hrs"
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  />
+                  <p className="text-[11px] text-slate-400">Accumulated lamp run hours</p>
+                </div>
+
+                {/* UV Total Running Days */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-1.5">
+                  <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    UV Total Running Days
+                  </label>
+                  <input
+                    type="text"
+                    value={line1RunningDays}
+                    onChange={(e) => setLine1RunningDays(e.target.value)}
+                    placeholder="e.g. 165 days"
+                    className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  />
+                  <p className="text-[11px] text-slate-400">Total days in service</p>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -504,76 +632,23 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Dropdown: Machine Status */}
-          <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-3">
-            <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
-              Machine Status Indicator Lamp
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label
-                className={`relative flex items-center p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                  line2MachineStatus === "Green Light"
-                    ? "border-emerald-500 bg-emerald-50/50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/20"
-                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="line2StatusRadio"
-                  value="Green Light"
-                  checked={line2MachineStatus === "Green Light"}
-                  onChange={() => setLine2MachineStatus("Green Light")}
-                  className="sr-only"
-                />
-                <span className={`w-4 h-4 rounded-full mr-3 ring-4 flex-shrink-0 ${
-                  line2MachineStatus === "Green Light" ? "bg-emerald-500 ring-emerald-200" : "bg-slate-300 ring-slate-100"
-                }`} />
-                <div>
-                  <div className="font-bold text-sm">Green Light</div>
-                  <div className="text-xs text-slate-500">Normal Operating</div>
-                </div>
-              </label>
+          {/* Separated Machine Status Indicator Lamps: Rinsing & Filling */}
+          <div className="space-y-4">
+            <IndicatorLampSelector
+              label="Rinsing — Machine Status Indicator Lamp"
+              radioName="line2RinsingStatusRadio"
+              value={line2RinsingStatus}
+              onChange={setLine2RinsingStatus}
+              focusRingClass="focus:ring-indigo-500"
+            />
 
-              <label
-                className={`relative flex items-center p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                  line2MachineStatus === "Red Light"
-                    ? "border-rose-500 bg-rose-50/50 text-rose-950 shadow-sm ring-2 ring-rose-500/20"
-                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="line2StatusRadio"
-                  value="Red Light"
-                  checked={line2MachineStatus === "Red Light"}
-                  onChange={() => setLine2MachineStatus("Red Light")}
-                  className="sr-only"
-                />
-                <span className={`w-4 h-4 rounded-full mr-3 ring-4 flex-shrink-0 ${
-                  line2MachineStatus === "Red Light" ? "bg-rose-500 ring-rose-200" : "bg-slate-300 ring-slate-100"
-                }`} />
-                <div>
-                  <div className="font-bold text-sm">Red Light</div>
-                  <div className="text-xs text-slate-500">Fault / Warning</div>
-                </div>
-              </label>
-            </div>
-
-            {/* Dropdown Alternative for strict dropdown compliance */}
-            <div className="pt-2">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                Dropdown Selection:
-              </label>
-              <select
-                value={line2MachineStatus}
-                onChange={(e) => setLine2MachineStatus(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
-              >
-                <option value="">-- Sila Pilih Status Lampu (Select Status) --</option>
-                <option value="Green Light">🟢 Green Light (Normal Operating)</option>
-                <option value="Red Light">🔴 Red Light (Fault / Warning)</option>
-              </select>
-            </div>
+            <IndicatorLampSelector
+              label="Filling — Machine Status Indicator Lamp"
+              radioName="line2FillingStatusRadio"
+              value={line2FillingStatus}
+              onChange={setLine2FillingStatus}
+              focusRingClass="focus:ring-indigo-500"
+            />
           </div>
 
           {/* Line 2 PIC, Time & Remarks */}
@@ -605,6 +680,19 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+              Total Running Hour
+            </label>
+            <input
+              type="text"
+              value={line2TotalRunningHours}
+              onChange={(e) => setLine2TotalRunningHours(e.target.value)}
+              placeholder="e.g. 1,450 hrs"
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
+            />
           </div>
 
           <div className="space-y-1.5">

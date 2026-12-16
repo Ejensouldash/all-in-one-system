@@ -6,6 +6,7 @@ export interface UVMachinePdfRecord {
   id: string
   date: string | Date
   // Line 1
+  line1RinsingStatus?: string | null
   line1Intensity?: string | null
   line1OperatingHours?: string | null
   line1RunningDays?: string | null
@@ -15,6 +16,9 @@ export interface UVMachinePdfRecord {
   line1Remarks?: string | null
   // Line 2
   line2MachineStatus?: string | null
+  line2RinsingStatus?: string | null
+  line2FillingStatus?: string | null
+  line2TotalRunningHours?: string | null
   line2Time?: string | null
   line2Pic?: string | null
   line2Signature?: string | null
@@ -25,6 +29,19 @@ export interface UVMachinePdfRecord {
   verifiedAt?: string | Date | null
   createdAt?: string | Date
   updatedAt?: string | Date
+}
+
+function formatLampStatusForSlip(status?: string | null): {
+  text: string
+  color: [number, number, number]
+} {
+  if (status === "Red Light") {
+    return { text: "RED LIGHT (Fault / Warning)", color: [190, 18, 60] }
+  }
+  if (status === "Green Light") {
+    return { text: "GREEN LIGHT (Normal Operating)", color: [15, 118, 110] }
+  }
+  return { text: "N/A", color: [100, 116, 139] }
 }
 
 function formatPdfDateOnly(dateVal: string | Date | undefined): string {
@@ -115,10 +132,18 @@ export async function generateUVMachineTablePdf(
   // Summary Metrics Banner
   const totalCount = records.length
   const line1CompletedCount = records.filter(
-    (r) => (r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) && r.line1Signature
+    (r) => (r.line1RinsingStatus || r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) && r.line1Signature
   ).length
-  const line2CompletedCount = records.filter((r) => r.line2MachineStatus && r.line2Signature).length
-  const redAlertCount = records.filter((r) => r.line2MachineStatus === "Red Light").length
+  const line2CompletedCount = records.filter(
+    (r) => (r.line2RinsingStatus || r.line2FillingStatus || r.line2MachineStatus) && r.line2Signature
+  ).length
+  const redAlertCount = records.filter(
+    (r) =>
+      r.line1RinsingStatus === "Red Light" ||
+      r.line2RinsingStatus === "Red Light" ||
+      r.line2FillingStatus === "Red Light" ||
+      r.line2MachineStatus === "Red Light"
+  ).length
   const verifiedCount = records.filter((r) => r.verifiedBy || r.verifiedSignature).length
 
   doc.setFontSize(8)
@@ -129,10 +154,13 @@ export async function generateUVMachineTablePdf(
   // Construct Table Rows
   const tableData = records.map((r) => {
     const hasLine1 = Boolean(
-      (r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) &&
+      (r.line1RinsingStatus || r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) &&
       r.line1Signature
     )
-    const hasLine2 = Boolean(r.line2MachineStatus && r.line2Signature)
+    const hasLine2 = Boolean(
+      (r.line2RinsingStatus || r.line2FillingStatus || r.line2MachineStatus) &&
+      r.line2Signature
+    )
 
     let completionStatus = "Complete"
     if (hasLine1 && !hasLine2) completionStatus = "Line 1 Only"
@@ -143,13 +171,19 @@ export async function generateUVMachineTablePdf(
       ? `${r.verifiedBy}\n(Verified)`
       : "Pending"
 
+    const line2RinsingDisplay =
+      r.line2RinsingStatus || (!r.line2FillingStatus && r.line2MachineStatus ? r.line2MachineStatus : "-")
+
     return [
       formatPdfDateOnly(r.date),
+      r.line1RinsingStatus || "-",
       r.line1Intensity || "-",
       r.line1OperatingHours || "-",
       r.line1RunningDays || "-",
       r.line1Pic ? `${r.line1Pic}\n(${r.line1Time || "-"})` : "-",
-      r.line2MachineStatus || "-",
+      line2RinsingDisplay,
+      r.line2FillingStatus || "-",
+      r.line2TotalRunningHours || "-",
       r.line2Pic ? `${r.line2Pic}\n(${r.line2Time || "-"})` : "-",
       completionStatus,
       supervisorStatus,
@@ -162,17 +196,20 @@ export async function generateUVMachineTablePdf(
     head: [
       [
         { content: "Date", rowSpan: 2, styles: { valign: "middle", halign: "center" } },
-        { content: "LINE 1 (800ML) - UV STERILIZER STATUS", colSpan: 4, styles: { halign: "center" } },
-        { content: "LINE 2 (425ML) - UV STATUS", colSpan: 2, styles: { halign: "center" } },
+        { content: "LINE 1 (800ML) - UV STERILIZER STATUS", colSpan: 5, styles: { halign: "center" } },
+        { content: "LINE 2 (425ML) - UV STATUS", colSpan: 4, styles: { halign: "center" } },
         { content: "Overall", rowSpan: 2, styles: { valign: "middle", halign: "center" } },
         { content: "Supervisor", rowSpan: 2, styles: { valign: "middle", halign: "center" } },
       ],
       [
-        { content: "Intensity", styles: { halign: "center" } },
-        { content: "Op. Hours", styles: { halign: "center" } },
-        { content: "Run Days", styles: { halign: "center" } },
+        { content: "Rinsing\nLamp", styles: { halign: "center" } },
+        { content: "Filling\nIntensity", styles: { halign: "center" } },
+        { content: "Filling\nOp. Hours", styles: { halign: "center" } },
+        { content: "Filling\nRun Days", styles: { halign: "center" } },
         { content: "PIC & Time", styles: { halign: "center" } },
-        { content: "Status Lamp", styles: { halign: "center" } },
+        { content: "Rinsing\nLamp", styles: { halign: "center" } },
+        { content: "Filling\nLamp", styles: { halign: "center" } },
+        { content: "Total Run\nHour", styles: { halign: "center" } },
         { content: "PIC & Time", styles: { halign: "center" } },
       ],
     ],
@@ -181,35 +218,38 @@ export async function generateUVMachineTablePdf(
     headStyles: {
       fillColor: [30, 58, 138], // blue-900
       textColor: [255, 255, 255],
-      fontSize: 7.5,
+      fontSize: 7,
       fontStyle: "bold",
       halign: "center",
-      cellPadding: 2.2,
+      cellPadding: 2,
       lineWidth: 0.1,
     },
     bodyStyles: {
-      fontSize: 7.5,
+      fontSize: 7,
       textColor: [30, 41, 59],
-      cellPadding: 2.5,
+      cellPadding: 2.2,
       valign: "middle",
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252], // slate-50
     },
     columnStyles: {
-      0: { cellWidth: 24, halign: "center", fontStyle: "bold" },
-      1: { cellWidth: 24, halign: "center" },
-      2: { cellWidth: 26, halign: "center" },
-      3: { cellWidth: 24, halign: "center" },
-      4: { cellWidth: 36, halign: "center" },
-      5: { cellWidth: 34, halign: "center" },
-      6: { cellWidth: 36, halign: "center" },
-      7: { cellWidth: 28, halign: "center", fontStyle: "bold" },
-      8: { cellWidth: 41, halign: "center" },
+      0: { cellWidth: 20, halign: "center", fontStyle: "bold" },
+      1: { cellWidth: 22, halign: "center" },
+      2: { cellWidth: 19, halign: "center" },
+      3: { cellWidth: 20, halign: "center" },
+      4: { cellWidth: 18, halign: "center" },
+      5: { cellWidth: 28, halign: "center" },
+      6: { cellWidth: 22, halign: "center" },
+      7: { cellWidth: 22, halign: "center" },
+      8: { cellWidth: 20, halign: "center" },
+      9: { cellWidth: 28, halign: "center" },
+      10: { cellWidth: 22, halign: "center", fontStyle: "bold" },
+      11: { cellWidth: 32, halign: "center" },
     },
     didParseCell: (data) => {
-      // Highlight Red Light in Line 2 column
-      if (data.section === "body" && data.column.index === 5) {
+      // Highlight Red Light / Green Light in Lamp Status columns (Line 1 Rinsing, Line 2 Rinsing, Line 2 Filling)
+      if (data.section === "body" && (data.column.index === 1 || data.column.index === 6 || data.column.index === 7)) {
         const val = String(data.cell.raw)
         if (val.includes("Red Light")) {
           data.cell.styles.textColor = [190, 18, 60] // rose-700
@@ -219,7 +259,7 @@ export async function generateUVMachineTablePdf(
         }
       }
       // Highlight completion status column
-      if (data.section === "body" && data.column.index === 7) {
+      if (data.section === "body" && data.column.index === 10) {
         const val = String(data.cell.raw)
         if (val === "Complete") {
           data.cell.styles.textColor = [16, 122, 63]
@@ -228,7 +268,7 @@ export async function generateUVMachineTablePdf(
         }
       }
       // Highlight supervisor verification column
-      if (data.section === "body" && data.column.index === 8) {
+      if (data.section === "body" && data.column.index === 11) {
         const val = String(data.cell.raw)
         if (val.includes("Verified")) {
           data.cell.styles.textColor = [16, 122, 63]
@@ -356,21 +396,35 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
 
   curY += 3
 
+  const line1RinsingDisplay = formatLampStatusForSlip(record.line1RinsingStatus)
+
   const line1Data = [
     [
-      { content: "UV Intensity", styles: { fontStyle: "bold" as const } },
+      { content: "Rinsing - Machine Status Lamp", styles: { fontStyle: "bold" as const } },
+      {
+        content: line1RinsingDisplay.text,
+        colSpan: 3,
+        styles: {
+          halign: "center" as const,
+          fontStyle: "bold" as const,
+          textColor: line1RinsingDisplay.color,
+        },
+      },
+    ],
+    [
+      { content: "Filling - UV Intensity", styles: { fontStyle: "bold" as const } },
       { content: record.line1Intensity || "N/A", styles: { halign: "center" as const } },
       { content: "Inspection Time", styles: { fontStyle: "bold" as const } },
       { content: record.line1Time || "N/A", styles: { halign: "center" as const } },
     ],
     [
-      { content: "UV Operating Hour", styles: { fontStyle: "bold" as const } },
+      { content: "Filling - UV Operating Hour", styles: { fontStyle: "bold" as const } },
       { content: record.line1OperatingHours || "N/A", styles: { halign: "center" as const } },
       { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
       { content: record.line1Pic || "N/A", styles: { halign: "center" as const } },
     ],
     [
-      { content: "UV Total Running Days", styles: { fontStyle: "bold" as const } },
+      { content: "Filling - UV Total Running Days", styles: { fontStyle: "bold" as const } },
       { content: record.line1RunningDays || "N/A", styles: { halign: "center" as const } },
       { content: "Operational Remarks", styles: { fontStyle: "bold" as const } },
       { content: record.line1Remarks || "None", styles: { halign: "center" as const } },
@@ -385,14 +439,14 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
     bodyStyles: {
       fontSize: 8,
       textColor: [30, 41, 59],
-      cellPadding: 3,
+      cellPadding: 2.5,
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],
     },
   })
 
-  curY = (doc as any).lastAutoTable.finalY + 7
+  curY = (doc as any).lastAutoTable.finalY + 6
 
   // Section 2: LINE 2 (425ML) - UV MACHINE STATUS
   doc.setFont("helvetica", "bold")
@@ -403,22 +457,31 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
   curY += 3
 
   // Use clean ASCII text without emojis to prevent character corruption and font spacing distortion
-  const isRed = record.line2MachineStatus === "Red Light"
-  const statusDisplay = record.line2MachineStatus
-    ? isRed
-      ? "RED LIGHT (Fault / Warning)"
-      : "GREEN LIGHT (Normal Operating)"
-    : "N/A"
+  const line2RinsingRaw =
+    record.line2RinsingStatus || (!record.line2FillingStatus ? record.line2MachineStatus : null)
+  const line2RinsingDisplay = formatLampStatusForSlip(line2RinsingRaw)
+  const line2FillingDisplay = formatLampStatusForSlip(record.line2FillingStatus)
 
   const line2Data = [
     [
-      { content: "Machine Status Lamp", styles: { fontStyle: "bold" as const } },
+      { content: "Rinsing - Machine Status Lamp", styles: { fontStyle: "bold" as const } },
       {
-        content: statusDisplay,
+        content: line2RinsingDisplay.text,
         styles: {
           halign: "center" as const,
           fontStyle: "bold" as const,
-          textColor: isRed ? ([190, 18, 60] as [number, number, number]) : ([15, 118, 110] as [number, number, number]),
+          textColor: line2RinsingDisplay.color,
+        },
+      },
+    ],
+    [
+      { content: "Filling - Machine Status Lamp", styles: { fontStyle: "bold" as const } },
+      {
+        content: line2FillingDisplay.text,
+        styles: {
+          halign: "center" as const,
+          fontStyle: "bold" as const,
+          textColor: line2FillingDisplay.color,
         },
       },
     ],
@@ -429,6 +492,10 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
     [
       { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
       { content: record.line2Pic || "N/A", styles: { halign: "center" as const } },
+    ],
+    [
+      { content: "Total Running Hour", styles: { fontStyle: "bold" as const } },
+      { content: record.line2TotalRunningHours || "N/A", styles: { halign: "center" as const } },
     ],
     [
       { content: "Operational Remarks", styles: { fontStyle: "bold" as const } },
@@ -444,14 +511,14 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
     bodyStyles: {
       fontSize: 8,
       textColor: [30, 41, 59],
-      cellPadding: 3,
+      cellPadding: 2.5,
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],
     },
   })
 
-  curY = (doc as any).lastAutoTable.finalY + 8
+  curY = (doc as any).lastAutoTable.finalY + 7
 
   // Section 3: Dual Operator Signatures
   doc.setFont("helvetica", "bold")

@@ -11,6 +11,7 @@ import {
   syncTransferInToWarehouseDrm,
   deleteSyncedWarehouseDrmForTransferIn,
 } from "@/lib/warehouse/transferInToDrmSync"
+import { getDrmReportsCountingTransferIn } from "@/lib/warehouse/transferInStockOut"
 
 // Module access must come from the DB, never from session.user.modules: the JWT
 // snapshots modules at login, so a freshly granted module stays invisible to the
@@ -22,6 +23,24 @@ async function hasTransferInHistoryAccess() {
 }
 
 const normTransferValue = (value: unknown) => String(value || "").trim().toUpperCase()
+
+/**
+ * A box Transfer In already counted as QUANTITY STOCK OUT by a filed Daily Raw Material (Warehouse)
+ * report must not change underneath it: that report's carry forward would be wrong with nothing on
+ * screen to say so. Returns the blocking message, or null when every id is free to change.
+ */
+async function drmCountedLockMessage(ids: { id: string; doNumber: string }[]): Promise<string | null> {
+  const blocked: string[] = []
+  for (const t of ids) {
+    const reports = await getDrmReportsCountingTransferIn(t.id)
+    if (reports.length > 0) blocked.push(`${t.doNumber.trim()} (DRM ${reports.join(", ")})`)
+  }
+  if (blocked.length === 0) return null
+  return (
+    `Transfer In ini sudah dikira sebagai Quantity Stock Out dalam borang Daily Raw Material (Warehouse): ` +
+    `${blocked.join("; ")}. Minta warehouse batalkan (VOID) borang DRM itu dahulu, barulah Transfer In boleh diubah atau dipadam.`
+  )
+}
 
 const toMalaysiaDateStr = (d: Date) => {
   const offsetDate = new Date(new Date(d).getTime() + 8 * 60 * 60 * 1000)
@@ -259,6 +278,9 @@ export async function updateTransferIn(id: string, data: any) {
       return { success: false, error: systemDoLockMessage(existing.doNumber, systemTransferSource(existing)) }
     }
 
+    const drmLock = await drmCountedLockMessage([{ id: existing.id, doNumber: existing.doNumber }])
+    if (drmLock) return { success: false, error: drmLock }
+
     const hasAccess = await hasTransferInHistoryAccess()
 
     // Check if within 30 minutes for normal users
@@ -341,6 +363,9 @@ export async function deleteTransferIn(id: string) {
       return { success: false, error: systemDoLockMessage(existing.doNumber, systemTransferSource(existing)) }
     }
 
+    const drmLock = await drmCountedLockMessage([{ id: existing.id, doNumber: existing.doNumber }])
+    if (drmLock) return { success: false, error: drmLock }
+
     await prisma.transferIn.delete({ where: { id } })
     await deleteSyncedWarehouseDrmForTransferIn([id])
     await syncTransferInGroupToDailyReports(existing.receiveDate, existing.shift || "AM", existing.doNumber)
@@ -399,7 +424,7 @@ export async function bulkDeleteTransferIn(ids: string[]) {
   try {
     const existing = await prisma.transferIn.findMany({
       where: { id: { in: ids } },
-      select: { doNumber: true, receiverName: true, receiveDate: true, shift: true }
+      select: { id: true, doNumber: true, receiverName: true, receiveDate: true, shift: true }
     })
 
     if (existing.length === 0) return { success: false, error: "No records found" }
@@ -415,6 +440,9 @@ export async function bulkDeleteTransferIn(ids: string[]) {
           `atau betulkan rekod asalnya (Ambil Bahan / borang Daily Raw Material).`,
       }
     }
+
+    const drmLock = await drmCountedLockMessage(existing)
+    if (drmLock) return { success: false, error: drmLock }
 
     await prisma.transferIn.deleteMany({ where: { id: { in: ids } } })
     await deleteSyncedWarehouseDrmForTransferIn(ids)
@@ -505,6 +533,9 @@ export async function deleteTransferInItem(batchNo: string, doNumber: string) {
       return { success: false, error: systemDoLockMessage(transferIn.doNumber, systemTransferSource(transferIn)) }
     }
 
+    const drmLock = await drmCountedLockMessage([{ id: transferIn.id, doNumber: transferIn.doNumber }])
+    if (drmLock) return { success: false, error: drmLock }
+
     const item = await prisma.transferInItem.findFirst({
       where: { transferInId: transferIn.id, batchNo }
     })
@@ -558,7 +589,7 @@ export async function bulkDeleteTransferInItems(items: { batchNo: string, doNumb
 
   const transferIns = await prisma.transferIn.findMany({
     where: { doNumber: { in: items.map(i => i.doNumber) } },
-    select: { doNumber: true, receiverName: true }
+    select: { id: true, doNumber: true, receiverName: true }
   })
   const lockedDos = [...new Set(transferIns.filter(t => isSystemDo(t.doNumber) || isSystemTransfer(t)).map(t => t.doNumber))]
 
@@ -571,6 +602,9 @@ export async function bulkDeleteTransferInItems(items: { batchNo: string, doNumb
         `atau betulkan rekod asalnya (Ambil Bahan / borang Daily Raw Material).`,
     }
   }
+
+  const drmLock = await drmCountedLockMessage(transferIns)
+  if (drmLock) return { success: false, error: drmLock }
 
   try {
     let deletedCount = 0;

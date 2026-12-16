@@ -3,6 +3,7 @@ import { findSku, skuRank } from "./rawMaterialSkus"
 import { normaliseBatchNo, validateBatchNo } from "./batchFormat"
 import { getBatchAnchors, getWithdrawnSincePerKey, type BatchAnchor } from "./withdrawalService"
 import { isSystemDo } from "./systemDo"
+import { getTransferInOutSincePerKey, type TransferInOut } from "./transferInStockOut"
 
 /**
  * Core logic for the Daily Raw Material (Warehouse) form.
@@ -84,20 +85,40 @@ export const VOID = "VOID"
  * because the latest report happened to skip it.
  *
  * Warehouse staff cannot know how much production helped itself to, so `qtyOut` is filled from the
- * withdrawal records rather than typed. Rows carrying a withdrawal come back locked.
+ * withdrawal records and the box Transfer In forms rather than typed. Rows carrying either come
+ * back locked. `withdrawnQty` is the total of both; `transferInQty` is the Transfer In part.
+ *
+ * A box batch production took on a Transfer In before the supplier DO was keyed in has no anchor
+ * yet. It is still listed, with Balance In 0, so the warehouse can key the supplier DO in as Qty In.
  */
 export async function loadCarryForwardPrefill() {
   const anchors = await getBatchAnchors()
   const withdrawn = await getWithdrawnSincePerKey(anchors)
+  const transferred = await getTransferInOutSincePerKey(anchors)
 
-  const rows = [...anchors.values()]
-    .filter(a => a.carryForward > 0)
-    .map(a => ({
-      sku: a.sku,
-      batchNo: a.batchNo,
-      balanceIn: a.carryForward,
-      withdrawnQty: withdrawn.get(`${a.sku}|${a.batchNo}`) || 0,
-    }))
+  const keyed = new Map<string, { sku: string; batchNo: string; balanceIn: number }>()
+  for (const a of anchors.values()) {
+    const key = `${a.sku}|${a.batchNo}`
+    if (a.carryForward > 0 || withdrawn.has(key) || transferred.has(key)) {
+      keyed.set(key, { sku: a.sku, batchNo: a.batchNo, balanceIn: a.carryForward })
+    }
+  }
+  for (const key of transferred.keys()) {
+    if (keyed.has(key)) continue
+    const [sku, ...rest] = key.split("|")
+    keyed.set(key, { sku, batchNo: rest.join("|"), balanceIn: 0 })
+  }
+
+  const rows = [...keyed.entries()]
+    .map(([key, r]) => {
+      const t = transferred.get(key)
+      return {
+        ...r,
+        withdrawnQty: round2((withdrawn.get(key) || 0) + (t?.qty || 0)),
+        transferInQty: t?.qty || 0,
+        transferInDos: t?.doNumbers || [],
+      }
+    })
     .sort((a, b) => skuRank(a.sku) - skuRank(b.sku) || a.batchNo.localeCompare(b.batchNo))
 
   if (rows.length === 0) return { rows: [], from: null }
@@ -170,7 +191,8 @@ export function buildItems(input: RawMaterialReportInput) {
     const carryForward = balanceIn + qtyIn - qtyOut
     if (carryForward < 0) {
       throw new RawMaterialError(
-        `${at}: ${sku.label} batch ${batchNo} — stock out (${qtyOut}) melebihi stok yang ada (${balanceIn + qtyIn})`
+        `${at}: ${sku.label} batch ${batchNo} — stock out (${qtyOut}) melebihi stok yang ada (${balanceIn + qtyIn}). ` +
+          `Kalau box ini diambil melalui Transfer In, key in DO supplier sebagai Qty In.`
       )
     }
 
@@ -191,6 +213,13 @@ export function buildItems(input: RawMaterialReportInput) {
 }
 
 type BuiltItem = ReturnType<typeof buildItems>[number]
+
+/** Ambil Bahan withdrawals plus box Transfer In, per `sku|batchNo`: stock that has already left. */
+function combineStockOut(withdrawn: Map<string, number>, transferred: Map<string, TransferInOut>) {
+  const total = new Map(withdrawn)
+  for (const [key, t] of transferred) total.set(key, round2((total.get(key) || 0) + t.qty))
+  return total
+}
 
 /**
  * Splits each row's Quantity Stock Out into "already gone on a withdrawal DO" and "typed by hand",
@@ -216,8 +245,8 @@ function assertCoversWithdrawals(items: BuiltItem[], withdrawnByKey: Map<string,
       .map(r => `${r.sku} batch ${r.batchNo} (taip ${r.qtyOut}, sudah keluar ${r.withdrawnQty})`)
       .join("; ")
     throw new RawMaterialError(
-      `Quantity Stock Out lebih rendah daripada stok yang sudah keluar melalui Ambil Bahan: ${detail}. ` +
-      `Naikkan angka itu, atau batalkan pengeluaran yang salah dahulu.`
+      `Quantity Stock Out lebih rendah daripada stok yang sudah keluar melalui Ambil Bahan / Transfer In: ${detail}. ` +
+      `Muat semula borang (mungkin ada Transfer In baharu), naikkan angka itu, atau betulkan rekod yang salah dahulu.`
     )
   }
 
@@ -230,7 +259,10 @@ export async function saveRawMaterialReport(input: RawMaterialReportInput) {
   const reportDate = toDbDate(input.date)
 
   const anchors = await getBatchAnchors()
-  const withdrawnByKey = await getWithdrawnSincePerKey(anchors, input.date)
+  const withdrawnByKey = combineStockOut(
+    await getWithdrawnSincePerKey(anchors, input.date),
+    await getTransferInOutSincePerKey(anchors)
+  )
 
   return prisma.$transaction(async tx => {
     const existing = await tx.warehouseRawMaterialReport.count({ where: { date: reportDate } })
@@ -442,19 +474,30 @@ export async function getEditability(reportId: string): Promise<Editability> {
  *
  * Keyed `sku|batchNo`, matching withdrawnByKey.
  */
-export type WithdrawnSplit = { withdrawnQty: number; withdrawalNos: string[] }
+export type WithdrawnSplit = {
+  /** Everything that had already left: Ambil Bahan + box Transfer In. */
+  withdrawnQty: number
+  withdrawalNos: string[]
+  /** The box Transfer In part of withdrawnQty, and the DOs behind it. */
+  transferInQty: number
+  transferInDos: string[]
+}
 
 export async function getWithdrawnSplitForReport(reportId: string): Promise<Map<string, WithdrawnSplit>> {
   const report = await prisma.warehouseRawMaterialReport.findUnique({
     where: { id: reportId },
-    select: { date: true },
+    select: { date: true, createdAt: true, sourceTransferInId: true },
   })
-  if (!report) return new Map()
+  if (!report || report.sourceTransferInId) return new Map()
 
   const dateStr = report.date.toISOString().split("T")[0]
   const anchors = await getBatchAnchors(reportId)
   const withdrawnByKey = await getWithdrawnSincePerKey(anchors, dateStr)
-  if (withdrawnByKey.size === 0) return new Map()
+  // Transfer In are counted by the first report after them, so the window is "since the batch's
+  // previous report, up to this one" — anchored as of this report, not off a later one.
+  const anchorsBefore = await getBatchAnchors(reportId, { before: report.createdAt })
+  const transferred = await getTransferInOutSincePerKey(anchorsBefore, { upToCreatedAt: report.createdAt })
+  if (withdrawnByKey.size === 0 && transferred.size === 0) return new Map()
 
   // Name the withdrawals behind each number, using the same anchor/date window the totals used.
   const withdrawals = await prisma.rawMaterialWithdrawal.findMany({
@@ -464,7 +507,14 @@ export async function getWithdrawnSplitForReport(reportId: string): Promise<Map<
 
   const split = new Map<string, WithdrawnSplit>()
   for (const [key, withdrawnQty] of withdrawnByKey) {
-    split.set(key, { withdrawnQty, withdrawalNos: [] })
+    split.set(key, { withdrawnQty, withdrawalNos: [], transferInQty: 0, transferInDos: [] })
+  }
+  for (const [key, t] of transferred) {
+    const entry = split.get(key) || { withdrawnQty: 0, withdrawalNos: [], transferInQty: 0, transferInDos: [] }
+    entry.withdrawnQty = round2(entry.withdrawnQty + t.qty)
+    entry.transferInQty = t.qty
+    entry.transferInDos = t.doNumbers
+    split.set(key, entry)
   }
   for (const w of withdrawals) {
     for (const line of w.items) {
@@ -498,7 +548,7 @@ export async function updateRawMaterialReport(
 
   const existing = await prisma.warehouseRawMaterialReport.findUnique({
     where: { id: reportId },
-    select: { date: true, sequence: true, linkedDoNumber: true },
+    select: { date: true, sequence: true, linkedDoNumber: true, createdAt: true },
   })
   if (!existing) throw new RawMaterialError("Borang tidak dijumpai")
 
@@ -511,7 +561,13 @@ export async function updateRawMaterialReport(
   // remainder may generate one here. Excludes this report itself so it doesn't anchor off its
   // own prior values while being edited.
   const anchors = await getBatchAnchors(reportId)
-  const withdrawnByKey = await getWithdrawnSincePerKey(anchors, dateStr)
+  const withdrawnByKey = combineStockOut(
+    await getWithdrawnSincePerKey(anchors, dateStr),
+    // An edit keeps createdAt, so the report still counts exactly the Transfer In it counted.
+    await getTransferInOutSincePerKey(await getBatchAnchors(reportId, { before: existing.createdAt }), {
+      upToCreatedAt: existing.createdAt,
+    })
+  )
 
   assertCoversWithdrawals(items, withdrawnByKey)
 

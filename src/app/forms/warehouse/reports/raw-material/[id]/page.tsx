@@ -54,7 +54,10 @@ export default async function RawMaterialViewPage({ params }: { params: Promise<
   // How much of each row's stock-out already left on an Ambil Bahan DO, so the printed form can
   // account for the gap between what it says went out and what its own DO carries.
   const splitRes = await getWithdrawnSplit(id)
-  const split: Record<string, { withdrawnQty: number; withdrawalNos: string[] }> =
+  const split: Record<
+    string,
+    { withdrawnQty: number; withdrawalNos: string[]; transferInQty: number; transferInDos: string[] }
+  > =
     splitRes.success ? splitRes.data : {}
 
   const doRowCount = outItems.filter(
@@ -211,12 +214,21 @@ export default async function RawMaterialViewPage({ params }: { params: Promise<
                         const s = split[`${item.sku}|${item.batchNo}`]
                         if (!s || s.withdrawnQty <= 0 || item.qtyOut <= 0) return null
                         const manual = item.qtyOut - s.withdrawnQty
+                        const ambil = s.withdrawnQty - (s.transferInQty || 0)
                         return (
                           <div className="text-[9px] font-medium text-gray-500 leading-tight mt-0.5 text-right">
-                            <div>
-                              {nf(s.withdrawnQty)} Ambil Bahan
-                              {s.withdrawalNos.length > 0 && ` (${s.withdrawalNos.join(", ")})`}
-                            </div>
+                            {ambil > 0 && (
+                              <div>
+                                {nf(ambil)} Ambil Bahan
+                                {s.withdrawalNos.length > 0 && ` (${s.withdrawalNos.join(", ")})`}
+                              </div>
+                            )}
+                            {(s.transferInQty || 0) > 0 && (
+                              <div>
+                                {nf(s.transferInQty)} Transfer In
+                                {(s.transferInDos || []).length > 0 && ` (${s.transferInDos.join(", ")})`}
+                              </div>
+                            )}
                             {manual > 0 && (
                               <div>
                                 + {nf(manual)}{report.linkedDoNumber ? ` (${report.linkedDoNumber})` : ""}

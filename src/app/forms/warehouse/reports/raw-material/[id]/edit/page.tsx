@@ -23,7 +23,10 @@ export default async function EditRawMaterialPage({ params }: { params: Promise<
   // They used to arrive with withdrawnQty 0 and locked false, which hid the split from the very
   // person correcting the numbers — while the server carried on subtracting it.
   const splitRes = await getWithdrawnSplit(id)
-  const split: Record<string, { withdrawnQty: number; withdrawalNos: string[] }> =
+  const split: Record<
+    string,
+    { withdrawnQty: number; withdrawalNos: string[]; transferInQty: number; transferInDos: string[] }
+  > =
     splitRes.success ? splitRes.data : {}
 
   const back = `/forms/warehouse/reports/raw-material/${id}`
@@ -84,6 +87,8 @@ export default async function EditRawMaterialPage({ params }: { params: Promise<
             remarks: i.remarks || "",
             withdrawnQty: split[`${i.sku}|${i.batchNo}`]?.withdrawnQty || 0,
             withdrawalNos: split[`${i.sku}|${i.batchNo}`]?.withdrawalNos || [],
+            transferInQty: split[`${i.sku}|${i.batchNo}`]?.transferInQty || 0,
+            transferInDos: split[`${i.sku}|${i.batchNo}`]?.transferInDos || [],
           })),
         }}
       />

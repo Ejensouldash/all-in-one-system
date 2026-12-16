@@ -102,8 +102,10 @@ const BD_ALL_NAV_MODULES = [
   "BD_KPI_SUBMIT",
   "BD_KPI_ADMINISTRATIVE",
   "BD_KPI_EVALUATOR",
+  "BD_CREDIT_CONTROL",
 ]
 
+const BD_CREDIT_CONTROL_NAV_MODULES = ["BD_CREDIT_CONTROL", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"]
 const BD_PO_SUBMISSION_NAV_MODULES = ["BD_PO_SUBMIT", "BD_SO_UPLOAD", "BD_ORDER_TRACKING", "BD_ORDER_UPLOAD_MANAGE", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"]
 const BD_EXPEDITE_NAV_MODULES = ["BD_EXPEDITE_REQUEST", "BD_EXPEDITE_SOD", "BD_ADMIN_CHECK", "BD_APPROVER_HOD"]
 const BD_KPI_NAV_MODULES = ["BD_KPI_SUBMIT", "BD_KPI_ADMINISTRATIVE", "BD_KPI_EVALUATOR", "BD_APPROVER_HOD"]
@@ -123,6 +125,7 @@ const staffLinks: NavLink[] = [
       { name: "Submit PO", href: "/business-development/submit-po", modules: BD_PO_SUBMISSION_NAV_MODULES },
       { name: "Expedite Delivery", href: "/business-development/expedite", modules: BD_EXPEDITE_NAV_MODULES },
       { name: "KPI & Performance", href: "/business-development/kpi", modules: BD_KPI_NAV_MODULES },
+      { name: "Credit Control", href: "/business-development/credit-control", modules: BD_CREDIT_CONTROL_NAV_MODULES },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },
@@ -235,6 +238,7 @@ const adminLinks: NavLink[] = [
       { name: "Submit PO", href: "/business-development/submit-po", modules: BD_PO_SUBMISSION_NAV_MODULES },
       { name: "Expedite Delivery", href: "/business-development/expedite", modules: BD_EXPEDITE_NAV_MODULES },
       { name: "KPI & Performance", href: "/business-development/kpi", modules: BD_KPI_NAV_MODULES },
+      { name: "Credit Control", href: "/business-development/credit-control", modules: BD_CREDIT_CONTROL_NAV_MODULES },
       { name: "Advance Requests", href: "/business-development/advances", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_COO", "BD_APPROVER_FINANCE"] },
       { name: "Claims & TEV", href: "/business-development/claims", modules: ["BD_ADVANCE_CLAIM_SUBMIT", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_HR", "BD_APPROVER_FINANCE", "BD_APPROVER_MD"] },
       { name: "Petty Cash Reimbursement", href: "/business-development/petty-cash", modules: ["BD_QUOTATIONS", "BD_ADMIN_CHECK", "BD_APPROVER_HOD", "BD_APPROVER_FINANCE"] },

@@ -25,7 +25,7 @@ export default async function NewRawMaterialPage() {
         </Link>
         <h2 className="text-xl font-black uppercase tracking-tight mt-2">Daily Raw Material (Warehouse)</h2>
         <p className="text-sm text-gray-500 font-medium">
-          SGMP/15/DRM (W) · Rev 2 · Quantity Stock Out akan masuk terus ke Transfer In dalam Daily Production Report.
+          SGMP/15/DRM (W) · Rev 2 · Quantity Stock In = DO supplier. Quantity Stock Out = Ambil Bahan + Transfer In carton box (auto).
         </p>
       </div>
 

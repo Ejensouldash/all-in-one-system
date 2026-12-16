@@ -24,6 +24,8 @@ export const BD_MODULES = {
   kpiSubmit: "BD_KPI_SUBMIT",
   kpiAdministrative: "BD_KPI_ADMINISTRATIVE",
   kpiEvaluator: "BD_KPI_EVALUATOR",
+  // Credit Control: weekly Debtors Aging upload, follow-ups, credit limits.
+  creditControl: "BD_CREDIT_CONTROL",
 } as const
 
 /**
@@ -274,6 +276,15 @@ export function canSubmitBdKpiAdministrative(access: AccessInfo | null): boolean
 export function canEvaluateBdKpi(access: AccessInfo | null): boolean {
   if (!access) return false
   return access.isSuperAdmin || access.modules.includes(BD_MODULES.kpiEvaluator)
+}
+
+/** BD only: the credit control team, BD Admin and HOD upload the aging and key in follow-ups. */
+export function canAccessBdCreditControl(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return (
+    access.isSuperAdmin ||
+    hasAnyModule(access, [BD_MODULES.creditControl, BD_MODULES.adminCheck, BD_MODULES.approverHod])
+  )
 }
 
 /** Short role label stored with every activity log entry. */

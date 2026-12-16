@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import type { AccessInfo } from "@/lib/access"
 import { describeBdActorRole } from "@/lib/business-development/access"
 
-export type BdActivityModule = "MASTER_LIST" | "PO_SUBMISSION" | "EXPEDITE" | "KPI"
+export type BdActivityModule = "MASTER_LIST" | "PO_SUBMISSION" | "EXPEDITE" | "KPI" | "CREDIT_CONTROL"
 
 export type BdActivityEntry = {
   module: BdActivityModule

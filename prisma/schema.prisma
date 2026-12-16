@@ -5172,6 +5172,118 @@ model BdActivityLog {
 }
 
 // ---------------------------------------------------------------------------------------------
+// BD CREDIT CONTROL — weekly Debtors Aging (Sage export, one green tab per week).
+// Dates are kept as "yyyy-mm-dd" text so they never shift a day between time zones.
+// ---------------------------------------------------------------------------------------------
+
+// One imported week of the Debtors Aging workbook.
+model BdDebtorSnapshot {
+  id             String    @id @default(uuid())
+  statementDate  String // yyyy-mm-dd, from the tab name (10.12.2026)
+  fileName       String
+  sheetName      String
+  source         String    @default("UPLOAD") // UPLOAD | BACKFILL
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS | COMMITTED
+  rowCount       Int       @default(0)
+  totals         Json? // bucket totals, filled on commit
+  importedById   String
+  importedByName String
+  createdAt      DateTime  @default(now())
+  committedAt    DateTime?
+
+  rows BdDebtorRow[]
+
+  @@index([status, statementDate])
+}
+
+// One customer line of one week, as the Excel had it.
+model BdDebtorRow {
+  id             String  @id @default(uuid())
+  snapshotId     String
+  customerCode   String
+  name           String
+  outletName     String?
+  current        Float   @default(0)
+  d30            Float   @default(0)
+  d60            Float   @default(0)
+  d90            Float   @default(0)
+  d120           Float   @default(0)
+  d150           Float   @default(0)
+  balance        Float   @default(0)
+  pdc            Float   @default(0)
+  mtdPay         Float   @default(0)
+  mtdSales       Float   @default(0)
+  ytdSales       Float   @default(0)
+  phone          String?
+  lastPayDate    String? // yyyy-mm-dd
+  creditLimitRaw Float?
+  termRaw        String?
+  termDays       Int? // parsed from termRaw; null when blank or not a number of days
+  area           String?
+  agent          String?
+  region         String?
+  region2        String?
+  overdueAmount  Float   @default(0) // buckets older than the credit term
+  riskLevel      String  @default("CLEAR") // CLEAR | CURRENT | OVERDUE | CRITICAL | CREDIT_HOLD
+  prevBalance    Float? // balance in the previous week's snapshot; null for a new customer
+  weekPay        Float   @default(0) // payment received since the previous snapshot (from Mtd-Pay)
+
+  snapshot BdDebtorSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  account  BdDebtorAccount  @relation(fields: [customerCode], references: [customerCode])
+
+  @@unique([snapshotId, customerCode])
+  @@index([snapshotId, balance])
+  @@index([snapshotId, area])
+  @@index([snapshotId, riskLevel])
+  @@index([customerCode])
+}
+
+// What BD keeps per customer across weeks: limits, PIC, hold, and the latest follow-up.
+model BdDebtorAccount {
+  customerCode     String    @id
+  name             String
+  creditLimit      Float?
+  termDaysOverride Int?
+  picName          String?
+  onHold           Boolean   @default(false)
+  holdReason       String?
+  notes            String?   @db.Text
+  lastStatus       String? // latest follow-up status
+  lastStatusAt     DateTime?
+  lastStatusBy     String?
+  promiseDate      String? // yyyy-mm-dd
+  lastRemark       String?   @db.Text
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  rows      BdDebtorRow[]
+  followUps BdDebtorFollowUp[]
+
+  @@index([lastStatus])
+  @@index([picName])
+}
+
+// Every follow-up the team keys in. Insert-only, so the history can always be traced.
+model BdDebtorFollowUp {
+  id            String   @id @default(uuid())
+  customerCode  String
+  weekDate      String // statementDate of the week the follow-up was made in
+  status        String // UNPAID | CONTACTED | PROMISE_TO_PAY | PARTIAL_PAID | PAID | DISPUTE | CREDIT_HOLD | LEGAL
+  amount        Float?
+  promiseDate   String? // yyyy-mm-dd
+  channel       String? // CALL | WHATSAPP | VISIT | EMAIL | OTHER
+  remark        String?  @db.Text
+  createdById   String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  account BdDebtorAccount @relation(fields: [customerCode], references: [customerCode], onDelete: Cascade)
+
+  @@index([customerCode, createdAt])
+  @@index([weekDate, status])
+}
+
+// ---------------------------------------------------------------------------------------------
 // SGMP/22/STF (Stock Transfer Form) & SGMP/22/DFGDR (Daily Finished Goods Distribution Records)
 // Isolated GMP override & sign-off tables derived live from ProductionHandover records so edits
 // to GMP reports never mutate ProductionHandover, TransferIn, InventoryBatch, or DailyReport.

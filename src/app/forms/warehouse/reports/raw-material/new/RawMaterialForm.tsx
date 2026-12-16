@@ -22,10 +22,13 @@ type Row = {
   remarks: string
   /** Carried over from the previous report, so the opening balance is not free-typed. */
   locked: boolean
-  /** Already recorded as a withdrawal since the last report. Locks Qty Out when above zero. */
+  /** Already gone since the last report (Ambil Bahan + box Transfer In). Locks Qty Out when above zero. */
   withdrawnQty: number
   /** Which Ambil Bahan records make up withdrawnQty, so the split can name itself on screen. */
   withdrawalNos: string[]
+  /** The box Transfer In part of withdrawnQty, and the DOs behind it. */
+  transferInQty: number
+  transferInDos: string[]
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -41,6 +44,8 @@ const blankRow = (sku = RAW_MATERIAL_SKUS[0].key): Row => ({
   locked: false,
   withdrawnQty: 0,
   withdrawalNos: [],
+  transferInQty: 0,
+  transferInDos: [],
 })
 
 const n = (v: string) => {
@@ -64,9 +69,11 @@ export type RawMaterialInitialData = {
     qtyIn: number
     qtyOut: number
     remarks: string
-    /** Portion of qtyOut that already left on an Ambil Bahan DO, and which withdrawals those were. */
+    /** Portion of qtyOut that already left (Ambil Bahan + box Transfer In), and what made it up. */
     withdrawnQty: number
     withdrawalNos: string[]
+    transferInQty?: number
+    transferInDos?: string[]
   }[]
 }
 
@@ -76,7 +83,14 @@ export function RawMaterialForm({
   defaultPreparedBy,
   initialData,
 }: {
-  prefillRows: { sku: string; batchNo: string; balanceIn: number; withdrawnQty: number }[]
+  prefillRows: {
+    sku: string
+    batchNo: string
+    balanceIn: number
+    withdrawnQty: number
+    transferInQty?: number
+    transferInDos?: string[]
+  }[]
   prefillFrom: { date: string; sequence: number; shift: string } | null
   defaultPreparedBy: string
   /** Present in edit mode. The date is fixed once a report exists. */
@@ -116,6 +130,8 @@ export function RawMaterialForm({
         locked: false,
         withdrawnQty: r.withdrawnQty || 0,
         withdrawalNos: r.withdrawalNos || [],
+        transferInQty: r.transferInQty || 0,
+        transferInDos: r.transferInDos || [],
       }))
     }
     return prefillRows.length > 0
@@ -130,6 +146,8 @@ export function RawMaterialForm({
           locked: true,
           withdrawnQty: p.withdrawnQty || 0,
           withdrawalNos: [],
+          transferInQty: p.transferInQty || 0,
+          transferInDos: p.transferInDos || [],
         }))
       : [blankRow()]
   })
@@ -244,7 +262,7 @@ export function RawMaterialForm({
                 onChange={e => setReferenceDoNumber(e.target.value.toUpperCase())}
                 maxLength={50}
                 placeholder="Cth: 261201 (pilihan)"
-                title="Nombor DO rujukan sahaja. Rekod Transfer In yang diisi oleh staf akan masuk ke DRM secara automatik."
+                title="Nombor DO supplier (rujukan) untuk Quantity Stock In. Transfer In carton box oleh staf production masuk sebagai Quantity Stock Out secara automatik."
                 className={`${inputCls} font-mono uppercase`}
               />
             </Field>
@@ -392,24 +410,35 @@ export function RawMaterialForm({
                           disabled={!isEdit && r.withdrawnQty > 0}
                           title={
                             r.withdrawnQty > 0
-                              ? `${r.withdrawnQty} sudah direkod melalui Ambil Bahan. Untuk ubah, batalkan pengeluaran itu.`
+                              ? `${r.withdrawnQty} sudah keluar melalui Ambil Bahan / Transfer In. Untuk ubah, betulkan rekod itu.`
                               : undefined
                           }
                           className={`${cellCls} text-right disabled:bg-indigo-50 disabled:text-indigo-800 disabled:font-black disabled:border-indigo-200 ${n(r.qtyOut) > 0 && r.withdrawnQty === 0 ? "border-red-300 bg-red-50 font-bold" : ""}`}
                         />
                         {r.withdrawnQty > 0 && (() => {
                           const manual = n(r.qtyOut) - r.withdrawnQty
+                          const ambil = r.withdrawnQty - r.transferInQty
                           return (
                             <div className="mt-1 leading-tight">
-                              <p className="text-[9px] font-black uppercase text-indigo-600">
-                                {r.withdrawnQty.toLocaleString("en-MY")} dari Ambil Bahan
-                                {r.withdrawalNos.length > 0 && ` (${r.withdrawalNos.join(", ")})`}
-                              </p>
-                              <p className={`text-[9px] font-black uppercase ${manual < 0 ? "text-red-600" : "text-gray-500"}`}>
-                                {manual < 0
-                                  ? `Kurang ${Math.abs(manual).toLocaleString("en-MY")} dari rekod Ambil Bahan`
-                                  : `${manual.toLocaleString("en-MY")} manual → DO baharu`}
-                              </p>
+                              {ambil > 0 && (
+                                <p className="text-[9px] font-black uppercase text-indigo-600">
+                                  {ambil.toLocaleString("en-MY")} dari Ambil Bahan
+                                  {r.withdrawalNos.length > 0 && ` (${r.withdrawalNos.join(", ")})`}
+                                </p>
+                              )}
+                              {r.transferInQty > 0 && (
+                                <p className="text-[9px] font-black uppercase text-indigo-600">
+                                  {r.transferInQty.toLocaleString("en-MY")} dari Transfer In
+                                  {r.transferInDos.length > 0 && ` (${r.transferInDos.join(", ")})`}
+                                </p>
+                              )}
+                              {manual !== 0 && (
+                                <p className={`text-[9px] font-black uppercase ${manual < 0 ? "text-red-600" : "text-gray-500"}`}>
+                                  {manual < 0
+                                    ? `Kurang ${Math.abs(manual).toLocaleString("en-MY")} dari rekod yang sudah keluar`
+                                    : `+ ${manual.toLocaleString("en-MY")} manual`}
+                                </p>
+                              )}
                             </div>
                           )
                         })()}

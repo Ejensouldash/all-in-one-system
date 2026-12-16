@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { findSku, skuRank, sectionRank, type RawMaterialSku } from "./rawMaterialSkus"
 import { normaliseBatchNo } from "./batchFormat"
+import { getTransferInOutSincePerKey, isBoxStockOutSku } from "./transferInStockOut"
 
 /**
  * Raw material withdrawal — warehouse to production.
@@ -160,17 +161,35 @@ export type BatchAnchor = { sku: string; batchNo: string; createdAt: Date; carry
  *
  * `excludeReportId` lets an edit compute what the world looked like without the report being
  * edited, so it doesn't anchor off itself.
+ *
+ * Box rows of a report auto-synced from Transfer In are skipped. They are qtyIn = qtyOut mirrors
+ * (carryForward = balanceIn), so they never move a balance, but as anchors they would hide every
+ * box Transfer In and withdrawal recorded before them from the next manual report.
  */
-export async function getBatchAnchors(excludeReportId?: string): Promise<Map<string, BatchAnchor>> {
+export async function getBatchAnchors(
+  excludeReportId?: string,
+  options?: { before?: Date }
+): Promise<Map<string, BatchAnchor>> {
   const reports = await prisma.warehouseRawMaterialReport.findMany({
-    where: { status: ACTIVE, ...(excludeReportId ? { id: { not: excludeReportId } } : {}) },
+    where: {
+      status: ACTIVE,
+      ...(excludeReportId ? { id: { not: excludeReportId } } : {}),
+      // "As of" a report: only what existed before it was filed.
+      ...(options?.before ? { createdAt: { lt: options.before } } : {}),
+    },
     orderBy: { createdAt: "asc" },
-    include: { items: true },
+    select: {
+      id: true,
+      createdAt: true,
+      sourceTransferInId: true,
+      items: { select: { sku: true, batchNo: true, carryForward: true } },
+    },
   })
 
   const latest = new Map<string, BatchAnchor>()
   for (const report of reports) {
     for (const item of report.items) {
+      if (report.sourceTransferInId && isBoxStockOutSku(item.sku)) continue
       const key = `${item.sku}|${item.batchNo}`
       const existing = latest.get(key)
       if (!existing || report.createdAt >= existing.createdAt) {
@@ -222,12 +241,17 @@ export async function getWithdrawnSincePerKey(
 export async function getLiveWarehouseStock(): Promise<LiveStockRow[]> {
   const anchors = await getBatchAnchors()
   const takenSince = await getWithdrawnSincePerKey(anchors)
+  // Box handed to production on a Transfer In form has left the rack too, even before the next
+  // DRM report counts it.
+  const transferredSince = await getTransferInOutSincePerKey(anchors)
 
   const rows: LiveStockRow[] = []
   for (const [key, anchor] of anchors) {
     const sku = findSku(anchor.sku)
     if (!sku) continue
-    const available = round(anchor.carryForward - (takenSince.get(key) || 0))
+    const available = round(
+      anchor.carryForward - (takenSince.get(key) || 0) - (transferredSince.get(key)?.qty || 0)
+    )
     if (available <= 0) continue
     rows.push({
       key,

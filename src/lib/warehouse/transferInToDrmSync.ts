@@ -1,36 +1,15 @@
 import { prisma } from "@/lib/prisma"
-import { isSystemTransfer } from "./systemDo"
 import { resolveRawMaterialSkuFromTransferItem, skuRank } from "./rawMaterialSkus"
-import { normaliseBatchNo } from "./batchFormat"
 import { getBatchAnchors } from "./withdrawalService"
+import {
+  isEligibleRawMaterialTransfer,
+  isBoxStockOutSku,
+  isStockOutReceiveDate,
+  drmBatchNoForTransferItem,
+} from "./transferInStockOut"
 
-const HANDOVER_DO_PATTERN = /^DO-\d{4}[0-9A-F]{4}$/i
-
-export function isHandoverTransfer(transfer: {
-  doNumber?: string | null
-  items?: { category: string }[]
-}): boolean {
-  const doNum = (transfer.doNumber || "").trim()
-  if (HANDOVER_DO_PATTERN.test(doNum)) return true
-  if (transfer.items && transfer.items.length > 0) {
-    const allFinishedGoods = transfer.items.every(i => /^p\d+_/i.test((i.category || "").trim()))
-    if (allFinishedGoods) return true
-  }
-  return false
-}
-
-export function isEligibleRawMaterialTransfer(transfer: {
-  doNumber?: string | null
-  receiverName?: string | null
-  items?: { category: string; mult: number; batchNo: string; bags: number }[]
-}): boolean {
-  if (isSystemTransfer(transfer)) return false
-  if (isHandoverTransfer(transfer)) return false
-  const items = transfer.items || []
-  return items.some(
-    i => Number(i.bags) > 0 && resolveRawMaterialSkuFromTransferItem(i.category, i.mult, i.batchNo) !== null
-  )
-}
+// Moved to transferInStockOut.ts; re-exported for existing importers (scripts/backfill_transfer_in_to_drm.ts).
+export { isHandoverTransfer, isEligibleRawMaterialTransfer } from "./transferInStockOut"
 
 export type SyncTransferInResult = {
   synced: boolean
@@ -45,6 +24,9 @@ export type SyncTransferInResult = {
  * Sets both `qtyIn = bags` and `qtyOut = bags` on every mapped item so the warehouse ledger
  * records both the incoming and outgoing quantity from Transfer In without producing negative
  * carry-forward balances (`carryForward = balanceIn + qtyIn - qtyOut = balanceIn`).
+ *
+ * Carton box items are skipped: their Transfer In is a real stock out, counted into the next manual
+ * DRM report's QUANTITY STOCK OUT instead (see transferInStockOut.ts).
  */
 export async function syncTransferInToWarehouseDrm(
   transferInId: string,
@@ -74,14 +56,16 @@ export async function syncTransferInToWarehouseDrm(
     string,
     { sku: string; category: string; mult: number; batchNo: string; qty: number }
   >()
+  const boxIsStockOut = isStockOutReceiveDate(transfer.receiveDate)
 
   for (const item of transfer.items) {
     const qty = Number(item.bags) || 0
     if (qty <= 0) continue
     const skuDef = resolveRawMaterialSkuFromTransferItem(item.category, item.mult, item.batchNo)
     if (!skuDef) continue
+    if (boxIsStockOut && isBoxStockOutSku(skuDef.key)) continue
 
-    const batchNo = normaliseBatchNo(item.batchNo || "", skuDef.category).trim() || (item.batchNo || "").trim() || "-"
+    const batchNo = drmBatchNoForTransferItem(item.batchNo, skuDef.category)
     const key = `${skuDef.key}|${batchNo}`
     const existing = grouped.get(key)
     if (existing) {
@@ -101,6 +85,7 @@ export async function syncTransferInToWarehouseDrm(
     await prisma.warehouseRawMaterialReport.deleteMany({
       where: { sourceTransferInId: transferInId },
     })
+    // Box-only Transfer In: nothing to mirror, the box is a stock out in the next manual report.
     return { synced: false, reason: "NO_MAPPED_ITEMS" }
   }
 

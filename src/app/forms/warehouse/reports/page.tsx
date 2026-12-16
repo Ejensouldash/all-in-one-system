@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { FileText, CalendarDays, Archive, PackageSearch } from "lucide-react"
+import { FileText, CalendarDays, Archive, PackageSearch, Scale } from "lucide-react"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 
 export default async function ReportsDashboard() {
@@ -34,6 +34,18 @@ export default async function ReportsDashboard() {
 
         {fullWarehouse && (
         <>
+        <Link href="/forms/warehouse/reports/balancing" className="block group">
+          <div className="bg-white p-6 rounded-lg shadow-sm border-2 border-emerald-300 hover:border-emerald-600 hover:shadow-md transition-all h-full">
+            <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <Scale className="w-6 h-6 text-emerald-700" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Stock Balancing &amp; Ledger</h3>
+            <p className="text-sm text-gray-500">
+              Live automated IN vs OUT movement ledger by SKU &amp; Batch (cartons + loose bottles) with 2-tab Excel export.
+            </p>
+          </div>
+        </Link>
+
         <Link href="/forms/warehouse/reports/daily" className="block group">
           <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 hover:border-blue-500 hover:shadow-md transition-all h-full">
             <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">

@@ -46,6 +46,7 @@ export function ProductionHandoverForm({ userId, userName, eligibleReports }: { 
           category: prod.productType,
           batchNo: batch.batchNo,
           type: batch.type,
+          remarks: "",
           totalProducedPcs: batch.qty,
           deductions: [],
           netToWarehousePcs: batch.qty
@@ -221,6 +222,19 @@ export function ProductionHandoverForm({ userId, userName, eligibleReports }: { 
                         <span className="text-xs font-black uppercase text-gray-500 tracking-wider">Total Produced (Pcs)</span>
                         <div className="font-black text-xl text-blue-700">{item.totalProducedPcs}</div>
                       </div>
+                    </div>
+
+                    {/* Allocation / Remarks Tag for Stock Balancing Ledger */}
+                    <div className="px-4 py-3 bg-amber-50/40 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-gray-600 shrink-0">
+                        Allocation / Remarks (Optional):
+                      </label>
+                      <input
+                        type="text"
+                        {...register(`items.${index}.remarks`)}
+                        placeholder="e.g. WAREHOUSE, MYDIN, PETROMART, MIHAS, LTDL"
+                        className="w-full sm:max-w-md border-2 border-gray-300 bg-white px-3 py-1.5 text-sm font-bold focus:border-black outline-none rounded"
+                      />
                     </div>
 
                     {/* Deductions Section */}

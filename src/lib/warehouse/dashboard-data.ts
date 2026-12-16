@@ -112,11 +112,11 @@ export async function getWarehouseDashboardData() {
       select: { qtyProduced: true, receivedAt: true }
     }),
     prisma.distributionOrder.findMany({
-      where: { status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { gte: historyStart, lt: tomorrowStart } },
+      where: { voidedAt: null, status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { gte: historyStart, lt: tomorrowStart } },
       select: { distributionDate: true, items: { select: { qtySent: true } } }
     }),
     prisma.distributionOrder.findMany({
-      where: { status: "SHIPPED" },
+      where: { voidedAt: null, status: "SHIPPED" },
       orderBy: { distributionDate: "asc" },
       select: { id: true, doNumber: true, destination: true, distributionDate: true, items: { select: { qtySent: true } } }
     }),

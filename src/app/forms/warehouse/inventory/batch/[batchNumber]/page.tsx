@@ -120,7 +120,9 @@ export default async function BatchTracePage({
   trace.returns.forEach(row => timeline.push({
     key: `return-${row.id}`,
     date: row.loggedAt,
-    title: `Return daripada ${row.distributionOrder.doNumber}`,
+    title: row.distributionOrder
+      ? `Return daripada ${row.distributionOrder.doNumber}`
+      : `Return daripada ${row.customerName || "Pelanggan"}`,
     description: `${row.reason} · ${row.status}`,
     kind: "RETURN",
     qty: row.qtyReturned,

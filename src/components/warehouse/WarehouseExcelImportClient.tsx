@@ -21,7 +21,10 @@ import {
   History,
   ExternalLink,
   CopyCheck,
+  RotateCcw,
+  Wand2,
 } from "lucide-react"
+import { formatStockQty } from "@/lib/warehouse/stockUnits"
 import {
   DISTRIBUTION_METHODS,
   WAREHOUSE_SKU_LIST,
@@ -84,6 +87,7 @@ export function WarehouseExcelImportClient({
   const [forceReimport, setForceReimport] = useState(false)
 
   const [activeTab, setActiveTab] = useState<"dos" | "in" | "warnings" | "topups">("dos")
+  const [selectedSheet, setSelectedSheet] = useState<string>("ALL")
   const [searchQuery, setSearchQuery] = useState("")
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({})
 
@@ -91,6 +95,7 @@ export function WarehouseExcelImportClient({
   const [commitError, setCommitError] = useState<string | null>(null)
   const [commitResult, setCommitResult] = useState<CommitWarehouseMovementResult | null>(null)
   const [history, setHistory] = useState<ImportHistoryItem[]>(initialHistory)
+  const [rollingBackId, setRollingBackId] = useState<string | null>(null)
 
   async function handleFileSelected(file: File | null) {
     if (!file) return
@@ -127,6 +132,7 @@ export function WarehouseExcelImportClient({
       setInRows(data.inRows)
       setOutRows(data.outRows)
       setForceReimport(false)
+      setSelectedSheet("ALL")
       setActiveTab("dos")
       setExpandedGroups({})
       setSearchQuery("")
@@ -140,6 +146,7 @@ export function WarehouseExcelImportClient({
 
   // Live recomputed grouped DOs whenever user toggles or edits outRows
   const liveGroupedDOs = useMemo(() => buildGroupedDOsFromOutRows(outRows), [outRows])
+  const outRowById = useMemo(() => new Map(outRows.map((r) => [r.id, r])), [outRows])
 
   // Live totals
   const liveStats = useMemo(() => {
@@ -163,7 +170,15 @@ export function WarehouseExcelImportClient({
         skuOut[r.sku] += r.qty
       }
     }
-    const duplicatesExcluded = outRows.filter((r) => r.isDuplicate && !r.included).length
+    const duplicatesExcluded =
+      inRows.filter((r) => r.isDuplicate && !r.included).length +
+      outRows.filter((r) => r.isDuplicate && !r.included).length
+    const dragFillPlatesPending = outRows.filter(
+      (r) => r.included && r.dragFillPlateSuggested && r.vehicleNo !== r.dragFillPlateSuggested
+    ).length
+    const looseBottleRows =
+      inRows.filter((r) => r.included && r.qtyLooseBottles > 0).length +
+      outRows.filter((r) => r.included && r.qtyLooseBottles > 0).length
     return {
       includedIn,
       totalInCartons,
@@ -171,6 +186,8 @@ export function WarehouseExcelImportClient({
       totalOutCartons,
       doCount: liveGroupedDOs.length,
       duplicatesExcluded,
+      dragFillPlatesPending,
+      looseBottleRows,
       skuIn,
       skuOut,
     }
@@ -178,30 +195,42 @@ export function WarehouseExcelImportClient({
 
   const filteredDOs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return liveGroupedDOs
-    return liveGroupedDOs.filter(
-      (g) =>
+    return liveGroupedDOs.filter((g) => {
+      if (selectedSheet !== "ALL" && g.sheetName !== selectedSheet) return false
+      if (!q) return true
+      return (
         g.destination.toLowerCase().includes(q) ||
         g.vehicleNo.toLowerCase().includes(q) ||
         g.dateISO.includes(q) ||
         g.distributionMethod.toLowerCase().includes(q) ||
         g.items.some((i) => i.batchNumber.toLowerCase().includes(q))
-    )
-  }, [liveGroupedDOs, searchQuery])
+      )
+    })
+  }, [liveGroupedDOs, searchQuery, selectedSheet])
 
   const filteredInRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return inRows
-    return inRows.filter(
-      (r) =>
+    return inRows.filter((r) => {
+      if (selectedSheet !== "ALL" && r.sheetName !== selectedSheet) return false
+      if (!q) return true
+      return (
         r.batchNumber.toLowerCase().includes(q) ||
         r.remarks.toLowerCase().includes(q) ||
         r.dateISO.includes(q) ||
         getSkuLabel(r.sku).toLowerCase().includes(q)
-    )
-  }, [inRows, searchQuery])
+      )
+    })
+  }, [inRows, searchQuery, selectedSheet])
 
-  const duplicateOutRows = useMemo(() => outRows.filter((r) => r.isDuplicate || r.warnings.length > 0), [outRows])
+  const duplicateOutRows = useMemo(
+    () =>
+      outRows.filter(
+        (r) =>
+          (selectedSheet === "ALL" || r.sheetName === selectedSheet) &&
+          (r.isDuplicate || r.warnings.length > 0)
+      ),
+    [outRows, selectedSheet]
+  )
 
   function toggleInRow(id: string) {
     setInRows((prev) => prev.map((r) => (r.id === id ? { ...r, included: !r.included } : r)))
@@ -211,10 +240,24 @@ export function WarehouseExcelImportClient({
     setOutRows((prev) => prev.map((r) => (r.id === id ? { ...r, included: !r.included } : r)))
   }
 
+  function fixAllDragFillPlates() {
+    setOutRows((prev) =>
+      prev.map((r) =>
+        r.dragFillPlateSuggested
+          ? {
+              ...r,
+              vehicleNo: r.dragFillPlateSuggested,
+              warnings: r.warnings.filter((w) => !w.includes("drag-fill plate")),
+            }
+          : r
+      )
+    )
+  }
+
   function updateGroupMethod(groupKey: string, method: DistributionMethod) {
     const targetGroup = liveGroupedDOs.find((g) => g.groupKey === groupKey)
     if (!targetGroup) return
-    const itemIds = new Set(targetGroup.items.map((i) => i.id))
+    const itemIds = new Set(targetGroup.rowIds)
     setOutRows((prev) =>
       prev.map((r) => (itemIds.has(r.id) ? { ...r, distributionMethod: method } : r))
     )
@@ -223,8 +266,40 @@ export function WarehouseExcelImportClient({
   function excludeGroup(groupKey: string) {
     const targetGroup = liveGroupedDOs.find((g) => g.groupKey === groupKey)
     if (!targetGroup) return
-    const itemIds = new Set(targetGroup.items.map((i) => i.id))
+    const itemIds = new Set(targetGroup.rowIds)
     setOutRows((prev) => prev.map((r) => (itemIds.has(r.id) ? { ...r, included: false } : r)))
+  }
+
+  async function handleRollbackBatch(item: ImportHistoryItem) {
+    const ok = window.confirm(
+      `Roll back import batch "${item.fileName}" (${item.sheetName})?\n\nThis will cleanly remove all Stock Ledger entries, DOs, GatePasses, Transfers, and Opening Stock records from this import and recompute live InventoryBatch balances.`
+    )
+    if (!ok) return
+    setRollingBackId(item.id)
+    try {
+      const res = await fetch("/api/warehouse/movement-import/rollback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId: item.id }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        alert(json.error || "Rollback failed.")
+      } else {
+        setHistory((prev) =>
+          prev.map((h) => (h.id === item.id ? { ...h, status: "ROLLED_BACK" } : h))
+        )
+        alert(
+          `Batch rolled back cleanly (${json.removedLedgerEntries ?? 0} ledger entries removed, ${
+            json.affectedBatches ?? 0
+          } inventory batches recomputed).`
+        )
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Network error while rolling back batch.")
+    } finally {
+      setRollingBackId(null)
+    }
   }
 
   async function handleConfirmImport() {
@@ -247,12 +322,12 @@ export function WarehouseExcelImportClient({
           fileName: parsedData.fileName,
           fileHash: parsedData.fileHash,
           sheetName: parsedData.sheetName,
+          sheetNames: parsedData.sheetNames,
           periodMonth: parsedData.periodMonth,
           periodYear: parsedData.periodYear,
           inRows,
           outRows,
           forceReimport,
-          skipExistingTransfers: true,
         }),
       })
 
@@ -264,19 +339,19 @@ export function WarehouseExcelImportClient({
       }
 
       setCommitResult(json)
-      if (json.summary && json.importBatchId) {
+      if (json.summary && json.batchId) {
         setHistory((prev) => [
           {
-            id: json.importBatchId!,
+            id: json.batchId!,
             fileName: parsedData.fileName,
             sheetName: parsedData.sheetName,
             periodMonth: parsedData.periodMonth,
             periodYear: parsedData.periodYear,
-            inRowsCount: json.summary!.inTransfersCreated,
+            inRowsCount: json.summary!.inTransfersCreated + json.summary!.inReturnsCreated,
             outRowsCount: json.summary!.doLineItemsCreated,
             doCreatedCount: json.summary!.dosCreated,
             gatePassCount: json.summary!.gatePassesCreated,
-            openingTopupCount: json.summary!.openingTopupsApplied,
+            openingTopupCount: json.summary!.openingTopupsCreated,
             skippedDuplicates: json.summary!.skippedDuplicates,
             status: "COMPLETED",
             createdAt: new Date().toISOString(),
@@ -377,18 +452,18 @@ export function WarehouseExcelImportClient({
               </p>
             </div>
             <div className="rounded-2xl bg-purple-50 border border-purple-200 p-4">
-              <p className="text-[11px] font-black uppercase text-purple-700">Tracking Milestones</p>
+              <p className="text-[11px] font-black uppercase text-purple-700">Stock Ledger Entries</p>
               <p className="text-2xl font-black text-purple-950 mt-1">
-                {commitResult.summary.trackingEventsCreated.toLocaleString()}
+                {commitResult.summary.ledgerEntriesPosted.toLocaleString()}
               </p>
               <p className="text-xs font-semibold text-purple-700 mt-0.5">
-                Dispatched · Arrived · Delivered
+                {commitResult.summary.inReturnsCreated} returns · Immutable Ledger
               </p>
             </div>
             <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
               <p className="text-[11px] font-black uppercase text-amber-700">Opening Stock Top-Ups</p>
               <p className="text-2xl font-black text-amber-950 mt-1">
-                {commitResult.summary.openingTopupsApplied.toLocaleString()}
+                {commitResult.summary.openingTopupsCreated.toLocaleString()}
               </p>
               <p className="text-xs font-semibold text-amber-700 mt-0.5">
                 +{commitResult.summary.openingTopupCartons.toLocaleString()} ctn · {commitResult.summary.skippedDuplicates} duplicates skipped
@@ -414,6 +489,12 @@ export function WarehouseExcelImportClient({
               className="inline-flex items-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider"
             >
               View Live Inventory <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+            </Link>
+            <Link
+              href="/forms/warehouse/reports/balancing"
+              className="inline-flex items-center px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider"
+            >
+              Open Stock Balancing Ledger <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
             </Link>
             <Link
               href="/forms/warehouse/reports/monthly"
@@ -623,6 +704,58 @@ export function WarehouseExcelImportClient({
             </div>
           </div>
 
+          {/* Multi-Sheet Selector + Drag-Fill Plate One-Click Fix */}
+          {parsedData.sheets && parsedData.sheets.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSheet("ALL")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase transition ${
+                    selectedSheet === "ALL"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  All Sheets ({parsedData.sheets.length})
+                </button>
+                {parsedData.sheets.map((s) => (
+                  <button
+                    key={s.sheetName}
+                    type="button"
+                    onClick={() => setSelectedSheet(s.sheetName)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                      selectedSheet === s.sheetName
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>{s.sheetName}</span>
+                    <span className="text-[10px] opacity-80">
+                      ({MONTH_NAMES[s.periodMonth - 1]?.slice(0, 3)} {String(s.periodYear).slice(-2)})
+                    </span>
+                    {s.duplicatesCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black">
+                        {s.duplicatesCount} dup
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {liveStats.dragFillPlatesPending > 0 && (
+                <button
+                  type="button"
+                  onClick={fixAllDragFillPlates}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider shrink-0 shadow-xs"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  Fix {liveStats.dragFillPlatesPending} Drag-Fill Plates
+                </button>
+              )}
+            </div>
+          )}
+
           {/* SKU Totals Breakdown */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {WAREHOUSE_SKU_LIST.map((sku) => (
@@ -631,7 +764,7 @@ export function WarehouseExcelImportClient({
                 className="bg-slate-50 rounded-xl border border-slate-200 px-4 py-3 flex items-center justify-between"
               >
                 <div>
-                  <p className="text-[11px] font-black uppercase text-slate-500">{sku.short}</p>
+                  <p className="text-[11px] font-black uppercase text-slate-500">{sku.shortLabel}</p>
                   <p className="text-xs font-bold text-slate-700 truncate">{sku.label}</p>
                 </div>
                 <div className="text-right">
@@ -761,8 +894,10 @@ export function WarehouseExcelImportClient({
                               <p className="text-xs font-semibold text-gray-500 mt-0.5">
                                 {group.items.length} line item{group.items.length > 1 ? "s" : ""} ·{" "}
                                 <span className="text-gray-900 font-black">
-                                  {group.totalQty.toLocaleString()} cartons
+                                  {group.totalCartons.toLocaleString()} ctn
+                                  {group.totalLooseBottles > 0 ? ` + ${group.totalLooseBottles} btl` : ""}
                                 </span>
+                                {group.sheetName ? ` · ${group.sheetName}` : ""}
                               </p>
                             </div>
                           </div>
@@ -805,29 +940,33 @@ export function WarehouseExcelImportClient({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-gray-100 bg-white">
-                                {group.items.map((item) => (
-                                  <tr key={item.id}>
-                                    <td className="px-3 py-2">
-                                      <input
-                                        type="checkbox"
-                                        checked={item.included}
-                                        onChange={() => toggleOutRow(item.id)}
-                                        className="w-4 h-4 accent-blue-600"
-                                      />
-                                    </td>
-                                    <td className="px-3 py-2 font-mono text-gray-500">#{item.rowNumber}</td>
-                                    <td className="px-3 py-2 font-black text-gray-900">{item.batchNumber}</td>
-                                    <td className="px-3 py-2 font-semibold text-gray-700">
-                                      {getSkuLabel(item.sku)}
-                                    </td>
-                                    <td className="px-3 py-2 text-right font-black text-blue-700">
-                                      {item.qty.toLocaleString()}
-                                    </td>
-                                    <td className="px-3 py-2 text-amber-700 font-medium">
-                                      {item.warnings.join(" · ") || "Clean"}
-                                    </td>
-                                  </tr>
-                                ))}
+                                {group.rowIds.map((rowId) => {
+                                  const item = outRowById.get(rowId)
+                                  if (!item) return null
+                                  return (
+                                    <tr key={item.id}>
+                                      <td className="px-3 py-2">
+                                        <input
+                                          type="checkbox"
+                                          checked={item.included}
+                                          onChange={() => toggleOutRow(item.id)}
+                                          className="w-4 h-4 accent-blue-600"
+                                        />
+                                      </td>
+                                      <td className="px-3 py-2 font-mono text-gray-500">#{item.rowNumber}</td>
+                                      <td className="px-3 py-2 font-black text-gray-900">{item.batchNumber}</td>
+                                      <td className="px-3 py-2 font-semibold text-gray-700">
+                                        {getSkuLabel(item.sku)}
+                                      </td>
+                                      <td className="px-3 py-2 text-right font-black text-blue-700">
+                                        {formatStockQty(item.sku, item.totalBottles)}
+                                      </td>
+                                      <td className="px-3 py-2 text-amber-700 font-medium">
+                                        {item.warnings.join(" · ") || "Clean"}
+                                      </td>
+                                    </tr>
+                                  )
+                                })}
                               </tbody>
                             </table>
                           </div>
@@ -871,9 +1010,16 @@ export function WarehouseExcelImportClient({
                         <td className="px-4 py-2.5 font-black text-gray-900">{row.batchNumber}</td>
                         <td className="px-4 py-2.5 font-semibold text-gray-700">{getSkuLabel(row.sku)}</td>
                         <td className="px-4 py-2.5 text-right font-black text-emerald-700">
-                          {row.qty.toLocaleString()}
+                          {formatStockQty(row.sku, row.totalBottles)}
                         </td>
-                        <td className="px-4 py-2.5 font-semibold text-gray-600">{row.remarks}</td>
+                        <td className="px-4 py-2.5 font-semibold text-gray-600">
+                          {row.isReturn && (
+                            <span className="mr-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
+                              RETURN
+                            </span>
+                          )}
+                          {row.remarks}
+                        </td>
                         <td className="px-4 py-2.5 text-amber-700 font-medium">
                           {row.warnings.join(" · ") || "—"}
                         </td>
@@ -951,7 +1097,9 @@ export function WarehouseExcelImportClient({
                             <td className="px-3 py-2 font-semibold">
                               {row.destination} {row.vehicleNo ? `(${row.vehicleNo})` : ""}
                             </td>
-                            <td className="px-3 py-2 text-right font-black">{row.qty}</td>
+                            <td className="px-3 py-2 text-right font-black">
+                              {formatStockQty(row.sku, row.totalBottles)}
+                            </td>
                             <td className="px-3 py-2 font-mono text-[11px]">{row.statusRaw}</td>
                             <td className="px-3 py-2 text-gray-700 font-medium">
                               {row.warnings.join(" · ")}
@@ -1088,14 +1236,18 @@ export function WarehouseExcelImportClient({
                   <th className="px-5 py-3 text-right">Duplicates Skipped</th>
                   <th className="px-5 py-3 text-left">Imported By</th>
                   <th className="px-5 py-3 text-left">Timestamp</th>
+                  <th className="px-5 py-3 text-center">Status / Rollback</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {history.map((item) => (
-                  <tr key={item.id} className="hover:bg-gray-50">
-                    <td className="px-5 py-3 font-bold text-gray-900 flex items-center gap-2">
-                      <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>{item.fileName}</span>
+                  <tr key={item.id} className={`hover:bg-gray-50 ${item.status === "ROLLED_BACK" ? "opacity-55" : ""}`}>
+                    <td className="px-5 py-3 font-bold text-gray-900">
+                      <div className="flex items-center gap-2">
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>{item.fileName}</span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 font-semibold">{item.sheetName}</span>
                     </td>
                     <td className="px-5 py-3 font-bold text-slate-700">
                       {MONTH_NAMES[item.periodMonth - 1]} {item.periodYear}
@@ -1115,6 +1267,23 @@ export function WarehouseExcelImportClient({
                     <td className="px-5 py-3 font-semibold text-gray-700">{item.importedByName}</td>
                     <td className="px-5 py-3 text-gray-500">
                       {new Date(item.createdAt).toLocaleString("en-GB")}
+                    </td>
+                    <td className="px-5 py-3 text-center">
+                      {item.status === "ROLLED_BACK" ? (
+                        <span className="px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[10px] font-black uppercase">
+                          Rolled Back
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={rollingBackId === item.id}
+                          onClick={() => handleRollbackBatch(item)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-black uppercase disabled:opacity-40"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          {rollingBackId === item.id ? "Rolling Back..." : "Rollback"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

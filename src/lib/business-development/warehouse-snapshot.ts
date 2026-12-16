@@ -47,7 +47,7 @@ export async function getStockDays(): Promise<StockDay[]> {
       select: { sku: true, openingQty: true, month: true, year: true },
     }),
     prisma.distributionOrder.findMany({
-      where: { status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { gte: from } },
+      where: { voidedAt: null, status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { gte: from } },
       select: { distributionDate: true, items: { select: { sku: true, qtySent: true } } },
     }),
   ])
@@ -115,7 +115,7 @@ async function getWarehouseActivity(): Promise<WarehouseActivity[]> {
 
   const [orders, handovers, transfers, returns] = await Promise.all([
     prisma.distributionOrder.findMany({
-      where: { status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { lt: endOfToday } },
+      where: { voidedAt: null, status: { in: ["SHIPPED", "DELIVERED"] }, distributionDate: { lt: endOfToday } },
       orderBy: { distributionDate: "desc" },
       take: ACTIVITY_LIMIT,
       select: {

@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
     revalidatePath("/forms/warehouse/reports")
     revalidatePath("/forms/warehouse/reports/monthly")
     revalidatePath("/forms/warehouse/reports/daily")
+    revalidatePath("/forms/warehouse/reports/balancing")
     revalidatePath("/forms/warehouse/import")
 
     return NextResponse.json(result)

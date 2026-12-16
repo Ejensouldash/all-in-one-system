@@ -14,9 +14,11 @@ import {
   MapPinned,
   Package,
   Printer,
+  RotateCcw,
   Search,
   Truck,
 } from "lucide-react"
+import { voidDistributionOrder } from "@/app/actions/warehouse"
 
 type DistributionOrderRow = {
   id: string
@@ -26,6 +28,8 @@ type DistributionOrderRow = {
   destination: string
   distributionMethod: string
   status: string
+  voidedAt?: Date | string | null
+  voidReason?: string | null
   trackingEvents?: Array<{ eventType: string }>
 }
 
@@ -35,6 +39,22 @@ export function DistributionClient({ distributionOrders }: { distributionOrders:
   const [sortField, setSortField] = useState("createdAt")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [copied, setCopied] = useState<string | null>(null)
+  const [voidingId, setVoidingId] = useState<string | null>(null)
+
+  const handleVoidDO = async (doOrder: DistributionOrderRow) => {
+    const reason = window.prompt(
+      `Void DO ${doOrder.doNumber} (${doOrder.destination})?\n\nThis will post a REVERSAL_IN ledger entry and restore stock.\nPlease enter the reason for voiding:`
+    )
+    if (!reason || reason.trim().length < 3) return
+    setVoidingId(doOrder.id)
+    const res = await voidDistributionOrder(doOrder.id, reason.trim())
+    setVoidingId(null)
+    if (res.success) {
+      window.location.reload()
+    } else {
+      alert("Failed to void DO: " + (res.error || "Unknown error"))
+    }
+  }
 
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 12
@@ -293,11 +313,12 @@ export function DistributionClient({ distributionOrders }: { distributionOrders:
                 </tr>
               ) : (
                 paginatedDOs.map(doOrder => {
-                  const traceStatus = doOrder.trackingEvents?.[0]?.eventType || doOrder.status
+                  const isVoided = Boolean(doOrder.voidedAt)
+                  const traceStatus = isVoided ? "VOIDED" : (doOrder.trackingEvents?.[0]?.eventType || doOrder.status)
                   const isCopied = copied === doOrder.doNumber
 
                   return (
-                    <tr key={doOrder.id} className="group transition hover:bg-slate-50/70">
+                    <tr key={doOrder.id} className={`group transition hover:bg-slate-50/70 ${isVoided ? "opacity-60 bg-slate-50/50" : ""}`}>
                       {/* DO Number with Copy */}
                       <td className="px-5 py-3.5 font-mono">
                         <div className="flex items-center gap-2">
@@ -387,6 +408,18 @@ export function DistributionClient({ distributionOrders }: { distributionOrders:
                           >
                             <AlertTriangle className="h-3.5 w-3.5" />
                           </Link>
+
+                          {!isVoided && (
+                            <button
+                              type="button"
+                              disabled={voidingId === doOrder.id}
+                              onClick={() => handleVoidDO(doOrder)}
+                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 shadow-2xs transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"
+                              title="Void DO & Reverse Stock"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

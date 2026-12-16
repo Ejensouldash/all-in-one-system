@@ -18,6 +18,7 @@ export const BD_MODULES = {
   carManage: "BD_CAR_MANAGE",
   // BD x SOD x LNW
   poSubmit: "BD_PO_SUBMIT",
+  poManage: "BD_PO_MANAGE",
   soUpload: "BD_SO_UPLOAD",
   expediteRequest: "BD_EXPEDITE_REQUEST",
   expediteSod: "BD_EXPEDITE_SOD",
@@ -205,6 +206,7 @@ export function canAccessBdPoSubmission(access: AccessInfo | null): boolean {
     access.isSuperAdmin ||
     hasAnyModule(access, [
       BD_MODULES.poSubmit,
+      BD_MODULES.poManage,
       BD_MODULES.soUpload,
       BD_MODULES.orderTracking,
       BD_MODULES.orderUploadManage,
@@ -217,6 +219,12 @@ export function canAccessBdPoSubmission(access: AccessInfo | null): boolean {
 export function canSubmitBdPo(access: AccessInfo | null): boolean {
   if (!access) return false
   return access.isSuperAdmin || hasAnyModule(access, [BD_MODULES.poSubmit, BD_MODULES.adminCheck])
+}
+
+/** Dedicated module access for renaming and deleting submitted PO / SO files. */
+export function canManageBdPoSubmissions(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(BD_MODULES.poManage)
 }
 
 /** Sales Orders are uploaded by SOD only. BD can open and download them but never upload or remove. */

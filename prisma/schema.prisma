@@ -5071,30 +5071,42 @@ model BdMasterListRow {
 // One file submitted through the Guided PO Submission portal, filed under the same folder path it
 // has in SharePoint (NORMAL ORDER > Documents > PURCHASE ORDER > ...). Never edited after upload.
 model BdPoSubmission {
-  id               String   @id @default(uuid())
-  docType          String // PO | SO
-  year             Int
-  monthFolder      String // e.g. DEC 2026
-  dateFolder       String // e.g. 15 DEC
-  category         String // NORMAL ORDER | PETROMART
-  destination      String // PO ILA | MAIN
-  mirroredPath     String
-  fileName         String
-  r2ObjectKey      String   @unique
-  mimeType         String
-  fileSize         Int
-  poNumber         String?
-  customerName     String?
-  submittedById    String
-  submittedByName  String
-  syncStatus       String   @default("LOCAL_ONLY") // LOCAL_ONLY | SYNCED | FAILED
-  sharepointItemId String?
-  syncError        String?  @db.Text
-  createdAt        DateTime @default(now())
+  id                String   @id @default(uuid())
+  docType           String // PO | SO
+  year              Int
+  monthFolder       String // e.g. DEC 2026
+  dateFolder        String // e.g. 15 DEC
+  category          String // NORMAL ORDER | PETROMART
+  destination       String // PO ILA | MAIN
+  mirroredPath      String
+  fileName          String
+  r2ObjectKey       String   @unique
+  mimeType          String
+  fileSize          Int
+  poNumber          String?
+  customerName      String?
+  poDate            String? // yyyy-mm-dd
+  totalAmount       Float?
+  runningNumber     Int?
+  fileHash          String?
+  aiModel           String?
+  aiSummaryJson     Json?
+  duplicateOverride Boolean  @default(false)
+  duplicateOfId     String?
+  submittedById     String
+  submittedByName   String
+  syncStatus        String   @default("LOCAL_ONLY") // LOCAL_ONLY | SYNCED | FAILED
+  sharepointItemId  String?
+  syncError         String?  @db.Text
+  createdAt         DateTime @default(now())
 
   @@index([createdAt])
   @@index([docType, createdAt])
   @@index([category, createdAt])
+  @@index([fileHash])
+  @@index([poNumber])
+  @@index([docType, poDate])
+  @@index([docType, year, monthFolder, dateFolder])
 }
 
 model BdExpediteRequest {

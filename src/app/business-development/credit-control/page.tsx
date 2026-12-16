@@ -75,7 +75,7 @@ export default async function CreditControlPage(props: { searchParams: Promise<S
     const b = snapshots.find((s) => s.id === sp.b) ?? current
     const a = snapshots.find((s) => s.id === sp.a) ?? snapshots[idx + 1] ?? current
     const compareArea = sp.carea || null
-    const [areas, comparison] = await Promise.all([getAreaSummary(current.id), compareSnapshots(a.id, b.id, compareArea)])
+    const [areas, comparison] = await Promise.all([getAreaSummary(current.id, true), compareSnapshots(a.id, b.id, compareArea)])
     body = (
       <AgingAnalysis
         snapshot={current}

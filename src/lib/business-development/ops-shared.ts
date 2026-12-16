@@ -97,6 +97,53 @@ export const PO_UPLOAD_MIME = new Set([
 ])
 export const PO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
+/** Extract lowercase file extension (defaults to .pdf). */
+export function fileExtensionOf(fileName: string): string {
+  const m = /(\.[a-zA-Z0-9]{1,8})$/.exec(fileName.trim())
+  return m ? m[1].toLowerCase() : ".pdf"
+}
+
+/**
+ * Standard SharePoint-safe filename format requested by BD:
+ *   PO-<COMPANY NAME>-<DD.MM.YYYY>-0001.pdf
+ * Uses dots for DD.MM.YYYY because "/" is forbidden in Windows/SharePoint filenames.
+ */
+export function buildStandardPoFileName(params: {
+  docType: PoDocType
+  companyName?: string | null
+  poDateIso: string // YYYY-MM-DD
+  runningNumber: number
+  originalFileName: string
+}): string {
+  const prefix = params.docType === "SO" ? "SO" : "PO"
+  const ext = fileExtensionOf(params.originalFileName)
+  const fallbackStem = params.originalFileName.replace(/\.[^.]+$/, "")
+  const rawCompany = (params.companyName || "").trim() || fallbackStem || "UNKNOWN"
+  const cleanCompany = rawCompany
+    .toUpperCase()
+    .replace(/[\\/:*?"<>|#%]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s-]+|[\s-]+$/g, "")
+    .slice(0, 60)
+    .trim() || "UNKNOWN"
+
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.poDateIso.trim())
+  const datePart = dateMatch ? `${dateMatch[3]}.${dateMatch[2]}.${dateMatch[1]}` : params.poDateIso.replace(/[\\/]/g, ".")
+  const seq = String(Math.max(1, Math.floor(params.runningNumber || 1))).padStart(4, "0")
+  return `${prefix}-${cleanCompany}-${datePart}-${seq}${ext}`
+}
+
+/** Replace the trailing -0001 sequence on a standard PO/SO filename with an authoritative server sequence. */
+export function applyRunningNumberToFileName(fileName: string, runningNumber: number): string {
+  const seq = String(Math.max(1, Math.floor(runningNumber || 1))).padStart(4, "0")
+  const ext = fileExtensionOf(fileName)
+  const stem = fileName.slice(0, fileName.length - ext.length)
+  if (/-\d{4}$/.test(stem)) {
+    return `${stem.replace(/-\d{4}$/, `-${seq}`)}${ext}`
+  }
+  return `${stem}-${seq}${ext}`
+}
+
 // ---------------------------------------------------------------------------------------------
 // Expedite Delivery
 // ---------------------------------------------------------------------------------------------

@@ -15,13 +15,14 @@ import {
   X,
 } from "lucide-react"
 import {
-  AGING_BUCKETS,
+  EXCEL_AGING_BUCKETS,
   FOLLOW_UP_META,
   FOLLOW_UP_STATUSES,
   RISK_LEVELS,
   RISK_META,
   formatAmount,
   formatDay,
+  formatExcelDate,
   formatRM,
   type FollowUpStatus,
   type RiskLevel,
@@ -103,13 +104,14 @@ export function DebtorListing(props: {
     go({ area: next.join(",") || null })
   }
 
-  const totalBalance = props.snapshot.totals?.balance ?? 0
+  const totalBalance = props.kpis.netBalance
+  const positiveBalance = props.kpis.positiveBalance
   const followUpsThisWeek = Object.values(props.kpis.followUps).reduce((s, n) => s + n, 0)
   const cards = [
     {
-      label: "Total Outstanding",
+      label: "Total Outstanding (Net)",
       value: formatRM(totalBalance),
-      hint: `${(props.snapshot.totals?.debtors ?? 0).toLocaleString("en-MY")} customers owe money`,
+      hint: `Positive: ${formatRM(positiveBalance)} (${props.kpis.positiveCustomers.toLocaleString("en-MY")}) · Credit: ${formatRM(props.kpis.creditBalance)} (${props.kpis.creditCustomers.toLocaleString("en-MY")})`,
       icon: Wallet,
       tone: "bg-slate-100 text-slate-700",
       onClick: () => go({ risk: null, show: null }),
@@ -117,18 +119,18 @@ export function DebtorListing(props: {
     {
       label: "Overdue Past Term",
       value: formatRM(props.kpis.overdueAmount),
-      hint: `${props.kpis.overdueCustomers.toLocaleString("en-MY")} customers · ${totalBalance > 0 ? ((props.kpis.overdueAmount / totalBalance) * 100).toFixed(1) : "0"}% of outstanding`,
+      hint: `${props.kpis.overdueCustomers.toLocaleString("en-MY")} customers · ${positiveBalance > 0 ? ((props.kpis.overdueAmount / positiveBalance) * 100).toFixed(1) : "0"}% of positive debtors`,
       icon: Clock3,
       tone: "bg-amber-50 text-amber-700",
       onClick: () => go({ risk: "OVERDUE", sort: "overdue_desc" }),
     },
     {
-      label: "Critical 150+ Days",
-      value: formatRM(props.kpis.critical.amount),
-      hint: `${props.kpis.critical.customers.toLocaleString("en-MY")} customers · needs action`,
+      label: "150 DAYS (Critical)",
+      value: formatRM(props.kpis.critical.netAmount),
+      hint: `Positive 150+: ${formatRM(props.kpis.critical.amount)} · ${props.kpis.critical.customers.toLocaleString("en-MY")} customers`,
       icon: AlertOctagon,
       tone: "bg-rose-50 text-rose-700",
-      onClick: () => go({ risk: "CRITICAL", sort: "d150_desc" }),
+      onClick: () => go({ bucket: "d150", sort: "d150_desc" }),
     },
     {
       label: "Collected This Week",
@@ -145,7 +147,7 @@ export function DebtorListing(props: {
   exportQuery.delete("tab")
   exportQuery.delete("page")
 
-  const anyFilter = !!(f.q || f.area || f.term || f.bucket || f.risk || f.agent || f.region || f.status || f.pic || (f.show && f.show !== "outstanding"))
+  const anyFilter = !!(f.q || f.area || f.term || f.bucket || f.risk || f.agent || f.region || f.status || f.pic || (f.show && f.show !== "active"))
 
   return (
     <div className="space-y-4">
@@ -175,8 +177,8 @@ export function DebtorListing(props: {
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-black text-slate-950">Outstanding by Area</h2>
-            <p className="text-[11px] text-slate-500">Click one or more areas to filter the list</p>
+            <h2 className="text-sm font-black text-slate-950">Outstanding by Area (Net — matches Excel)</h2>
+            <p className="text-[11px] text-slate-500">Click one or more areas to filter the list · badge shows positive debtors count</p>
           </div>
           {activeAreas.length > 0 && (
             <button type="button" onClick={() => go({ area: null })} className="text-[11px] font-bold text-teal-700 hover:underline">
@@ -188,23 +190,24 @@ export function DebtorListing(props: {
           {props.areas.slice(0, 12).map((a) => {
             const key = a.area ?? "(BLANK)"
             const active = activeAreas.includes(key)
-            const share = totalBalance > 0 ? (a.balance / totalBalance) * 100 : 0
+            const share = totalBalance > 0 ? Math.max(0, (a.balance / totalBalance) * 100) : 0
             return (
               <button
                 key={key}
                 type="button"
+                title={`Net: ${formatRM(a.balance)} · Positive debtors: ${formatRM(a.positiveBalance)} (${a.debtors} of ${a.customers} accounts) · Net 150 DAYS: ${formatRM(a.d150)}`}
                 onClick={() => toggleArea(key)}
                 className={`rounded-xl border p-3 text-left transition ${active ? "border-teal-500 bg-teal-50 ring-1 ring-teal-500" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <p className="truncate text-[11px] font-black text-slate-700">{a.area ?? "No area"}</p>
-                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{a.customers}</span>
+                  <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{a.debtors}</span>
                 </div>
-                <p className="mt-1 text-sm font-black text-slate-950">{formatRM(a.balance, { compact: true })}</p>
+                <p className={`mt-1 text-sm font-black ${a.balance < 0 ? "text-emerald-700" : "text-slate-950"}`}>{formatRM(a.balance, { compact: true })}</p>
                 <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-100">
                   <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, Math.max(2, share))}%` }} />
                 </div>
-                <p className="mt-1 text-[10px] text-rose-600">{a.d150 > 0 ? `150+: ${formatRM(a.d150, { compact: true })}` : " "}</p>
+                <p className="mt-1 text-[10px] text-rose-600">{a.d150 !== 0 ? `150D: ${formatRM(a.d150, { compact: true })}` : " "}</p>
               </button>
             )
           })}
@@ -223,9 +226,18 @@ export function DebtorListing(props: {
                 className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
               />
             </label>
-            <Select value={f.show || "outstanding"} onChange={(v) => go({ show: v === "outstanding" ? null : v })} options={[["outstanding", "Owes money"], ["credit", "Credit balance"], ["active", "Any balance"], ["all", "All customers"]]} />
+            <Select
+              value={f.show || "active"}
+              onChange={(v) => go({ show: v === "active" ? null : v })}
+              options={[
+                ["active", "Active / Net (matches Excel)"],
+                ["outstanding", "Owes money (> 0)"],
+                ["credit", "Credit balance (< 0)"],
+                ["all", "All customers (incl. RM 0)"],
+              ]}
+            />
             <Select value={f.risk || ""} onChange={(v) => go({ risk: v })} options={[["", "All risk levels"], ...RISK_LEVELS.map((r) => [r, RISK_META[r].label] as [string, string])]} />
-            <Select value={f.bucket || ""} onChange={(v) => go({ bucket: v })} options={[["", "Any aging"], ...AGING_BUCKETS.map((b) => [b.key, `Has ${b.label}`] as [string, string])]} />
+            <Select value={f.bucket || ""} onChange={(v) => go({ bucket: v })} options={[["", "Any aging"], ...EXCEL_AGING_BUCKETS.map((b) => [b.key, `Has ${b.label}`] as [string, string])]} />
             <Select value={f.term || ""} onChange={(v) => go({ term: v })} options={[["", "All terms"], ...props.options.terms.map((t) => [t, t === "NONE" ? "No term set" : t === "0" ? "Cash / COD" : `${t} days`] as [string, string])]} />
             <Select value={f.status || ""} onChange={(v) => go({ status: v })} options={[["", "Any follow-up"], ["NONE", "Not followed up"], ...FOLLOW_UP_STATUSES.map((s) => [s, FOLLOW_UP_META[s].label] as [string, string])]} />
           </div>
@@ -268,58 +280,117 @@ export function DebtorListing(props: {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1250px] text-xs">
-            <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+          <table className="w-full min-w-[2450px] text-xs">
+            <thead className="bg-slate-50 text-[10px] tracking-wide text-slate-600">
               <tr>
-                <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5 text-left font-black">Customer</th>
-                <th className="px-3 py-2.5 text-left font-black">Area / Agent</th>
-                <th className="px-3 py-2.5 text-left font-black">Term</th>
-                {AGING_BUCKETS.map((b) => (
-                  <th key={b.key} className="px-3 py-2.5 text-right font-black">{b.label}</th>
+                <th className="sticky left-0 z-20 w-[96px] min-w-[96px] bg-slate-50 px-3 py-2.5 text-left font-black">Cust.No.</th>
+                <th className="sticky left-[96px] z-20 min-w-[230px] max-w-[260px] border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left font-black">Name</th>
+                <th className="min-w-[180px] px-3 py-2.5 text-left font-black">Name(2)</th>
+                {EXCEL_AGING_BUCKETS.map((b) => (
+                  <th key={b.key} className="whitespace-nowrap px-3 py-2.5 text-right font-black">{b.label}</th>
                 ))}
-                <th className="px-3 py-2.5 text-right font-black">Balance</th>
-                <th className="px-3 py-2.5 text-right font-black">vs Last Wk</th>
-                <th className="px-3 py-2.5 text-left font-black">Risk</th>
-                <th className="px-3 py-2.5 text-left font-black">Follow-up</th>
-                <th className="px-3 py-2.5" />
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black text-slate-900">Balance</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black">P.D.C.</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black">Mtd-Pay</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black">Mtd-Sales</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black">Ytd-Sales</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">Telephone</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">Last Pay</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-black">Cr-Limit</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">Term</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">Area</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">Agent</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">REGION</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-left font-black">REGION2</th>
+                <th className="whitespace-nowrap border-l border-slate-200 bg-slate-100/70 px-3 py-2.5 text-right font-black">vs Last Wk</th>
+                <th className="whitespace-nowrap bg-slate-100/70 px-3 py-2.5 text-left font-black">Risk</th>
+                <th className="whitespace-nowrap bg-slate-100/70 px-3 py-2.5 text-left font-black">Follow-up</th>
+                <th className="bg-slate-100/70 px-3 py-2.5" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {props.page.rows.map((r) => {
                 const change = r.prevBalance === null ? null : r.balance - r.prevBalance
                 const status = r.account.lastStatus as FollowUpStatus | null
+                const effectiveCrLimit = r.account.creditLimit ?? r.creditLimitRaw
                 return (
                   <tr key={r.id} className="group hover:bg-slate-50/70">
-                    <td className="sticky left-0 z-10 max-w-[280px] bg-white px-3 py-2.5 group-hover:bg-slate-50">
-                      <button type="button" onClick={() => setSelected(r)} className="text-left">
-                        <p className="font-mono text-[11px] font-bold text-teal-700">{r.customerCode}</p>
-                        <p className="truncate font-bold text-slate-900" title={r.name}>{r.name}</p>
-                        {r.outletName && <p className="truncate text-[11px] text-slate-500" title={r.outletName}>{r.outletName}</p>}
+                    <td className="sticky left-0 z-10 w-[96px] min-w-[96px] whitespace-nowrap bg-white px-3 py-2.5 group-hover:bg-slate-50">
+                      <button type="button" onClick={() => setSelected(r)} className="font-mono text-[11px] font-bold text-teal-700 hover:underline">
+                        {r.customerCode}
                       </button>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <p className="font-semibold text-slate-700">{r.area ?? "—"}</p>
-                      <p className="text-[11px] text-slate-400">{r.agent ?? ""}{r.region2 ? ` · ${r.region2}` : ""}</p>
+                    <td className="sticky left-[96px] z-10 min-w-[230px] max-w-[260px] border-r border-slate-100 bg-white px-3 py-2.5 group-hover:bg-slate-50">
+                      <button type="button" onClick={() => setSelected(r)} className="block w-full truncate text-left font-bold text-slate-900 hover:text-teal-700" title={r.name}>
+                        {r.name}
+                      </button>
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">
-                      {r.account.termDaysOverride !== null ? (
-                        <span title="Set in Credit Control">{r.account.termDaysOverride} days*</span>
-                      ) : r.termDays !== null ? (
-                        r.termDays === 0 ? "Cash" : `${r.termDays} days`
-                      ) : (
-                        <span className="text-slate-400" title="No term in Excel; treated as 30 days">—</span>
-                      )}
+                    <td className="max-w-[220px] truncate px-3 py-2.5 text-slate-600" title={r.outletName ?? ""}>
+                      {r.outletName || <span className="text-slate-300">-</span>}
                     </td>
-                    {AGING_BUCKETS.map((b) => {
+                    {EXCEL_AGING_BUCKETS.map((b) => {
                       const v = r[b.key]
                       return (
-                        <td key={b.key} className={`px-3 py-2.5 text-right tabular-nums ${Math.abs(v) < 0.005 ? "text-slate-300" : BUCKET_TONE[b.key]}`}>
+                        <td key={b.key} className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${Math.abs(v) < 0.005 ? "text-slate-300" : v < 0 ? "text-emerald-700" : BUCKET_TONE[b.key]}`}>
                           {formatAmount(v)}
                         </td>
                       )
                     })}
-                    <td className="px-3 py-2.5 text-right font-black tabular-nums text-slate-950">{formatAmount(r.balance)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
+                    <td className={`whitespace-nowrap px-3 py-2.5 text-right font-black tabular-nums ${r.balance < -0.005 ? "text-emerald-700" : "text-slate-950"}`}>
+                      {formatAmount(r.balance)}
+                    </td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${Math.abs(r.pdc) < 0.005 ? "text-slate-300" : "text-slate-700"}`}>
+                      {formatAmount(r.pdc)}
+                    </td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${Math.abs(r.mtdPay) < 0.005 ? "text-slate-300" : "text-emerald-700"}`}>
+                      {formatAmount(r.mtdPay)}
+                    </td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${Math.abs(r.mtdSales) < 0.005 ? "text-slate-300" : "text-slate-700"}`}>
+                      {formatAmount(r.mtdSales)}
+                    </td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${Math.abs(r.ytdSales) < 0.005 ? "text-slate-300" : "text-slate-700"}`}>
+                      {formatAmount(r.ytdSales)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                      {r.phone || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-600">
+                      {r.lastPayDate ? formatExcelDate(r.lastPayDate) : <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-700">
+                      {effectiveCrLimit && effectiveCrLimit > 0 ? (
+                        <span title={r.account.creditLimit ? "Overridden in Credit Control" : "From Excel"}>
+                          {formatAmount(effectiveCrLimit)}
+                          {r.account.creditLimit ? "*" : ""}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300">-</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                      {r.account.termDaysOverride !== null ? (
+                        <span title="Set in Credit Control">{r.account.termDaysOverride} DAYS*</span>
+                      ) : r.termRaw ? (
+                        r.termRaw
+                      ) : r.termDays !== null ? (
+                        r.termDays === 0 ? "CASH" : `${r.termDays} DAYS`
+                      ) : (
+                        <span className="text-slate-300" title="No term in Excel; treated as 30 days">-</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-slate-700">
+                      {r.area || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                      {r.agent || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                      {r.region || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                      {r.region2 || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="whitespace-nowrap border-l border-slate-100 px-3 py-2.5 text-right tabular-nums">
                       {change === null ? (
                         <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">NEW</span>
                       ) : Math.abs(change) < 0.005 ? (
@@ -330,11 +401,11 @@ export function DebtorListing(props: {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       <RiskChip level={r.riskLevel as RiskLevel} />
                       {r.overdueAmount > 0 && <p className="mt-0.5 text-[10px] text-amber-700">Overdue {formatAmount(r.overdueAmount)}</p>}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       {status ? (
                         <>
                           <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${FOLLOW_UP_META[status]?.tone ?? "bg-slate-100"}`}>
@@ -348,7 +419,7 @@ export function DebtorListing(props: {
                         <span className="text-[11px] text-slate-300">Not yet</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => setSelected(r)}
@@ -362,7 +433,7 @@ export function DebtorListing(props: {
               })}
               {props.page.rows.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="px-4 py-12 text-center text-sm text-slate-400">
+                  <td colSpan={26} className="px-4 py-12 text-center text-sm text-slate-400">
                     No customers match these filters.
                   </td>
                 </tr>
@@ -371,13 +442,19 @@ export function DebtorListing(props: {
             {props.page.rows.length > 0 && (
               <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-[11px] font-black text-slate-700">
                 <tr>
-                  <td className="sticky left-0 bg-slate-50 px-3 py-2.5" colSpan={1}>Total (all {props.page.filtered.toLocaleString("en-MY")} filtered)</td>
-                  <td colSpan={2} />
-                  {AGING_BUCKETS.map((b) => (
-                    <td key={b.key} className="px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums[b.key])}</td>
+                  <td className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5" colSpan={2}>
+                    Total ({props.page.filtered.toLocaleString("en-MY")} filtered)
+                  </td>
+                  <td />
+                  {EXCEL_AGING_BUCKETS.map((b) => (
+                    <td key={b.key} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums[b.key])}</td>
                   ))}
-                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-950">{formatAmount(props.page.sums.balance)}</td>
-                  <td colSpan={4} />
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-slate-950">{formatAmount(props.page.sums.balance)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums.pdc)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums.mtdPay)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums.mtdSales)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatAmount(props.page.sums.ytdSales)}</td>
+                  <td colSpan={12} />
                 </tr>
               </tfoot>
             )}

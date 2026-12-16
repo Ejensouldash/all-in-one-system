@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
-import { canAccessBdPoSubmission, canSubmitBdPo, canUploadBdSo } from "@/lib/business-development/access"
+import {
+  canAccessBdPoSubmission,
+  canManageBdPoSubmissions,
+  canSubmitBdPo,
+  canUploadBdSo,
+} from "@/lib/business-development/access"
 import { malaysiaDayKey } from "@/lib/dateTime"
 import { SubmitPoClient } from "./SubmitPoClient"
 
@@ -27,6 +32,11 @@ export default async function SubmitPoPage() {
       fileSize: true,
       poNumber: true,
       customerName: true,
+      poDate: true,
+      totalAmount: true,
+      runningNumber: true,
+      aiModel: true,
+      duplicateOverride: true,
       submittedByName: true,
       syncStatus: true,
       createdAt: true,
@@ -41,8 +51,8 @@ export default async function SubmitPoPage() {
         </p>
         <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">Submit Purchase Order (PO)</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Follow Step 1 to Step 6 to file your Purchase Order into the same folder it has in SharePoint
-          (NORMAL ORDER &gt; Documents &gt; PURCHASE ORDER).
+          Drop your PO files into Smart AI Scan to auto-read Company Name, PO Number, Date, Category &amp; duplicate checks,
+          or follow Step 1 to Step 6 manually into SharePoint (NORMAL ORDER &gt; Documents &gt; PURCHASE ORDER).
         </p>
       </header>
       <SubmitPoClient
@@ -50,6 +60,7 @@ export default async function SubmitPoPage() {
         submitterName={access.name || "Unknown User"}
         canSubmitPo={canSubmitBdPo(access)}
         canUploadSo={canUploadBdSo(access)}
+        canManagePo={canManageBdPoSubmissions(access)}
         files={files.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() }))}
       />
     </main>

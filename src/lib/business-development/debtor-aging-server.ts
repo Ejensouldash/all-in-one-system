@@ -57,14 +57,27 @@ export async function listDebtorSnapshots(): Promise<SnapshotSummary[]> {
 /** Bucket totals of one snapshot, computed from its rows. */
 export async function computeSnapshotTotals(db: Db, snapshotId: string): Promise<DebtorTotals> {
   const where = { snapshotId }
-  const [sum, customers, debtors, creditAccounts] = await Promise.all([
+  const [sum, posSum, credSum, posD150Sum, customers] = await Promise.all([
     db.bdDebtorRow.aggregate({
       where,
-      _sum: { current: true, d30: true, d60: true, d90: true, d120: true, d150: true, balance: true, mtdPay: true, mtdSales: true, ytdSales: true },
+      _sum: { current: true, d30: true, d60: true, d90: true, d120: true, d150: true, balance: true, pdc: true, mtdPay: true, mtdSales: true, ytdSales: true },
+    }),
+    db.bdDebtorRow.aggregate({
+      where: { snapshotId, balance: { gt: 0.005 } },
+      _sum: { balance: true },
+      _count: { _all: true },
+    }),
+    db.bdDebtorRow.aggregate({
+      where: { snapshotId, balance: { lt: -0.005 } },
+      _sum: { balance: true },
+      _count: { _all: true },
+    }),
+    db.bdDebtorRow.aggregate({
+      where: { snapshotId, d150: { gt: 0.005 } },
+      _sum: { d150: true },
+      _count: { _all: true },
     }),
     db.bdDebtorRow.count({ where }),
-    db.bdDebtorRow.count({ where: { snapshotId, balance: { gt: 0.005 } } }),
-    db.bdDebtorRow.count({ where: { snapshotId, balance: { lt: -0.005 } } }),
   ])
   const r2 = (n: number | null | undefined) => Math.round((n ?? 0) * 100) / 100
   return {
@@ -75,12 +88,17 @@ export async function computeSnapshotTotals(db: Db, snapshotId: string): Promise
     d120: r2(sum._sum.d120),
     d150: r2(sum._sum.d150),
     balance: r2(sum._sum.balance),
+    pdc: r2(sum._sum.pdc),
     mtdPay: r2(sum._sum.mtdPay),
     mtdSales: r2(sum._sum.mtdSales),
     ytdSales: r2(sum._sum.ytdSales),
+    positiveBalance: r2(posSum._sum.balance),
+    creditBalance: r2(credSum._sum.balance),
+    positiveD150: r2(posD150Sum._sum.d150),
+    d150Debtors: posD150Sum._count._all,
     customers,
-    debtors,
-    creditAccounts,
+    debtors: posSum._count._all,
+    creditAccounts: credSum._count._all,
   }
 }
 
@@ -188,10 +206,23 @@ export function debtorWhere(snapshotId: string, f: DebtorFilters): Prisma.BdDebt
     and.push(f.status === "NONE" ? { account: { lastStatus: null } } : { account: { lastStatus: f.status } })
   }
   if (f.pic) and.push(f.pic === "NONE" ? { account: { picName: null } } : { account: { picName: f.pic } })
-  const show = f.show || "outstanding"
+  const show = f.show || "active"
   if (show === "outstanding") and.push({ balance: { gt: 0.005 } })
   else if (show === "credit") and.push({ balance: { lt: -0.005 } })
-  else if (show === "active") and.push({ OR: [{ balance: { gt: 0.005 } }, { balance: { lt: -0.005 } }] })
+  else if (show === "active") {
+    and.push({
+      OR: [
+        { balance: { gt: 0.005 } },
+        { balance: { lt: -0.005 } },
+        { d150: { not: 0 } },
+        { d120: { not: 0 } },
+        { d90: { not: 0 } },
+        { d60: { not: 0 } },
+        { d30: { not: 0 } },
+        { current: { not: 0 } },
+      ],
+    })
+  }
   return { AND: and }
 }
 
@@ -207,14 +238,18 @@ const ROW_SELECT = {
   d120: true,
   d150: true,
   balance: true,
+  pdc: true,
   mtdPay: true,
+  mtdSales: true,
   ytdSales: true,
   phone: true,
   lastPayDate: true,
+  creditLimitRaw: true,
   termRaw: true,
   termDays: true,
   area: true,
   agent: true,
+  region: true,
   region2: true,
   overdueAmount: true,
   riskLevel: true,
@@ -259,7 +294,21 @@ export async function getDebtorPage(snapshotId: string, f: DebtorFilters) {
     prisma.bdDebtorRow.count({ where }),
     prisma.bdDebtorRow.aggregate({
       where,
-      _sum: { current: true, d30: true, d60: true, d90: true, d120: true, d150: true, balance: true, overdueAmount: true, weekPay: true },
+      _sum: {
+        current: true,
+        d30: true,
+        d60: true,
+        d90: true,
+        d120: true,
+        d150: true,
+        balance: true,
+        pdc: true,
+        mtdPay: true,
+        mtdSales: true,
+        ytdSales: true,
+        overdueAmount: true,
+        weekPay: true,
+      },
     }),
   ])
   return {
@@ -275,6 +324,10 @@ export async function getDebtorPage(snapshotId: string, f: DebtorFilters) {
       d120: sums._sum.d120 ?? 0,
       d150: sums._sum.d150 ?? 0,
       balance: sums._sum.balance ?? 0,
+      pdc: sums._sum.pdc ?? 0,
+      mtdPay: sums._sum.mtdPay ?? 0,
+      mtdSales: sums._sum.mtdSales ?? 0,
+      ytdSales: sums._sum.ytdSales ?? 0,
       overdueAmount: sums._sum.overdueAmount ?? 0,
       weekPay: sums._sum.weekPay ?? 0,
     },
@@ -299,8 +352,10 @@ export async function getDebtorExportRows(snapshotId: string, f: DebtorFilters) 
 
 export type AreaSummary = {
   area: string | null
-  customers: number
-  balance: number
+  customers: number // total accounts in area (or positive debtors when onlyOutstanding=true)
+  debtors: number // positive balance customers
+  balance: number // net balance matching unfiltered Excel (or positive balance when onlyOutstanding=true)
+  positiveBalance: number
   overdueAmount: number
   current: number
   d30: number
@@ -308,39 +363,67 @@ export type AreaSummary = {
   d90: number
   d120: number
   d150: number
+  positiveD150: number
 }
 
-export async function getAreaSummary(snapshotId: string, onlyOutstanding = true): Promise<AreaSummary[]> {
-  const groups = await prisma.bdDebtorRow.groupBy({
-    by: ["area"],
-    where: { snapshotId, ...(onlyOutstanding ? { balance: { gt: 0.005 } } : {}) },
-    _count: { _all: true },
-    _sum: { balance: true, overdueAmount: true, current: true, d30: true, d60: true, d90: true, d120: true, d150: true },
-  })
+export async function getAreaSummary(snapshotId: string, onlyOutstanding = false): Promise<AreaSummary[]> {
+  const [groups, posGroups, posD150Groups] = await Promise.all([
+    prisma.bdDebtorRow.groupBy({
+      by: ["area"],
+      where: { snapshotId, ...(onlyOutstanding ? { balance: { gt: 0.005 } } : {}) },
+      _count: { _all: true },
+      _sum: { balance: true, overdueAmount: true, current: true, d30: true, d60: true, d90: true, d120: true, d150: true },
+    }),
+    prisma.bdDebtorRow.groupBy({
+      by: ["area"],
+      where: { snapshotId, balance: { gt: 0.005 } },
+      _count: { _all: true },
+      _sum: { balance: true },
+    }),
+    prisma.bdDebtorRow.groupBy({
+      by: ["area"],
+      where: { snapshotId, d150: { gt: 0.005 } },
+      _sum: { d150: true },
+    }),
+  ])
+  const posMap = new Map(posGroups.map((g) => [g.area ?? "__NULL__", { count: g._count._all, balance: g._sum.balance ?? 0 }]))
+  const d150Map = new Map(posD150Groups.map((g) => [g.area ?? "__NULL__", g._sum.d150 ?? 0]))
   return groups
-    .map((g) => ({
-      area: g.area,
-      customers: g._count._all,
-      balance: g._sum.balance ?? 0,
-      overdueAmount: g._sum.overdueAmount ?? 0,
-      current: g._sum.current ?? 0,
-      d30: g._sum.d30 ?? 0,
-      d60: g._sum.d60 ?? 0,
-      d90: g._sum.d90 ?? 0,
-      d120: g._sum.d120 ?? 0,
-      d150: g._sum.d150 ?? 0,
-    }))
+    .map((g) => {
+      const key = g.area ?? "__NULL__"
+      const pos = posMap.get(key)
+      return {
+        area: g.area,
+        customers: g._count._all,
+        debtors: pos?.count ?? 0,
+        balance: Math.round((g._sum.balance ?? 0) * 100) / 100,
+        positiveBalance: Math.round((pos?.balance ?? 0) * 100) / 100,
+        overdueAmount: Math.round((g._sum.overdueAmount ?? 0) * 100) / 100,
+        current: Math.round((g._sum.current ?? 0) * 100) / 100,
+        d30: Math.round((g._sum.d30 ?? 0) * 100) / 100,
+        d60: Math.round((g._sum.d60 ?? 0) * 100) / 100,
+        d90: Math.round((g._sum.d90 ?? 0) * 100) / 100,
+        d120: Math.round((g._sum.d120 ?? 0) * 100) / 100,
+        d150: Math.round((g._sum.d150 ?? 0) * 100) / 100,
+        positiveD150: Math.round((d150Map.get(key) ?? 0) * 100) / 100,
+      }
+    })
+    .filter((a) => Math.abs(a.balance) > 0.005 || a.positiveBalance > 0.005)
     .sort((a, b) => b.balance - a.balance)
 }
 
 export async function getSnapshotKpis(snapshotId: string) {
-  const [risk, paid, followUpWeek] = await Promise.all([
+  const [risk, netAgg, posAgg, credAgg, posD150Agg, paid, followUpWeek] = await Promise.all([
     prisma.bdDebtorRow.groupBy({
       by: ["riskLevel"],
       where: { snapshotId },
       _count: { _all: true },
       _sum: { balance: true, overdueAmount: true, d150: true },
     }),
+    prisma.bdDebtorRow.aggregate({ where: { snapshotId }, _sum: { balance: true, d150: true } }),
+    prisma.bdDebtorRow.aggregate({ where: { snapshotId, balance: { gt: 0.005 } }, _sum: { balance: true }, _count: { _all: true } }),
+    prisma.bdDebtorRow.aggregate({ where: { snapshotId, balance: { lt: -0.005 } }, _sum: { balance: true }, _count: { _all: true } }),
+    prisma.bdDebtorRow.aggregate({ where: { snapshotId, d150: { gt: 0.005 } }, _sum: { d150: true }, _count: { _all: true } }),
     prisma.bdDebtorRow.aggregate({ where: { snapshotId, weekPay: { gt: 0 } }, _sum: { weekPay: true }, _count: { _all: true } }),
     prisma.bdDebtorSnapshot.findUnique({ where: { id: snapshotId }, select: { statementDate: true } }),
   ])
@@ -350,18 +433,27 @@ export async function getSnapshotKpis(snapshotId: string) {
       return [lvl, { customers: g?._count._all ?? 0, balance: g?._sum.balance ?? 0, overdueAmount: g?._sum.overdueAmount ?? 0 }]
     }),
   ) as Record<RiskLevel, { customers: number; balance: number; overdueAmount: number }>
-  const overdueAmount = risk.reduce((s, g) => s + (g._sum.overdueAmount ?? 0), 0)
+  const r2 = (n: number | null | undefined) => Math.round((n ?? 0) * 100) / 100
+  const overdueAmount = r2(risk.reduce((s, g) => s + (g._sum.overdueAmount ?? 0), 0))
   const overdueCustomers = risk.filter((g) => g.riskLevel !== "CLEAR" && g.riskLevel !== "CURRENT").reduce((s, g) => s + g._count._all, 0)
-  const d150 = risk.reduce((s, g) => s + Math.max(0, g._sum.d150 ?? 0), 0)
   const followUps = followUpWeek
     ? await prisma.bdDebtorFollowUp.groupBy({ by: ["status"], where: { weekDate: followUpWeek.statementDate }, _count: { _all: true } })
     : []
   return {
     byRisk,
+    netBalance: r2(netAgg._sum.balance),
+    positiveBalance: r2(posAgg._sum.balance),
+    positiveCustomers: posAgg._count._all,
+    creditBalance: r2(credAgg._sum.balance),
+    creditCustomers: credAgg._count._all,
     overdueAmount,
     overdueCustomers,
-    critical: { customers: byRisk.CRITICAL.customers, amount: d150 },
-    weekPay: { amount: paid._sum.weekPay ?? 0, customers: paid._count._all },
+    critical: {
+      customers: posD150Agg._count._all,
+      amount: r2(posD150Agg._sum.d150),
+      netAmount: r2(netAgg._sum.d150),
+    },
+    weekPay: { amount: r2(paid._sum.weekPay), customers: paid._count._all },
     followUps: Object.fromEntries(followUps.map((f) => [f.status, f._count._all])) as Record<string, number>,
   }
 }

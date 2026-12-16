@@ -458,6 +458,37 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         </div>
 
         <div className="p-6 space-y-6">
+          {/* Line 1 Inspection Time & PIC */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-4 border-b border-slate-100">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center">
+                <Clock className="w-4 h-4 mr-1 text-slate-500" />
+                Line 1 Inspection Time
+              </label>
+              <input
+                type="text"
+                value={line1Time}
+                onChange={(e) => setLine1Time(e.target.value)}
+                placeholder="e.g. 09:30 AM"
+                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center">
+                <User className="w-4 h-4 mr-1 text-slate-500" />
+                Line 1 PIC Name
+              </label>
+              <GmpStaffSelect
+                required
+                value={line1Pic}
+                onChange={setLine1Pic}
+                legacyValue={existingLine1Pic}
+                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+              />
+            </div>
+          </div>
+
           {/* Separated Rinsing & Filling Cards (matching Line 2 card design) */}
           <div className="space-y-4">
             {/* Rinsing: Machine Status Indicator Lamp */}
@@ -520,37 +551,6 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
                   <p className="text-[11px] text-slate-400">Total days in service</p>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Line 1 PIC, Time & Remarks */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
-            <div className="space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center">
-                <Clock className="w-4 h-4 mr-1 text-slate-500" />
-                Line 1 Inspection Time
-              </label>
-              <input
-                type="text"
-                value={line1Time}
-                onChange={(e) => setLine1Time(e.target.value)}
-                placeholder="e.g. 09:30 AM"
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center">
-                <User className="w-4 h-4 mr-1 text-slate-500" />
-                Line 1 PIC Name
-              </label>
-              <GmpStaffSelect
-                required
-                value={line1Pic}
-                onChange={setLine1Pic}
-                legacyValue={existingLine1Pic}
-                className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
-              />
             </div>
           </div>
 
@@ -632,27 +632,8 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Separated Machine Status Indicator Lamps: Rinsing & Filling */}
-          <div className="space-y-4">
-            <IndicatorLampSelector
-              label="Rinsing — Machine Status Indicator Lamp"
-              radioName="line2RinsingStatusRadio"
-              value={line2RinsingStatus}
-              onChange={setLine2RinsingStatus}
-              focusRingClass="focus:ring-indigo-500"
-            />
-
-            <IndicatorLampSelector
-              label="Filling — Machine Status Indicator Lamp"
-              radioName="line2FillingStatusRadio"
-              value={line2FillingStatus}
-              onChange={setLine2FillingStatus}
-              focusRingClass="focus:ring-indigo-500"
-            />
-          </div>
-
-          {/* Line 2 PIC, Time & Remarks */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
+          {/* Line 2 Inspection Time & PIC */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-4 border-b border-slate-100">
             <div className="space-y-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center">
                 <Clock className="w-4 h-4 mr-1 text-slate-500" />
@@ -680,6 +661,25 @@ export function UVMachineForm({ userName }: UVMachineFormProps) {
                 className="w-full px-4 py-2.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
               />
             </div>
+          </div>
+
+          {/* Separated Machine Status Indicator Lamps: Rinsing & Filling */}
+          <div className="space-y-4">
+            <IndicatorLampSelector
+              label="Rinsing — Machine Status Indicator Lamp"
+              radioName="line2RinsingStatusRadio"
+              value={line2RinsingStatus}
+              onChange={setLine2RinsingStatus}
+              focusRingClass="focus:ring-indigo-500"
+            />
+
+            <IndicatorLampSelector
+              label="Filling — Machine Status Indicator Lamp"
+              radioName="line2FillingStatusRadio"
+              value={line2FillingStatus}
+              onChange={setLine2FillingStatus}
+              focusRingClass="focus:ring-indigo-500"
+            />
           </div>
 
           <div className="space-y-1.5">

@@ -420,12 +420,12 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
     [
       { content: "Filling - UV Operating Hour", styles: { fontStyle: "bold" as const } },
       { content: record.line1OperatingHours || "N/A", styles: { halign: "center" as const } },
-      { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
-      { content: record.line1Pic || "N/A", styles: { halign: "center" as const } },
-    ],
-    [
       { content: "Filling - UV Total Running Days", styles: { fontStyle: "bold" as const } },
       { content: record.line1RunningDays || "N/A", styles: { halign: "center" as const } },
+    ],
+    [
+      { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
+      { content: record.line1Pic || "N/A", styles: { halign: "center" as const } },
       { content: "Operational Remarks", styles: { fontStyle: "bold" as const } },
       { content: record.line1Remarks || "None", styles: { halign: "center" as const } },
     ],
@@ -490,12 +490,12 @@ export async function generateUVMachineSlipPdf(record: UVMachinePdfRecord): Prom
       { content: record.line2Time || "N/A", styles: { halign: "center" as const } },
     ],
     [
-      { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
-      { content: record.line2Pic || "N/A", styles: { halign: "center" as const } },
-    ],
-    [
       { content: "Total Running Hour", styles: { fontStyle: "bold" as const } },
       { content: record.line2TotalRunningHours || "N/A", styles: { halign: "center" as const } },
+    ],
+    [
+      { content: "Operator (PIC)", styles: { fontStyle: "bold" as const } },
+      { content: record.line2Pic || "N/A", styles: { halign: "center" as const } },
     ],
     [
       { content: "Operational Remarks", styles: { fontStyle: "bold" as const } },

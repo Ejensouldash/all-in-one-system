@@ -13,6 +13,7 @@ export interface UVMachineFormData {
   date: string // "YYYY-MM-DD"
 
   // LINE 1 (800ML)
+  line1RinsingStatus?: string | null // "Green Light" | "Red Light"
   line1Intensity?: string | null
   line1OperatingHours?: string | null
   line1RunningDays?: string | null
@@ -22,13 +23,28 @@ export interface UVMachineFormData {
   line1Remarks?: string | null
 
   // LINE 2 (425ML)
-  line2MachineStatus?: string | null // "Green Light" | "Red Light"
+  line2MachineStatus?: string | null // Legacy combined / derived: "Green Light" | "Red Light"
+  line2RinsingStatus?: string | null // "Green Light" | "Red Light"
+  line2FillingStatus?: string | null // "Green Light" | "Red Light"
+  line2TotalRunningHours?: string | null
   line2Time?: string | null
   line2Pic?: string | null
   line2Signature?: string | null
   line2Remarks?: string | null
 
   submissionType?: "ALL" | "LINE1" | "LINE2"
+}
+
+function deriveLine2CombinedStatus(
+  rinsing?: string | null,
+  filling?: string | null,
+  fallback?: string | null
+): string | null {
+  const r = rinsing?.trim() || null
+  const f = filling?.trim() || null
+  if (r === "Red Light" || f === "Red Light") return "Red Light"
+  if (r === "Green Light" || f === "Green Light") return "Green Light"
+  return fallback?.trim() || null
 }
 
 export interface SaveUVMachineResult {
@@ -153,12 +169,18 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         updateData.line1Intensity = data.line1Intensity?.trim() || null
         updateData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         updateData.line1RunningDays = data.line1RunningDays?.trim() || null
+        updateData.line1RinsingStatus = data.line1RinsingStatus?.trim() || null
         updateData.line1Time = data.line1Time?.trim() || null
         updateData.line1Pic = validatedLine1Pic
         if (data.line1Signature) updateData.line1Signature = data.line1Signature
         updateData.line1Remarks = data.line1Remarks?.trim() || null
       } else if (data.submissionType === "LINE2") {
-        updateData.line2MachineStatus = data.line2MachineStatus?.trim() || null
+        const l2Rinsing = data.line2RinsingStatus?.trim() || null
+        const l2Filling = data.line2FillingStatus?.trim() || null
+        updateData.line2RinsingStatus = l2Rinsing
+        updateData.line2FillingStatus = l2Filling
+        updateData.line2MachineStatus = deriveLine2CombinedStatus(l2Rinsing, l2Filling, data.line2MachineStatus)
+        updateData.line2TotalRunningHours = data.line2TotalRunningHours?.trim() || null
         updateData.line2Time = data.line2Time?.trim() || null
         updateData.line2Pic = validatedLine2Pic
         if (data.line2Signature) updateData.line2Signature = data.line2Signature
@@ -168,12 +190,18 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         updateData.line1Intensity = data.line1Intensity?.trim() || null
         updateData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         updateData.line1RunningDays = data.line1RunningDays?.trim() || null
+        updateData.line1RinsingStatus = data.line1RinsingStatus?.trim() || null
         updateData.line1Time = data.line1Time?.trim() || null
         updateData.line1Pic = validatedLine1Pic
         if (data.line1Signature) updateData.line1Signature = data.line1Signature
         updateData.line1Remarks = data.line1Remarks?.trim() || null
 
-        updateData.line2MachineStatus = data.line2MachineStatus?.trim() || null
+        const l2Rinsing = data.line2RinsingStatus?.trim() || null
+        const l2Filling = data.line2FillingStatus?.trim() || null
+        updateData.line2RinsingStatus = l2Rinsing
+        updateData.line2FillingStatus = l2Filling
+        updateData.line2MachineStatus = deriveLine2CombinedStatus(l2Rinsing, l2Filling, data.line2MachineStatus)
+        updateData.line2TotalRunningHours = data.line2TotalRunningHours?.trim() || null
         updateData.line2Time = data.line2Time?.trim() || null
         updateData.line2Pic = validatedLine2Pic
         if (data.line2Signature) updateData.line2Signature = data.line2Signature
@@ -209,12 +237,16 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         createData.line1Intensity = data.line1Intensity?.trim() || null
         createData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         createData.line1RunningDays = data.line1RunningDays?.trim() || null
+        createData.line1RinsingStatus = data.line1RinsingStatus?.trim() || null
         createData.line1Time = data.line1Time?.trim() || null
         createData.line1Pic = validatedLine1Pic
         createData.line1Signature = data.line1Signature || null
         createData.line1Remarks = data.line1Remarks?.trim() || null
 
         createData.line2MachineStatus = null
+        createData.line2RinsingStatus = null
+        createData.line2FillingStatus = null
+        createData.line2TotalRunningHours = null
         createData.line2Time = null
         createData.line2Pic = null
         createData.line2Signature = null
@@ -223,12 +255,18 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         createData.line1Intensity = null
         createData.line1OperatingHours = null
         createData.line1RunningDays = null
+        createData.line1RinsingStatus = null
         createData.line1Time = null
         createData.line1Pic = null
         createData.line1Signature = null
         createData.line1Remarks = null
 
-        createData.line2MachineStatus = data.line2MachineStatus?.trim() || null
+        const l2Rinsing = data.line2RinsingStatus?.trim() || null
+        const l2Filling = data.line2FillingStatus?.trim() || null
+        createData.line2RinsingStatus = l2Rinsing
+        createData.line2FillingStatus = l2Filling
+        createData.line2MachineStatus = deriveLine2CombinedStatus(l2Rinsing, l2Filling, data.line2MachineStatus)
+        createData.line2TotalRunningHours = data.line2TotalRunningHours?.trim() || null
         createData.line2Time = data.line2Time?.trim() || null
         createData.line2Pic = validatedLine2Pic
         createData.line2Signature = data.line2Signature || null
@@ -237,12 +275,18 @@ export async function saveUVMachineRecord(data: UVMachineFormData): Promise<Save
         createData.line1Intensity = data.line1Intensity?.trim() || null
         createData.line1OperatingHours = data.line1OperatingHours?.trim() || null
         createData.line1RunningDays = data.line1RunningDays?.trim() || null
+        createData.line1RinsingStatus = data.line1RinsingStatus?.trim() || null
         createData.line1Time = data.line1Time?.trim() || null
         createData.line1Pic = validatedLine1Pic
         createData.line1Signature = data.line1Signature || null
         createData.line1Remarks = data.line1Remarks?.trim() || null
 
-        createData.line2MachineStatus = data.line2MachineStatus?.trim() || null
+        const l2Rinsing = data.line2RinsingStatus?.trim() || null
+        const l2Filling = data.line2FillingStatus?.trim() || null
+        createData.line2RinsingStatus = l2Rinsing
+        createData.line2FillingStatus = l2Filling
+        createData.line2MachineStatus = deriveLine2CombinedStatus(l2Rinsing, l2Filling, data.line2MachineStatus)
+        createData.line2TotalRunningHours = data.line2TotalRunningHours?.trim() || null
         createData.line2Time = data.line2Time?.trim() || null
         createData.line2Pic = validatedLine2Pic
         createData.line2Signature = data.line2Signature || null
@@ -315,7 +359,11 @@ export async function getUVMachineRecords(params: UVMachineFilterParams = {}) {
         { line1Pic: { contains: q, mode: "insensitive" } },
         { line2Pic: { contains: q, mode: "insensitive" } },
         { line1Intensity: { contains: q, mode: "insensitive" } },
+        { line1RinsingStatus: { contains: q, mode: "insensitive" } },
         { line2MachineStatus: { contains: q, mode: "insensitive" } },
+        { line2RinsingStatus: { contains: q, mode: "insensitive" } },
+        { line2FillingStatus: { contains: q, mode: "insensitive" } },
+        { line2TotalRunningHours: { contains: q, mode: "insensitive" } },
         { line1Remarks: { contains: q, mode: "insensitive" } },
         { line2Remarks: { contains: q, mode: "insensitive" } },
       ]

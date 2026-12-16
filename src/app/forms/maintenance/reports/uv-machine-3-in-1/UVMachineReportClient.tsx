@@ -32,6 +32,7 @@ import { deleteUVMachineRecord } from "../../uv-machine-3-in-1/actions"
 export interface SerializedUVMachineRecord {
   id: string
   date: string
+  line1RinsingStatus: string | null
   line1Intensity: string | null
   line1OperatingHours: string | null
   line1RunningDays: string | null
@@ -41,6 +42,9 @@ export interface SerializedUVMachineRecord {
   line1Remarks: string | null
 
   line2MachineStatus: string | null
+  line2RinsingStatus: string | null
+  line2FillingStatus: string | null
+  line2TotalRunningHours: string | null
   line2Time: string | null
   line2Pic: string | null
   line2Signature: string | null
@@ -104,10 +108,15 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
         const matchL1Pic = r.line1Pic?.toLowerCase().includes(q)
         const matchL2Pic = r.line2Pic?.toLowerCase().includes(q)
         const matchIntensity = r.line1Intensity?.toLowerCase().includes(q)
-        const matchStatus = r.line2MachineStatus?.toLowerCase().includes(q)
+        const matchL1Rinsing = r.line1RinsingStatus?.toLowerCase().includes(q)
+        const matchStatus =
+          r.line2MachineStatus?.toLowerCase().includes(q) ||
+          r.line2RinsingStatus?.toLowerCase().includes(q) ||
+          r.line2FillingStatus?.toLowerCase().includes(q) ||
+          r.line2TotalRunningHours?.toLowerCase().includes(q)
         const matchL1Remarks = r.line1Remarks?.toLowerCase().includes(q)
         const matchL2Remarks = r.line2Remarks?.toLowerCase().includes(q)
-        if (!matchL1Pic && !matchL2Pic && !matchIntensity && !matchStatus && !matchL1Remarks && !matchL2Remarks) {
+        if (!matchL1Pic && !matchL2Pic && !matchIntensity && !matchL1Rinsing && !matchStatus && !matchL1Remarks && !matchL2Remarks) {
           return false
         }
       }
@@ -119,17 +128,20 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
   // Summary Metrics
   const metrics = useMemo(() => {
     const total = filteredRecords.length
-    const fullyComplete = filteredRecords.filter(
+    const hasL1 = (r: SerializedUVMachineRecord) =>
+      Boolean((r.line1RinsingStatus || r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) && r.line1Signature)
+    const hasL2 = (r: SerializedUVMachineRecord) =>
+      Boolean((r.line2RinsingStatus || r.line2FillingStatus || r.line2MachineStatus) && r.line2Signature)
+
+    const fullyComplete = filteredRecords.filter((r) => hasL1(r) && hasL2(r)).length
+    const line1Only = filteredRecords.filter((r) => hasL1(r) && !hasL2(r)).length
+    const redAlerts = filteredRecords.filter(
       (r) =>
-        Boolean((r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) && r.line1Signature) &&
-        Boolean(r.line2MachineStatus && r.line2Signature)
+        r.line1RinsingStatus === "Red Light" ||
+        r.line2RinsingStatus === "Red Light" ||
+        r.line2FillingStatus === "Red Light" ||
+        r.line2MachineStatus === "Red Light"
     ).length
-    const line1Only = filteredRecords.filter(
-      (r) =>
-        Boolean((r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) && r.line1Signature) &&
-        !Boolean(r.line2MachineStatus && r.line2Signature)
-    ).length
-    const redAlerts = filteredRecords.filter((r) => r.line2MachineStatus === "Red Light").length
 
     return { total, fullyComplete, line1Only, redAlerts }
   }, [filteredRecords])
@@ -456,11 +468,30 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                 ) : (
                   filteredRecords.map((r) => {
                     const hasLine1 = Boolean(
-                      (r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) &&
+                      (r.line1RinsingStatus || r.line1Intensity || r.line1OperatingHours || r.line1RunningDays) &&
                       r.line1Signature
                     )
-                    const hasLine2 = Boolean(r.line2MachineStatus && r.line2Signature)
+                    const hasLine2 = Boolean(
+                      (r.line2RinsingStatus || r.line2FillingStatus || r.line2MachineStatus) &&
+                      r.line2Signature
+                    )
                     const isFullyComplete = hasLine1 && hasLine2
+                    const l2Rinsing = r.line2RinsingStatus || (!r.line2FillingStatus ? r.line2MachineStatus : null)
+
+                    const renderLampBadge = (prefix: string, status: string | null) => {
+                      if (!status) return null
+                      return status === "Red Light" ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-600 mr-1 animate-pulse" />
+                          {prefix}: Red Light
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mr-1" />
+                          {prefix}: Green Light
+                        </span>
+                      )
+                    }
 
                     const d = new Date(r.date).toLocaleDateString("en-GB", {
                       day: "2-digit",
@@ -477,9 +508,12 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                         {/* Line 1 Summary */}
                         <td className="py-3.5 px-4">
                           {hasLine1 ? (
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
+                              {r.line1RinsingStatus && (
+                                <div>{renderLampBadge("Rinsing", r.line1RinsingStatus)}</div>
+                              )}
                               <div className="font-semibold text-slate-800">
-                                Intensity: <span className="font-bold text-blue-700">{r.line1Intensity || "-"}</span>
+                                Filling — Intensity: <span className="font-bold text-blue-700">{r.line1Intensity || "-"}</span>
                               </div>
                               <div className="text-[11px] text-slate-500">
                                 Run Hours: {r.line1OperatingHours || "-"} | Days: {r.line1RunningDays || "-"}
@@ -504,18 +538,16 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
 
                         {/* Line 2 Status */}
                         <td className="py-3.5 px-4">
-                          {r.line2MachineStatus ? (
-                            <div className="inline-flex items-center">
-                              {r.line2MachineStatus === "Red Light" ? (
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-200">
-                                  <span className="w-2 h-2 rounded-full bg-rose-600 mr-1.5 animate-pulse" />
-                                  Red Light
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                  <span className="w-2 h-2 rounded-full bg-emerald-600 mr-1.5" />
-                                  Green Light
-                                </span>
+                          {l2Rinsing || r.line2FillingStatus || r.line2TotalRunningHours ? (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap gap-1">
+                                {renderLampBadge("Rinsing", l2Rinsing)}
+                                {renderLampBadge("Filling", r.line2FillingStatus)}
+                              </div>
+                              {r.line2TotalRunningHours && (
+                                <div className="text-[11px] text-slate-500">
+                                  Total Run Hour: <span className="font-bold text-slate-700">{r.line2TotalRunningHours}</span>
+                                </div>
                               )}
                             </div>
                           ) : (
@@ -654,22 +686,34 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                   <div>
-                    <span className="text-slate-400 block">UV Intensity:</span>
+                    <span className="text-slate-400 block">Rinsing — Indicator Lamp:</span>
+                    <span className="font-black text-xs">
+                      {previewRecord.line1RinsingStatus === "Red Light" ? (
+                        <span className="text-rose-600">🔴 Red Light</span>
+                      ) : previewRecord.line1RinsingStatus === "Green Light" ? (
+                        <span className="text-emerald-600">🟢 Green Light</span>
+                      ) : (
+                        <span className="text-slate-500 font-bold">N/A</span>
+                      )}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Filling — UV Intensity:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line1Intensity || "N/A"}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Operating Hours:</span>
+                    <span className="text-slate-400 block">Filling — Operating Hours:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line1OperatingHours || "N/A"}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Running Days:</span>
+                    <span className="text-slate-400 block">Filling — Running Days:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line1RunningDays || "N/A"}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Inspection Time:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line1Time || "N/A"}</span>
                   </div>
-                  <div className="col-span-2">
+                  <div>
                     <span className="text-slate-400 block">PIC Officer:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line1Pic || "N/A"}</span>
                   </div>
@@ -702,12 +746,26 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                 </span>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <span className="text-slate-400 block">Machine Status Lamp:</span>
+                    <span className="text-slate-400 block">Rinsing — Indicator Lamp:</span>
                     <span className="font-black text-sm">
-                      {previewRecord.line2MachineStatus === "Red Light" ? (
+                      {(previewRecord.line2RinsingStatus || (!previewRecord.line2FillingStatus ? previewRecord.line2MachineStatus : null)) === "Red Light" ? (
                         <span className="text-rose-600">🔴 Red Light</span>
-                      ) : (
+                      ) : (previewRecord.line2RinsingStatus || (!previewRecord.line2FillingStatus ? previewRecord.line2MachineStatus : null)) === "Green Light" ? (
                         <span className="text-emerald-600">🟢 Green Light</span>
+                      ) : (
+                        <span className="text-slate-500 font-bold text-xs">N/A</span>
+                      )}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">Filling — Indicator Lamp:</span>
+                    <span className="font-black text-sm">
+                      {previewRecord.line2FillingStatus === "Red Light" ? (
+                        <span className="text-rose-600">🔴 Red Light</span>
+                      ) : previewRecord.line2FillingStatus === "Green Light" ? (
+                        <span className="text-emerald-600">🟢 Green Light</span>
+                      ) : (
+                        <span className="text-slate-500 font-bold text-xs">N/A</span>
                       )}
                     </span>
                   </div>
@@ -715,9 +773,13 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                     <span className="text-slate-400 block">Inspection Time:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line2Time || "N/A"}</span>
                   </div>
-                  <div className="col-span-2">
+                  <div>
                     <span className="text-slate-400 block">PIC Officer:</span>
                     <span className="font-bold text-slate-800">{previewRecord.line2Pic || "N/A"}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block">Total Running Hour:</span>
+                    <span className="font-bold text-slate-800">{previewRecord.line2TotalRunningHours || "N/A"}</span>
                   </div>
                 </div>
                 {previewRecord.line2Remarks && (

@@ -2333,6 +2333,7 @@ model ProductionUVMachineChecklist {
   date                DateTime
 
   // LINE 1 (800ML) - UV Sterilizer Operational Status
+  line1RinsingStatus  String?  // "Green Light" | "Red Light"
   line1Intensity      String?
   line1OperatingHours String?
   line1RunningDays    String?
@@ -2342,11 +2343,14 @@ model ProductionUVMachineChecklist {
   line1Remarks        String?
 
   // LINE 2 (425ML) - UV Machine Status
-  line2MachineStatus  String?  // "Green Light" | "Red Light"
-  line2Time           String?
-  line2Pic            String?
-  line2Signature      String?  @db.Text
-  line2Remarks        String?
+  line2MachineStatus     String?  // Legacy combined / derived: "Green Light" | "Red Light"
+  line2RinsingStatus     String?  // "Green Light" | "Red Light"
+  line2FillingStatus     String?  // "Green Light" | "Red Light"
+  line2TotalRunningHours String?
+  line2Time              String?
+  line2Pic               String?
+  line2Signature         String?  @db.Text
+  line2Remarks           String?
 
   // Verification
   verifiedBy          String?

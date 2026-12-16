@@ -2,6 +2,7 @@ import { auth } from "@/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { canCurrentUserEditFmsComplaint, getActiveFmsLocationNames } from "@/lib/fms-locations"
 import { MaintenanceNavTabs } from "@/components/forms/MaintenanceNavTabs"
 import { ServiceRequestsClient } from "./ServiceRequestsClient"
 
@@ -21,54 +22,59 @@ export default async function ServiceRequestsPage() {
 
   // Safe projections for 2nd-tier viewing:
   // Excludes financial cost breakdowns, password hashes, and internal rates
-  const tickets = await prisma.maintenanceTicket.findMany({
-    select: {
-      id: true,
-      ticketNumber: true,
-      legacyProjectId: true,
-      title: true,
-      reasonOfWork: true,
-      ticketType: true,
-      priority: true,
-      status: true,
-      location: true,
-      specificArea: true,
-      requesterName: true,
-      requesterPhone: true,
-      requesterToken: true,
-      targetStartDate: true,
-      targetDateline: true,
-      startedAt: true,
-      workCompletedAt: true,
-      closedAt: true,
-      jobSheetNumber: true,
-      createdAt: true,
-      assigneeName: true,
-      assignee: {
-        select: { id: true, name: true, email: true },
-      },
-      createdBy: {
-        select: { id: true, name: true, email: true },
-      },
-      acknowledgedBy: {
-        select: { id: true, name: true },
-      },
-      rootCause: true,
-      resolution: true,
-      photoUrl: true,
-      photos: {
-        select: {
-          id: true,
-          fileUrl: true,
-          fileName: true,
-          category: true,
-          caption: true,
-          createdAt: true,
+  const [tickets, canEditComplaint, fmsLocations] = await Promise.all([
+    prisma.maintenanceTicket.findMany({
+      select: {
+        id: true,
+        ticketNumber: true,
+        legacyProjectId: true,
+        title: true,
+        reasonOfWork: true,
+        ticketType: true,
+        priority: true,
+        status: true,
+        location: true,
+        specificArea: true,
+        requesterName: true,
+        requesterPhone: true,
+        requesterEmail: true,
+        requesterToken: true,
+        targetStartDate: true,
+        targetDateline: true,
+        startedAt: true,
+        workCompletedAt: true,
+        closedAt: true,
+        jobSheetNumber: true,
+        createdAt: true,
+        assigneeName: true,
+        assignee: {
+          select: { id: true, name: true, email: true },
+        },
+        createdBy: {
+          select: { id: true, name: true, email: true },
+        },
+        acknowledgedBy: {
+          select: { id: true, name: true },
+        },
+        rootCause: true,
+        resolution: true,
+        photoUrl: true,
+        photos: {
+          select: {
+            id: true,
+            fileUrl: true,
+            fileName: true,
+            category: true,
+            caption: true,
+            createdAt: true,
+          },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  })
+      orderBy: { createdAt: "desc" },
+    }),
+    canCurrentUserEditFmsComplaint(),
+    getActiveFmsLocationNames(),
+  ])
 
   return (
     <div className="bg-slate-50 min-h-screen pb-12">
@@ -78,6 +84,8 @@ export default async function ServiceRequestsPage() {
         <ServiceRequestsClient
           tickets={tickets}
           canManage={canManage}
+          canEditComplaint={canEditComplaint}
+          fmsLocations={fmsLocations}
           userName={session.user.name || "Employee"}
         />
       </div>

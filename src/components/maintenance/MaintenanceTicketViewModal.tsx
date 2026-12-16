@@ -15,17 +15,22 @@ import {
   ExternalLink,
   ShieldCheck,
   Building2,
-  Phone
+  Phone,
+  Edit3
 } from "lucide-react"
 import { formatMalaysiaDateTime } from "@/lib/dateTime"
 
 export function MaintenanceTicketViewModal({
   ticket,
   canManage,
+  canEditComplaint = false,
+  onEditComplaint,
   onClose,
 }: {
   ticket: any
   canManage: boolean
+  canEditComplaint?: boolean
+  onEditComplaint?: () => void
   onClose: () => void
 }) {
   const formattedLog = `BO2-MT-${ticket.ticketNumber.toString().padStart(4, "0")}`
@@ -318,6 +323,16 @@ export function MaintenanceTicketViewModal({
             >
               Close
             </button>
+            {canEditComplaint && onEditComplaint && (
+              <button
+                type="button"
+                onClick={onEditComplaint}
+                className="px-4 py-2 text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit Complaint
+              </button>
+            )}
             {canManage && (
               <a
                 href={`/forms/maintenance/tickets/${ticket.id}`}

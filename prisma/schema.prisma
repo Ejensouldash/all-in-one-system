@@ -157,6 +157,17 @@ model Location {
   assets Asset[]
 }
 
+model FmsLocation {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
 model AssetCondition {
   id           String      @id @default(uuid())
   name         String      @unique

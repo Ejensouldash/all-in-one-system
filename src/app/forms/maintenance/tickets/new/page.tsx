@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { MaintenanceTicketCreateForm } from "./MaintenanceTicketCreateForm"
 import { MaintenanceNavTabs } from "@/components/forms/MaintenanceNavTabs"
 import { getAccessInfo } from "@/lib/access"
+import { getActiveFmsLocationNames } from "@/lib/fms-locations"
 
 export const metadata = {
   title: "New Work Request | Maintenance",
@@ -12,7 +13,10 @@ export default async function NewMaintenanceTicketPage() {
   const session = await auth()
   if (!session) redirect("/login?callbackUrl=/forms/maintenance/tickets/new")
 
-  const access = await getAccessInfo()
+  const [access, fmsLocations] = await Promise.all([
+    getAccessInfo(),
+    getActiveFmsLocationNames(),
+  ])
 
   return (
     <div className="bg-slate-50 min-h-screen pb-12">
@@ -21,6 +25,7 @@ export default async function NewMaintenanceTicketPage() {
         <MaintenanceTicketCreateForm
           defaultName={session.user.name || ""}
           defaultEmail={session.user.email || ""}
+          locations={fmsLocations}
         />
       </div>
     </div>

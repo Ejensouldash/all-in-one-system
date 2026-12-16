@@ -42,6 +42,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
+import { EditMaintenanceComplaintModal } from "@/components/maintenance/EditMaintenanceComplaintModal"
 import { formatMalaysiaDateTime, formatMalaysiaDate } from "@/lib/dateTime"
 
 const CATEGORY_CONFIG: Record<string, { label: string; icon: any; color: string }> = {
@@ -84,10 +85,14 @@ export function MaintenanceWorkspace({
   ticket,
   staffList = [],
   catalogItems = [],
+  canEditComplaint = false,
+  fmsLocations,
 }: {
   ticket: any
   staffList: any[]
   catalogItems?: any[]
+  canEditComplaint?: boolean
+  fmsLocations?: string[]
 }) {
   const router = useRouter()
   const formattedLog = `BO2-MT-${ticket.ticketNumber.toString().padStart(4, "0")}`
@@ -95,6 +100,7 @@ export function MaintenanceWorkspace({
   const [isProcessing, setIsProcessing] = useState(false)
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const [copiedLink, setCopiedLink] = useState<string | null>(null)
+  const [isEditingComplaint, setIsEditingComplaint] = useState(false)
 
   // Classification Edit State
   const [selectedTicketType, setSelectedTicketType] = useState<string>(ticket.ticketType || "MECHANICAL")
@@ -470,6 +476,17 @@ export function MaintenanceWorkspace({
                 >
                   <Edit3 className="w-3 h-3" />
                   <span>{isEditingClassification ? "Close Edit" : "Edit Category & Priority"}</span>
+                </button>
+              )}
+              {canEditComplaint && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingComplaint(true)}
+                  className="text-[11px] font-bold text-amber-700 hover:text-amber-900 px-2.5 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 transition-colors inline-flex items-center gap-1 shadow-sm cursor-pointer"
+                  title="Edit user complaint details (location, description, symptoms, requester)"
+                >
+                  <Edit3 className="w-3 h-3" />
+                  <span>Edit User Complaint</span>
                 </button>
               )}
             </div>
@@ -1313,6 +1330,23 @@ export function MaintenanceWorkspace({
           ))}
         </div>
       </div>
+
+      {/* Admin Edit User Complaint Modal (iskandar@gmail.com only) */}
+      {canEditComplaint && isEditingComplaint && (
+        <EditMaintenanceComplaintModal
+          ticket={ticket}
+          locations={fmsLocations}
+          onClose={() => setIsEditingComplaint(false)}
+          onSaved={(updated) => {
+            setSelectedTicketType(updated.ticketType)
+            setSelectedPriority(updated.priority)
+            setStatusMsg({
+              type: "success",
+              text: "User complaint details updated successfully!",
+            })
+          }}
+        />
+      )}
     </div>
   )
 }

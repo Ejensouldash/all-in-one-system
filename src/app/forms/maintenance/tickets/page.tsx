@@ -2,6 +2,7 @@ import { auth } from "@/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { canCurrentUserEditFmsComplaint, getActiveFmsLocationNames } from "@/lib/fms-locations"
 import { MaintenanceTicketTable } from "@/components/maintenance/MaintenanceTicketTable"
 import { MaintenanceNavTabs } from "@/components/forms/MaintenanceNavTabs"
 import Link from "next/link"
@@ -36,52 +37,57 @@ export default async function MaintenanceTicketsPage() {
   }
 
   // Safe projections: explicitly exclude password hashes and sensitive user fields
-  const tickets = await prisma.maintenanceTicket.findMany({
-    select: {
-      id: true,
-      ticketNumber: true,
-      legacyProjectId: true,
-      title: true,
-      reasonOfWork: true,
-      ticketType: true,
-      priority: true,
-      status: true,
-      location: true,
-      specificArea: true,
-      requesterName: true,
-      requesterPhone: true,
-      requesterToken: true,
-      targetStartDate: true,
-      targetDateline: true,
-      startedAt: true,
-      workCompletedAt: true,
-      completedAt: true,
-      closedAt: true,
-      kpiStatus: true,
-      kpiResponseMins: true,
-      kpiRepairHours: true,
-      jobSheetNumber: true,
-      photoUrl: true,
-      requestPdfUrl: true,
-      requestPdfName: true,
-      photos: true,
-      createdAt: true,
-      assigneeName: true,
-      assignee: {
-        select: { id: true, name: true, email: true },
+  const [tickets, canEditComplaint, fmsLocations] = await Promise.all([
+    prisma.maintenanceTicket.findMany({
+      select: {
+        id: true,
+        ticketNumber: true,
+        legacyProjectId: true,
+        title: true,
+        reasonOfWork: true,
+        ticketType: true,
+        priority: true,
+        status: true,
+        location: true,
+        specificArea: true,
+        requesterName: true,
+        requesterPhone: true,
+        requesterEmail: true,
+        requesterToken: true,
+        targetStartDate: true,
+        targetDateline: true,
+        startedAt: true,
+        workCompletedAt: true,
+        completedAt: true,
+        closedAt: true,
+        kpiStatus: true,
+        kpiResponseMins: true,
+        kpiRepairHours: true,
+        jobSheetNumber: true,
+        photoUrl: true,
+        requestPdfUrl: true,
+        requestPdfName: true,
+        photos: true,
+        createdAt: true,
+        assigneeName: true,
+        assignee: {
+          select: { id: true, name: true, email: true },
+        },
+        createdBy: {
+          select: { id: true, name: true, email: true },
+        },
+        acknowledgedBy: {
+          select: { id: true, name: true },
+        },
+        costs: {
+          select: { amount: true },
+        },
       },
-      createdBy: {
-        select: { id: true, name: true, email: true },
-      },
-      acknowledgedBy: {
-        select: { id: true, name: true },
-      },
-      costs: {
-        select: { amount: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  })
+      orderBy: { createdAt: "desc" },
+    }),
+    canCurrentUserEditFmsComplaint(),
+    getActiveFmsLocationNames(),
+  ])
 
   // Compute metrics
   const total = tickets.length
@@ -193,7 +199,12 @@ export default async function MaintenanceTicketsPage() {
         </div>
 
         {/* Tickets Table */}
-        <MaintenanceTicketTable tickets={tickets} canManage={canManage} />
+        <MaintenanceTicketTable
+          tickets={tickets}
+          canManage={canManage}
+          canEditComplaint={canEditComplaint}
+          fmsLocations={fmsLocations}
+        />
       </div>
     </div>
   )

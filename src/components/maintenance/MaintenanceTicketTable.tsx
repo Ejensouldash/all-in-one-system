@@ -20,9 +20,11 @@ import {
   FileText,
   RotateCcw,
   DollarSign,
-  Paperclip
+  Paperclip,
+  Edit3
 } from "lucide-react"
 import { MaintenanceTicketViewModal } from "./MaintenanceTicketViewModal"
+import { EditMaintenanceComplaintModal } from "./EditMaintenanceComplaintModal"
 import { formatMalaysiaDate } from "@/lib/dateTime"
 
 function getPaginationItems(currentPage: number, totalPages: number): (number | string)[] {
@@ -44,11 +46,16 @@ function getPaginationItems(currentPage: number, totalPages: number): (number | 
 export function MaintenanceTicketTable({
   tickets,
   canManage,
+  canEditComplaint = false,
+  fmsLocations,
 }: {
   tickets: any[]
   canManage: boolean
+  canEditComplaint?: boolean
+  fmsLocations?: string[]
 }) {
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null)
+  const [editingComplaintTicket, setEditingComplaintTicket] = useState<any | null>(null)
   const [typeFilter, setTypeFilter] = useState<string>("ALL")
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [search, setSearch] = useState<string>("")
@@ -296,6 +303,16 @@ export function MaintenanceTicketTable({
                               <Wrench className="h-4 w-4" />
                             </Link>
                           )}
+                          {canEditComplaint && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingComplaintTicket(ticket)}
+                              className="p-1.5 rounded-lg text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 transition-colors cursor-pointer"
+                              title="Edit User Complaint"
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
 
@@ -492,7 +509,21 @@ export function MaintenanceTicketTable({
         <MaintenanceTicketViewModal
           ticket={selectedTicket}
           canManage={canManage}
+          canEditComplaint={canEditComplaint}
+          onEditComplaint={() => {
+            setEditingComplaintTicket(selectedTicket)
+            setSelectedTicket(null)
+          }}
           onClose={() => setSelectedTicket(null)}
+        />
+      )}
+
+      {/* Admin Edit User Complaint Modal (iskandar@gmail.com only) */}
+      {canEditComplaint && editingComplaintTicket && (
+        <EditMaintenanceComplaintModal
+          ticket={editingComplaintTicket}
+          locations={fmsLocations}
+          onClose={() => setEditingComplaintTicket(null)}
         />
       )}
     </div>

@@ -22,13 +22,17 @@ import {
   Plus,
   QrCode,
   ClipboardList,
-  Sparkles
+  Sparkles,
+  Edit3
 } from "lucide-react"
 import { MaintenanceTicketViewModal } from "@/components/maintenance/MaintenanceTicketViewModal"
+import { EditMaintenanceComplaintModal } from "@/components/maintenance/EditMaintenanceComplaintModal"
 
 interface ServiceRequestsClientProps {
   tickets: any[]
   canManage: boolean
+  canEditComplaint?: boolean
+  fmsLocations?: string[]
   userName: string
 }
 
@@ -51,9 +55,12 @@ function getPaginationItems(currentPage: number, totalPages: number): (number | 
 export function ServiceRequestsClient({
   tickets,
   canManage,
+  canEditComplaint = false,
+  fmsLocations,
   userName,
 }: ServiceRequestsClientProps) {
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null)
+  const [editingComplaintTicket, setEditingComplaintTicket] = useState<any | null>(null)
   const [typeFilter, setTypeFilter] = useState<string>("ALL")
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [searchQuery, setSearchQuery] = useState<string>("")
@@ -447,6 +454,16 @@ export function ServiceRequestsClient({
                           >
                             <Eye className="h-4 w-4" />
                           </button>
+                          {canEditComplaint && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingComplaintTicket(ticket)}
+                              className="p-1.5 rounded-lg text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 transition-colors cursor-pointer"
+                              title="Edit User Complaint"
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
 
@@ -568,12 +585,26 @@ export function ServiceRequestsClient({
         )}
       </div>
 
-      {/* Ticket Details Modal (Strictly canManage={false} for 2nd Tier) */}
+      {/* Ticket Details Modal */}
       {selectedTicket && (
         <MaintenanceTicketViewModal
           ticket={selectedTicket}
           canManage={canManage}
+          canEditComplaint={canEditComplaint}
+          onEditComplaint={() => {
+            setEditingComplaintTicket(selectedTicket)
+            setSelectedTicket(null)
+          }}
           onClose={() => setSelectedTicket(null)}
+        />
+      )}
+
+      {/* Admin Edit User Complaint Modal (iskandar@gmail.com only) */}
+      {canEditComplaint && editingComplaintTicket && (
+        <EditMaintenanceComplaintModal
+          ticket={editingComplaintTicket}
+          locations={fmsLocations}
+          onClose={() => setEditingComplaintTicket(null)}
         />
       )}
     </div>

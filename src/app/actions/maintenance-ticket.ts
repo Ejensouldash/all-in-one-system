@@ -27,6 +27,8 @@ import {
   MaintenanceTicketType 
 } from "@prisma/client"
 import { getActiveMaintenanceNotificationEmails } from "./maintenance-notifications"
+import { logUserAction } from "@/app/actions/audit"
+import { getActiveFmsLocationNames, isFmsComplaintEditorEmail } from "@/lib/fms-locations"
 import crypto from "node:crypto"
 
 function getBaseUrl(): string {
@@ -62,8 +64,9 @@ export async function extractMaintenancePdfAction(formData: FormData): Promise<{
     // Upload to private R2 storage
     const { url: pdfUrl } = await uploadMaintenancePdfToR2(buffer, file.name)
 
-    // Call Gemini AI
-    const data = await extractMaintenanceFromPdf(buffer)
+    // Call Gemini AI with current dynamic FMS plant locations
+    const fmsLocations = await getActiveFmsLocationNames()
+    const data = await extractMaintenanceFromPdf(buffer, fmsLocations)
 
     return {
       success: true,
@@ -626,6 +629,178 @@ export async function updateMaintenanceTicketClassification(id: string, formData
   } catch (err: any) {
     console.error("updateMaintenanceTicketClassification error:", err)
     return { success: false, error: err.message || "Failed to update classification." }
+  }
+}
+
+/**
+ * Edit User Complaint Details (Strictly restricted to iskandar@gmail.com only)
+ */
+export async function updateMaintenanceTicketComplaint(id: string, formData: FormData) {
+  const session = await auth()
+  if (!session?.user?.id) return { success: false, error: "Unauthorized" }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { email: true, name: true, password: true },
+  })
+
+  if (!dbUser || !dbUser.password || dbUser.password.startsWith("!DISABLED_")) {
+    return { success: false, error: "Unauthorized" }
+  }
+
+  if (!isFmsComplaintEditorEmail(dbUser.email)) {
+    return {
+      success: false,
+      error: "Unauthorized. Only iskandar@gmail.com is permitted to edit user complaints.",
+    }
+  }
+
+  const title = ((formData.get("title") as string) || "").trim()
+  const reasonOfWork = ((formData.get("reasonOfWork") as string) || "").trim()
+  const location = ((formData.get("location") as string) || "").trim()
+  const specificArea = ((formData.get("specificArea") as string) || "").trim()
+  const requesterName = ((formData.get("requesterName") as string) || "").trim()
+  const requesterPhone = ((formData.get("requesterPhone") as string) || "").trim()
+  const requesterEmail = ((formData.get("requesterEmail") as string) || "").trim()
+  const rawTicketType = ((formData.get("ticketType") as string) || "").toUpperCase()
+  const rawPriority = ((formData.get("priority") as string) || "").toUpperCase()
+
+  const validTypes: MaintenanceTicketType[] = ["MECHANICAL", "CIVIL", "ELECTRICAL", "OTHERS"]
+  const validPriorities: MaintenanceTicketPriority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"]
+
+  if (!title || !location || !requesterName || !requesterPhone) {
+    return {
+      success: false,
+      error: "Work description, plant location, requester name, and requester phone are required.",
+    }
+  }
+
+  if (
+    title.length > 500 ||
+    reasonOfWork.length > 4000 ||
+    location.length > 200 ||
+    specificArea.length > 200 ||
+    requesterName.length > 150 ||
+    requesterPhone.length > 50 ||
+    requesterEmail.length > 150
+  ) {
+    return { success: false, error: "One or more fields exceed the allowed character limit." }
+  }
+
+  const ticket = await prisma.maintenanceTicket.findUnique({
+    where: { id },
+  })
+
+  if (!ticket) return { success: false, error: "Ticket not found." }
+
+  const nextTicketType = validTypes.includes(rawTicketType as MaintenanceTicketType)
+    ? (rawTicketType as MaintenanceTicketType)
+    : ticket.ticketType
+  const nextPriority = validPriorities.includes(rawPriority as MaintenanceTicketPriority)
+    ? (rawPriority as MaintenanceTicketPriority)
+    : ticket.priority
+
+  const nextReasonOfWork = reasonOfWork || null
+  const nextSpecificArea = specificArea || null
+  const nextRequesterEmail = requesterEmail || null
+
+  const changes: string[] = []
+  if (ticket.location !== location) {
+    changes.push(`Location: "${ticket.location}" -> "${location}"`)
+  }
+  if ((ticket.specificArea || null) !== nextSpecificArea) {
+    changes.push(`Specific Area: "${ticket.specificArea || "-"}" -> "${nextSpecificArea || "-"}"`)
+  }
+  if (ticket.title !== title) {
+    changes.push(`Work Description: "${ticket.title}" -> "${title}"`)
+  }
+  if ((ticket.reasonOfWork || null) !== nextReasonOfWork) {
+    changes.push(`Reported Symptoms updated`)
+  }
+  if (ticket.ticketType !== nextTicketType) {
+    changes.push(`Category: ${ticket.ticketType} -> ${nextTicketType}`)
+  }
+  if (ticket.priority !== nextPriority) {
+    changes.push(`Priority: ${ticket.priority} -> ${nextPriority}`)
+  }
+  if (ticket.requesterName !== requesterName) {
+    changes.push(`Requester Name: "${ticket.requesterName}" -> "${requesterName}"`)
+  }
+  if (ticket.requesterPhone !== requesterPhone) {
+    changes.push(`Requester Phone: "${ticket.requesterPhone}" -> "${requesterPhone}"`)
+  }
+  if ((ticket.requesterEmail || null) !== nextRequesterEmail) {
+    changes.push(`Requester Email: "${ticket.requesterEmail || "-"}" -> "${nextRequesterEmail || "-"}"`)
+  }
+
+  if (changes.length === 0) {
+    return { success: true, unchanged: true }
+  }
+
+  const actorName = dbUser.name || session.user.name || "Iskandar"
+  const formattedLog = `BO2-MT-${ticket.ticketNumber.toString().padStart(4, "0")}`
+  const changeSummary = changes.join("; ")
+
+  try {
+    const updated = await prisma.maintenanceTicket.update({
+      where: { id },
+      data: {
+        title,
+        reasonOfWork: nextReasonOfWork,
+        location,
+        specificArea: nextSpecificArea,
+        ticketType: nextTicketType,
+        priority: nextPriority,
+        requesterName,
+        requesterPhone,
+        requesterEmail: nextRequesterEmail,
+        activityLogs: {
+          create: {
+            actorName,
+            actorRole: "SUPERADMIN",
+            action: "COMPLAINT_EDITED",
+            details: `User complaint details edited by ${actorName}: ${changeSummary}`,
+            isPublic: true,
+          },
+        },
+      },
+    })
+
+    await logUserAction(
+      "Edited FMS Complaint",
+      `Edited FMS ticket ${formattedLog}: ${changeSummary}`
+    )
+
+    // Keep cached Job Sheet PDF in sync if ticket already has one
+    if (ticket.jobSheetNumber) {
+      await generateAndSaveMaintenanceJobSheet(id).catch((pdfErr) => {
+        console.error("Non-blocking job sheet PDF refresh failed after complaint edit:", pdfErr)
+      })
+    }
+
+    revalidatePath(`/forms/maintenance/tickets/${id}`)
+    revalidatePath("/forms/maintenance/tickets")
+    revalidatePath("/forms/maintenance/tickets/service-requests")
+    revalidatePath(`/public/maintenance/track/${id}`)
+
+    return {
+      success: true,
+      ticket: {
+        id: updated.id,
+        title: updated.title,
+        reasonOfWork: updated.reasonOfWork,
+        location: updated.location,
+        specificArea: updated.specificArea,
+        ticketType: updated.ticketType,
+        priority: updated.priority,
+        requesterName: updated.requesterName,
+        requesterPhone: updated.requesterPhone,
+        requesterEmail: updated.requesterEmail,
+      },
+    }
+  } catch (err: any) {
+    console.error("updateMaintenanceTicketComplaint error:", err)
+    return { success: false, error: err.message || "Failed to update complaint details." }
   }
 }
 

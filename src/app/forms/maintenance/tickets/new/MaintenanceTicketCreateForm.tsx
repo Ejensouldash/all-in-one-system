@@ -27,6 +27,11 @@ import {
   ExternalLink
 } from "lucide-react"
 import Link from "next/link"
+import {
+  buildFmsLocationDropdownOptions,
+  findMatchingFmsLocation,
+  FMS_OTHER_LOCATION,
+} from "@/lib/fms-locations-shared"
 
 /**
  * Automatically compress photos on mobile before upload to prevent network timeouts
@@ -90,15 +95,6 @@ async function compressImageFile(file: File, maxDimension = 1600, quality = 0.82
   })
 }
 
-const LOCATIONS = [
-  "Kilang Air Rantau (KAR)",
-  "Kilang Botol Pedas (KBP) Block A",
-  "Kilang Botol Pedas (KBP) Block B",
-  "Kilang Botol Pedas (KBP) Block C",
-  "Kilang Botol Pedas (KBP) Block D",
-  "Other / Luar Kawasan",
-]
-
 interface PhotoItem {
   file: File
   previewUrl: string
@@ -121,11 +117,14 @@ function formatFileSize(bytes?: number): string {
 export function MaintenanceTicketCreateForm({
   defaultName = "",
   defaultEmail = "",
+  locations,
 }: {
   defaultName?: string
   defaultEmail?: string
+  locations?: string[]
 }) {
   const router = useRouter()
+  const locationOptions = buildFmsLocationDropdownOptions(locations)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
@@ -148,7 +147,7 @@ export function MaintenanceTicketCreateForm({
   const [requesterName, setRequesterName] = useState(defaultName)
   const [requesterPhone, setRequesterPhone] = useState("")
   const [requesterEmail, setRequesterEmail] = useState(defaultEmail)
-  const [location, setLocation] = useState<string>(LOCATIONS[0])
+  const [location, setLocation] = useState<string>(locationOptions[0])
   const [customLocation, setCustomLocation] = useState<string>("")
   
   const [photoItems, setPhotoItems] = useState<PhotoItem[]>([])
@@ -228,10 +227,12 @@ export function MaintenanceTicketCreateForm({
       if (d.requesterPhone && d.requesterPhone !== "-") setRequesterPhone(d.requesterPhone)
       if (d.requesterEmail) setRequesterEmail(d.requesterEmail)
 
-      if (LOCATIONS.includes(d.location)) {
-        setLocation(d.location)
+      const matchedLocation = findMatchingFmsLocation(d.location, locationOptions)
+      if (matchedLocation) {
+        setLocation(matchedLocation)
+        setCustomLocation("")
       } else if (d.location) {
-        setLocation("Other / Luar Kawasan")
+        setLocation(FMS_OTHER_LOCATION)
         setCustomLocation(d.location)
       }
 
@@ -288,7 +289,7 @@ export function MaintenanceTicketCreateForm({
     formData.set("requesterPhone", requesterPhone.trim())
     if (requesterEmail.trim()) formData.set("requesterEmail", requesterEmail.trim())
 
-    const finalLoc = location === "Other / Luar Kawasan" && customLocation.trim()
+    const finalLoc = location === FMS_OTHER_LOCATION && customLocation.trim()
       ? customLocation.trim()
       : location
     formData.set("location", finalLoc)
@@ -501,13 +502,13 @@ export function MaintenanceTicketCreateForm({
               onChange={(e) => setLocation(e.target.value)}
               className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
             >
-              {LOCATIONS.map((loc) => (
+              {locationOptions.map((loc) => (
                 <option key={loc} value={loc}>
                   {loc}
                 </option>
               ))}
             </select>
-            {location === "Other / Luar Kawasan" && (
+            {location === FMS_OTHER_LOCATION && (
               <input
                 type="text"
                 value={customLocation}

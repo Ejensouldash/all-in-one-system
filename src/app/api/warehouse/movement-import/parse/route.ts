@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { parseWarehouseMovementWorkbook } from "@/lib/warehouse/movement-excel-parser"
+import { resolveBatchAvailableBottles } from "@/lib/warehouse/stock-ledger-service"
 
 export const maxDuration = 60
 
@@ -44,7 +45,14 @@ export async function POST(request: NextRequest) {
 
     const [inventoryRows, existingBatch] = await Promise.all([
       prisma.inventoryBatch.findMany({
-        select: { sku: true, batchNumber: true, availableBalance: true },
+        select: {
+          sku: true,
+          batchNumber: true,
+          availableBalance: true,
+          availableBottles: true,
+          totalBottlesIn: true,
+          totalBottlesOut: true,
+        },
       }),
       prisma.warehouseMovementImportBatch.findFirst({
         where: { fileHash, status: "COMPLETED" },
@@ -59,16 +67,19 @@ export async function POST(request: NextRequest) {
       }),
     ])
 
-    const existingBalances = new Map<string, number>()
+    const existingBottlesBalances = new Map<string, number>()
     for (const inv of inventoryRows) {
-      existingBalances.set(`${inv.sku}|${inv.batchNumber}`, inv.availableBalance)
+      existingBottlesBalances.set(
+        `${inv.sku}|${inv.batchNumber}`,
+        resolveBatchAvailableBottles(inv)
+      )
     }
 
     const parsed = await parseWarehouseMovementWorkbook({
       buffer,
       fileName,
       skipAI,
-      existingBalances,
+      existingBottlesBalances,
       existingImport: existingBatch
         ? {
             id: existingBatch.id,

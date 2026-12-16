@@ -1,591 +1,730 @@
-import { randomUUID } from "node:crypto"
-import { PrismaClient, type GatePassStatus } from "@prisma/client"
+import "server-only"
+
+import { randomBytes, randomUUID } from "node:crypto"
+import type { PrismaClient } from "@prisma/client"
 import {
   buildGroupedDOsFromOutRows,
-  getSkuLabel,
   type CommitWarehouseMovementPayload,
   type CommitWarehouseMovementResult,
   type WarehouseSkuId,
 } from "./movement-excel-types"
+import { computeOpeningTopups } from "./movement-excel-parser"
+import { normalizeBatchNumber } from "./batchFormat"
+import { getBottlesPerCarton, toTotalBottles } from "./stockUnits"
+import {
+  postStockLedgerEntries,
+  recomputeInventoryBatchFromLedger,
+  resolveBatchAvailableBottles,
+  resolveDeliveryChannelType,
+  resolveOutMovementCategory,
+  type StockLedgerEntryInput,
+} from "./stock-ledger-service"
 
-/**
- * Converts a YYYY-MM-DD Malaysian date into a UTC Date at a specific MYT hour
- * (e.g., 08:00 MYT = 00:00 UTC), ensuring consistent MYT day grouping in reports.
- */
-function mytDateAt(dateISO: string, hourMyt: number, minuteMyt = 0): Date {
-  const [y, m, d] = dateISO.split("-").map(Number)
-  return new Date(Date.UTC(y, m - 1, d, hourMyt - 8, minuteMyt, 0, 0))
+function mytDateFromISO(dateISO: string, hour = 10, minute = 0): Date {
+  const safe = /^\d{4}-\d{2}-\d{2}$/.test(dateISO) ? dateISO : new Date().toISOString().slice(0, 10)
+  return new Date(`${safe}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+08:00`)
 }
 
-function compactDateKey(dateISO: string): string {
-  return dateISO.replace(/-/g, "")
+function mytDayKey(date: Date): string {
+  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+function skuLabel(sku: WarehouseSkuId): string {
+  switch (sku) {
+    case "p425_24":
+      return "Bubbles O2 425ml x 24"
+    case "p800_20":
+      return "Bubbles O2 800ml x 20"
+    case "p800_12":
+      return "Bubbles O2 800ml x 12"
+    case "p425_6":
+      return "Bubbles O2 425ml x 6"
+  }
 }
 
 export async function commitWarehouseMovementImport(
   prisma: PrismaClient,
   payload: CommitWarehouseMovementPayload,
-  actorUserId: string,
-  actorUserName: string
+  userId: string,
+  userName: string
 ): Promise<CommitWarehouseMovementResult> {
-  try {
-    // 1. Idempotency check by fileHash unless forceReimport is explicitly enabled
-    if (!payload.forceReimport) {
-      const existingBatch = await prisma.warehouseMovementImportBatch.findFirst({
-        where: {
-          fileHash: payload.fileHash,
-          status: "COMPLETED",
-        },
-        orderBy: { createdAt: "desc" },
-      })
-      if (existingBatch) {
-        return {
-          success: false,
-          error: `This Excel file (${existingBatch.fileName}) was already imported on ${existingBatch.createdAt.toISOString().slice(0, 10)}. Enable "Force Re-import" if you intentionally want to import it again.`,
-        }
-      }
+  const includedInRows = payload.inRows.filter((r) => r.included && (r.totalBottles > 0 || r.qty > 0))
+  const includedOutRows = payload.outRows.filter((r) => r.included && (r.totalBottles > 0 || r.qty > 0))
+  const skippedDuplicates =
+    payload.inRows.filter((r) => !r.included && r.isDuplicate).length +
+    payload.outRows.filter((r) => !r.included && r.isDuplicate).length
+
+  if (includedInRows.length === 0 && includedOutRows.length === 0) {
+    return {
+      success: false,
+      error: "No rows selected for import. Please include at least one IN or OUT row.",
     }
+  }
 
-    const includedInRows = payload.inRows.filter((r) => r.included && r.qty > 0 && r.batchNumber.trim())
-    const includedOutRows = payload.outRows.filter((r) => r.included && r.qty > 0 && r.batchNumber.trim())
-    const skippedDuplicates = payload.outRows.filter((r) => r.isDuplicate && !r.included).length
+  // Normalize all rows' batch numbers and exact bottle totals before committing
+  const cleanInRows = includedInRows.map((r) => {
+    const batchNumber = normalizeBatchNumber(r.batchNumber)
+    const totalBottles =
+      r.totalBottles > 0 ? r.totalBottles : toTotalBottles(r.sku, r.qty, r.qtyLooseBottles || 0).totalBottles
+    const pack = getBottlesPerCarton(r.sku)
+    return {
+      ...r,
+      batchNumber,
+      qty: Math.floor(totalBottles / pack),
+      qtyLooseBottles: totalBottles % pack,
+      totalBottles,
+    }
+  })
 
-    if (includedInRows.length === 0 && includedOutRows.length === 0) {
+  const cleanOutRows = includedOutRows.map((r) => {
+    const batchNumber = normalizeBatchNumber(r.batchNumber)
+    const totalBottles =
+      r.totalBottles > 0 ? r.totalBottles : toTotalBottles(r.sku, r.qty, r.qtyLooseBottles || 0).totalBottles
+    const pack = getBottlesPerCarton(r.sku)
+    return {
+      ...r,
+      batchNumber,
+      qty: Math.floor(totalBottles / pack),
+      qtyLooseBottles: totalBottles % pack,
+      totalBottles,
+    }
+  })
+
+  // Sort chronologically so ledger entries flow Jul -> Dec cleanly
+  cleanInRows.sort((a, b) => a.dateISO.localeCompare(b.dateISO))
+  cleanOutRows.sort((a, b) => a.dateISO.localeCompare(b.dateISO))
+
+  // Check prior completed import of identical fileHash
+  if (!payload.forceReimport) {
+    const prior = await prisma.warehouseMovementImportBatch.findFirst({
+      where: { fileHash: payload.fileHash, status: "COMPLETED" },
+      orderBy: { createdAt: "desc" },
+    })
+    if (prior) {
       return {
         success: false,
-        error: "No included IN or OUT movement rows were selected for import.",
+        error: `This exact Excel file ("${prior.fileName}") was already imported on ${prior.createdAt.toLocaleString(
+          "en-GB"
+        )}. Enable "Force Re-import" or rollback the previous batch first.`,
       }
     }
+  }
 
-    const groupedDOs = buildGroupedDOsFromOutRows(includedOutRows)
+  const groupedDOs = buildGroupedDOsFromOutRows(cleanOutRows)
 
-    // 2. Load existing ProductionTransfer records in the target month to avoid duplicating
-    // transfers that already came from Production Daily Reports (e.g. Sept 7-11).
-    const monthStartUtc = new Date(Date.UTC(payload.periodYear, payload.periodMonth - 1, 1, -8, 0, 0, 0))
-    const monthEndUtc = new Date(Date.UTC(payload.periodYear, payload.periodMonth, 1, -8, 0, 0, 0))
+  // Fetch current live inventory balances (in exact bottles)
+  const existingInvRows = await prisma.inventoryBatch.findMany({
+    select: {
+      sku: true,
+      batchNumber: true,
+      availableBalance: true,
+      availableBottles: true,
+      totalBottlesIn: true,
+      totalBottlesOut: true,
+    },
+  })
+  const existingBottlesMap = new Map<string, number>()
+  for (const inv of existingInvRows) {
+    existingBottlesMap.set(`${inv.sku}|${inv.batchNumber}`, resolveBatchAvailableBottles(inv))
+  }
 
-    const existingMonthTransfers =
-      payload.skipExistingTransfers !== false
-        ? await prisma.productionTransfer.findMany({
-            where: {
-              status: "RECEIVED",
-              receivedAt: {
-                gte: monthStartUtc,
-                lt: monthEndUtc,
-              },
-            },
-            select: {
-              sku: true,
-              batchNumber: true,
-              qtyProduced: true,
-              receivedAt: true,
-            },
-          })
-        : []
+  // Fetch existing RECEIVED ProductionTransfers to avoid duplicating already-logged Production IN rows
+  const existingTransfers = await prisma.productionTransfer.findMany({
+    where: { status: "RECEIVED" },
+    select: { sku: true, batchNumber: true, qtyProduced: true, receivedAt: true },
+  })
+  const existingTransferKeySet = new Set<string>()
+  for (const t of existingTransfers) {
+    if (!t.receivedAt) continue
+    existingTransferKeySet.add(`${mytDayKey(t.receivedAt)}|${t.sku}|${t.batchNumber}|${t.qtyProduced}`)
+  }
 
-    // Index existing transfers by (dayMYT|sku|batch|qty) to skip exact matches safely
-    const existingTransferCounts = new Map<string, number>()
-    for (const tr of existingMonthTransfers) {
-      if (!tr.receivedAt) continue
-      const mytMs = tr.receivedAt.getTime() + 8 * 3600 * 1000
-      const mytDate = new Date(mytMs).toISOString().slice(0, 10)
-      const key = `${mytDate}|${tr.sku}|${tr.batchNumber.trim().toUpperCase()}|${tr.qtyProduced}`
-      existingTransferCounts.set(key, (existingTransferCounts.get(key) || 0) + 1)
+  const inRowsToCreate: typeof cleanInRows = []
+  let inTransfersSkipped = 0
+  for (const row of cleanInRows) {
+    const key = `${row.dateISO}|${row.sku}|${row.batchNumber}|${row.qty}`
+    if (!row.isReturn && existingTransferKeySet.has(key)) {
+      inTransfersSkipped++
+      continue
     }
+    inRowsToCreate.push(row)
+  }
 
-    // Filter IN rows that are NOT already in ProductionTransfer
-    const inRowsToInsert: typeof includedInRows = []
-    let inTransfersSkippedExisting = 0
+  // Chronological exact-bottle Opening Stock shortfalls
+  const openingTopups = computeOpeningTopups({
+    inRows: inRowsToCreate,
+    outRows: cleanOutRows,
+    periodMonth: payload.periodMonth,
+    periodYear: payload.periodYear,
+    existingBottlesBalances: existingBottlesMap,
+  })
 
-    for (const r of includedInRows) {
-      const key = `${r.dateISO}|${r.sku}|${r.batchNumber.trim().toUpperCase()}|${r.qty}`
-      const existingCount = existingTransferCounts.get(key) || 0
-      if (existingCount > 0) {
-        existingTransferCounts.set(key, existingCount - 1)
-        inTransfersSkippedExisting++
-      } else {
-        inRowsToInsert.push(r)
-      }
-    }
+  // Pre-compute existing DO & GatePass daily sequence counters
+  const uniqueDateKeys = Array.from(new Set(groupedDOs.map((g) => g.dateISO.replace(/-/g, ""))))
+  const doSeqByDate = new Map<string, number>()
+  const gpSeqByDate = new Map<string, number>()
 
-    // 3. Load current InventoryBatch balances for all touched (sku, batchNumber) pairs
-    const touchedKeys = new Set<string>()
-    for (const r of inRowsToInsert) touchedKeys.add(`${r.sku}|${r.batchNumber}`)
-    for (const r of includedOutRows) touchedKeys.add(`${r.sku}|${r.batchNumber}`)
+  for (const dateKey of uniqueDateKeys) {
+    const [latestDo, latestGp] = await Promise.all([
+      prisma.distributionOrder.findFirst({
+        where: { doNumber: { startsWith: `DO-${dateKey}-` } },
+        orderBy: { doNumber: "desc" },
+        select: { doNumber: true },
+      }),
+      prisma.warehouseGatePass.findFirst({
+        where: { gatePassNo: { startsWith: `GP-${dateKey}-` } },
+        orderBy: { gatePassNo: "desc" },
+        select: { gatePassNo: true },
+      }),
+    ])
+    doSeqByDate.set(dateKey, Number(latestDo?.doNumber.slice(`DO-${dateKey}-`.length) || 0))
+    gpSeqByDate.set(dateKey, Number(latestGp?.gatePassNo.slice(`GP-${dateKey}-`.length) || 0))
+  }
 
-    const uniqueBatches = Array.from(touchedKeys).map((k) => {
-      const [sku, batchNumber] = k.split("|")
-      return { sku, batchNumber }
-    })
+  const sheetNames = payload.sheetNames?.length ? payload.sheetNames : [payload.sheetName]
 
-    const existingInventory =
-      uniqueBatches.length > 0
-        ? await prisma.inventoryBatch.findMany({
-            where: {
-              OR: uniqueBatches.map((b) => ({ sku: b.sku, batchNumber: b.batchNumber })),
-            },
-          })
-        : []
-
-    const balanceMap = new Map<string, number>()
-    for (const inv of existingInventory) {
-      balanceMap.set(`${inv.sku}|${inv.batchNumber}`, inv.availableBalance)
-    }
-
-    // Calculate net IN and OUT per (sku, batchNumber)
-    const inQtyByBatch = new Map<string, number>()
-    const outQtyByBatch = new Map<string, number>()
-    for (const r of inRowsToInsert) {
-      const k = `${r.sku}|${r.batchNumber}`
-      inQtyByBatch.set(k, (inQtyByBatch.get(k) || 0) + r.qty)
-    }
-    for (const r of includedOutRows) {
-      const k = `${r.sku}|${r.batchNumber}`
-      outQtyByBatch.set(k, (outQtyByBatch.get(k) || 0) + r.qty)
-    }
-
-    // Determine exact Opening Stock shortfalls so availableBalance NEVER goes negative
-    const topupsToApply: Array<{ sku: string; batchNumber: string; shortfall: number }> = []
-    for (const [key, outQty] of outQtyByBatch.entries()) {
-      const currentBal = balanceMap.get(key) || 0
-      const addedIn = inQtyByBatch.get(key) || 0
-      const projected = currentBal + addedIn - outQty
-      if (projected < 0) {
-        const [sku, batchNumber] = key.split("|")
-        topupsToApply.push({ sku, batchNumber, shortfall: Math.abs(projected) })
-      }
-    }
-
-    // 4. Determine next available DO and GatePass sequence numbers per date
-    const distinctDates = Array.from(new Set(groupedDOs.map((g) => g.dateISO)))
-    const doSeqByDate = new Map<string, number>()
-    const gpSeqByDate = new Map<string, number>()
-
-    for (const dateISO of distinctDates) {
-      const dayKey = compactDateKey(dateISO)
-      const [existingDOs, existingGPs] = await Promise.all([
-        prisma.distributionOrder.findMany({
-          where: { doNumber: { startsWith: `DO-${dayKey}-` } },
-          select: { doNumber: true },
-        }),
-        prisma.warehouseGatePass.findMany({
-          where: { gatePassNo: { startsWith: `GP-${dayKey}-` } },
-          select: { gatePassNo: true },
-        }),
-      ])
-
-      let maxDoSeq = 0
-      for (const d of existingDOs) {
-        const seq = parseInt(d.doNumber.split("-").pop() || "0", 10)
-        if (Number.isFinite(seq) && seq > maxDoSeq) maxDoSeq = seq
-      }
-      doSeqByDate.set(dateISO, maxDoSeq)
-
-      let maxGpSeq = 0
-      for (const gp of existingGPs) {
-        const seq = parseInt(gp.gatePassNo.split("-").pop() || "0", 10)
-        if (Number.isFinite(seq) && seq > maxGpSeq) maxGpSeq = seq
-      }
-      gpSeqByDate.set(dateISO, maxGpSeq)
-    }
-
-    // 5. Commit in clean chunks (Supabase pgBouncer-safe; avoids single massive transaction timeout)
-    // Step 5A: Bulk create ProductionTransfer (IN) rows
-    if (inRowsToInsert.length > 0) {
-      const CHUNK = 100
-      for (let i = 0; i < inRowsToInsert.length; i += CHUNK) {
-        const slice = inRowsToInsert.slice(i, i + CHUNK)
-        await prisma.productionTransfer.createMany({
-          data: slice.map((r) => ({
-            sku: r.sku,
-            batchNumber: r.batchNumber,
-            qtyProduced: r.qty,
-            status: "RECEIVED",
-            receivedById: actorUserId,
-            receivedAt: mytDateAt(r.dateISO, 9, 0),
-          })),
-        })
-      }
-    }
-
-    // Step 5B: Upsert WarehouseOpeningStock for shortfalls (bounded concurrency)
-    const BATCH_CONCURRENCY = 8
-    for (let i = 0; i < topupsToApply.length; i += BATCH_CONCURRENCY) {
-      await Promise.all(
-        topupsToApply.slice(i, i + BATCH_CONCURRENCY).map((t) =>
-          prisma.warehouseOpeningStock.upsert({
-            where: {
-              sku_batchNumber_month_year: {
-                sku: t.sku,
-                batchNumber: t.batchNumber,
-                month: payload.periodMonth,
-                year: payload.periodYear,
-              },
-            },
-            create: {
-              sku: t.sku,
-              batchNumber: t.batchNumber,
-              openingQty: t.shortfall,
-              month: payload.periodMonth,
-              year: payload.periodYear,
-              setById: actorUserId,
-            },
-            update: {
-              openingQty: { increment: t.shortfall },
-            },
-          })
-        )
-      )
-    }
-
-    // Step 5C: Upsert InventoryBatch for all IN + Opening Topups + OUT deltas
-    const topupMap = new Map<string, number>()
-    for (const t of topupsToApply) {
-      topupMap.set(`${t.sku}|${t.batchNumber}`, t.shortfall)
-    }
-
-    for (let i = 0; i < uniqueBatches.length; i += BATCH_CONCURRENCY) {
-      await Promise.all(
-        uniqueBatches.slice(i, i + BATCH_CONCURRENCY).map(({ sku, batchNumber }) => {
-          const key = `${sku}|${batchNumber}`
-          const addIn = (inQtyByBatch.get(key) || 0) + (topupMap.get(key) || 0)
-          const addOut = outQtyByBatch.get(key) || 0
-          const netDelta = addIn - addOut
-
-          return prisma.inventoryBatch.upsert({
-            where: { sku_batchNumber: { sku, batchNumber } },
-            create: {
-              sku,
-              batchNumber,
-              totalQtyIn: addIn,
-              totalQtyOut: addOut,
-              availableBalance: Math.max(0, netDelta),
-            },
-            update: {
-              totalQtyIn: { increment: addIn },
-              totalQtyOut: { increment: addOut },
-              availableBalance: { increment: netDelta },
-            },
-          })
-        })
-      )
-    }
-
-    // Step 5D: Bulk-prepare & createMany Grouped DistributionOrders, DOLineItems,
-    // TrackingEvents, WarehouseGatePasses, GatePassItems, GatePassStatusEvents & Links
-    const lifecycleChain: Array<{ from: GatePassStatus | null; to: GatePassStatus; minuteOffset: number; label: string }> = [
-      { from: null, to: "DRAFT", minuteOffset: 0, label: "GatePass initialized from Excel import" },
-      { from: "DRAFT", to: "AWAITING_CUSTOMER", minuteOffset: 5, label: "Dispatch scheduled" },
-      { from: "AWAITING_CUSTOMER", to: "CUSTOMER_SUBMITTED", minuteOffset: 10, label: "Transport details confirmed" },
-      { from: "CUSTOMER_SUBMITTED", to: "WAREHOUSE_ACKNOWLEDGED", minuteOffset: 15, label: "Warehouse acknowledged dispatch" },
-      { from: "WAREHOUSE_ACKNOWLEDGED", to: "PREPARING", minuteOffset: 25, label: "Stock picking and staging" },
-      { from: "PREPARING", to: "READY_FOR_PICKUP", minuteOffset: 40, label: "Order staged for loading" },
-      { from: "READY_FOR_PICKUP", to: "CHECKED_IN", minuteOffset: 50, label: "Vehicle checked in at security gate" },
-      { from: "CHECKED_IN", to: "LOADING", minuteOffset: 60, label: "Loading in progress" },
-      { from: "LOADING", to: "CHECKED_OUT", minuteOffset: 90, label: "Vehicle checked out with DO" },
-      { from: "CHECKED_OUT", to: "COMPLETED", minuteOffset: 180, label: "Delivery completed" },
-    ]
-
-    const doRows: Array<{
-      id: string
-      doNumber: string
-      distributionDate: Date
-      destination: string
-      distributionMethod: string
-      sponsorshipDetails: string | null
-      vehicleNo: string | null
-      driverName: string | null
-      status: "DELIVERED"
-      createdById: string
-    }> = []
-
-    const doItemRows: Array<{
-      id: string
-      distributionOrderId: string
-      sku: string
-      batchNumber: string
-      qtySent: number
-    }> = []
-
-    const trackingRows: Array<{
-      id: string
-      distributionOrderId: string
-      eventType: string
-      locationStatus: string
-      remarks: string
-      recordedById: string
-      recordedAt: Date
-    }> = []
-
-    const gpRows: Array<{
-      id: string
-      gatePassNo: string
-      status: "COMPLETED"
-      purpose: string
-      requestedPickupAt: Date
-      pickupLocation: string
-      destination: string
-      customerName: string
-      vehicleNo: string | null
-      checkedInVehicleNo: string | null
-      internalRemarks: string
-      createdById: string
-      customerSubmittedAt: Date
-      warehouseAcknowledgedAt: Date
-      readyAt: Date
-      checkedInAt: Date
-      loadingStartedAt: Date
-      loadingCompletedAt: Date
-      checkedOutAt: Date
-      completedAt: Date
-    }> = []
-
-    const gpItemRows: Array<{
-      id: string
-      gatePassId: string
-      sku: string
-      description: string
-      uom: string
-      plannedQty: number
-      actualQty: number
-      sortOrder: number
-    }> = []
-
-    const gpEventRows: Array<{
-      id: string
-      gatePassId: string
-      fromStatus: GatePassStatus | null
-      toStatus: GatePassStatus
-      actorType: "INTERNAL_USER"
-      actorUserId: string
-      actorLabel: string
-      remarks: string
-      occurredAt: Date
-    }> = []
-
-    const gpLinkRows: Array<{
-      gatePassId: string
-      distributionOrderId: string
-      isPrimary: boolean
-      linkedById: string
-      linkedAt: Date
-    }> = []
-
-    for (const group of groupedDOs) {
-      const dayKey = compactDateKey(group.dateISO)
-      const nextDoSeq = (doSeqByDate.get(group.dateISO) || 0) + 1
-      doSeqByDate.set(group.dateISO, nextDoSeq)
-      const doNumber = `DO-${dayKey}-${String(nextDoSeq).padStart(4, "0")}`
-
-      const nextGpSeq = (gpSeqByDate.get(group.dateISO) || 0) + 1
-      gpSeqByDate.set(group.dateISO, nextGpSeq)
-      const gatePassNo = `GP-${dayKey}-${String(nextGpSeq).padStart(4, "0")}`
-
-      const doId = randomUUID()
-      const gpId = randomUUID()
-      const baseTime = mytDateAt(group.dateISO, 8, 0)
-      const atMin = (mins: number) => new Date(baseTime.getTime() + mins * 60 * 1000)
-
-      const vehicleNo = group.vehicleNo || null
-      const destination = group.destination || "GENERAL DELIVERY"
-
-      doRows.push({
-        id: doId,
-        doNumber,
-        distributionDate: baseTime,
-        destination,
-        distributionMethod: group.distributionMethod,
-        sponsorshipDetails: group.sponsorshipDetails,
-        vehicleNo,
-        driverName: null,
-        status: "DELIVERED",
-        createdById: actorUserId,
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // Create Import Batch header first so every child record carries importBatchId for clean rollback
+      const importBatch = await tx.warehouseMovementImportBatch.create({
+        data: {
+          fileName: payload.fileName,
+          fileHash: payload.fileHash,
+          sheetName: payload.sheetName,
+          sheetCount: sheetNames.length,
+          sheetNamesJson: sheetNames,
+          periodMonth: payload.periodMonth,
+          periodYear: payload.periodYear,
+          inRowsCount: inRowsToCreate.length,
+          outRowsCount: cleanOutRows.length,
+          doCreatedCount: groupedDOs.length,
+          gatePassCount: groupedDOs.length,
+          openingTopupCount: openingTopups.length,
+          skippedDuplicates,
+          status: "COMPLETED",
+          importedById: userId,
+        },
       })
 
-      group.items.forEach((item, idx) => {
-        doItemRows.push({
-          id: randomUUID(),
-          distributionOrderId: doId,
-          sku: item.sku,
-          batchNumber: item.batchNumber,
-          qtySent: item.qty,
-        })
-        gpItemRows.push({
-          id: randomUUID(),
-          gatePassId: gpId,
-          sku: item.sku,
-          description: `${getSkuLabel(item.sku)} (Batch ${item.batchNumber})`,
-          uom: "CTN",
-          plannedQty: item.qty,
-          actualQty: item.qty,
-          sortOrder: idx,
-        })
-      })
+      const ledgerQueue: StockLedgerEntryInput[] = []
 
-      trackingRows.push(
-        {
-          id: randomUUID(),
-          distributionOrderId: doId,
-          eventType: "DISPATCHED",
-          locationStatus: "UNAVAILABLE",
-          remarks: `Dispatched via ${group.distributionMethod}${vehicleNo ? ` (${vehicleNo})` : ""} — Imported from ${payload.fileName}`,
-          recordedById: actorUserId,
-          recordedAt: atMin(90),
-        },
-        {
-          id: randomUUID(),
-          distributionOrderId: doId,
-          eventType: "ARRIVED",
-          locationStatus: "UNAVAILABLE",
-          remarks: `Arrived at ${destination}`,
-          recordedById: actorUserId,
-          recordedAt: atMin(150),
-        },
-        {
-          id: randomUUID(),
-          distributionOrderId: doId,
-          eventType: "DELIVERED",
-          locationStatus: "UNAVAILABLE",
-          remarks: `Delivered to ${destination}`,
-          recordedById: actorUserId,
-          recordedAt: atMin(180),
+      // 1. Seed Opening Stock shortfalls (first day of the shortfall month)
+      let openingTopupCartons = 0
+      let openingTopupBottles = 0
+      for (const topup of openingTopups) {
+        const pack = getBottlesPerCarton(topup.sku)
+        const addCartons = Math.floor(topup.shortfallBottles / pack)
+        const addLoose = topup.shortfallBottles % pack
+        openingTopupCartons += addCartons
+        openingTopupBottles += topup.shortfallBottles
+
+        const existingOs = await tx.warehouseOpeningStock.findUnique({
+          where: {
+            sku_batchNumber_month_year: {
+              sku: topup.sku,
+              batchNumber: topup.batchNumber,
+              month: topup.month,
+              year: topup.year,
+            },
+          },
+        })
+
+        let osId: string
+        if (existingOs) {
+          const updatedOs = await tx.warehouseOpeningStock.update({
+            where: { id: existingOs.id },
+            data: {
+              openingQty: { increment: addCartons },
+              openingLooseBottles: { increment: addLoose },
+              openingTotalBottles: { increment: topup.shortfallBottles },
+              setById: userId,
+            },
+          })
+          osId = updatedOs.id
+        } else {
+          const createdOs = await tx.warehouseOpeningStock.create({
+            data: {
+              sku: topup.sku,
+              batchNumber: topup.batchNumber,
+              openingQty: addCartons,
+              openingLooseBottles: addLoose,
+              openingTotalBottles: topup.shortfallBottles,
+              month: topup.month,
+              year: topup.year,
+              importBatchId: importBatch.id,
+              setById: userId,
+            },
+          })
+          osId = createdOs.id
         }
-      )
 
-      gpRows.push({
-        id: gpId,
-        gatePassNo,
-        status: "COMPLETED",
-        purpose: `Outbound Distribution (${group.distributionMethod})`,
-        requestedPickupAt: atMin(45),
-        pickupLocation: "BubblesO2 Rantau Warehouse",
-        destination,
-        customerName: destination,
-        vehicleNo,
-        checkedInVehicleNo: vehicleNo,
-        internalRemarks: `Auto-generated via Warehouse Excel AI Import (${payload.fileName}) linked to ${doNumber}`,
-        createdById: actorUserId,
-        customerSubmittedAt: atMin(10),
-        warehouseAcknowledgedAt: atMin(15),
-        readyAt: atMin(40),
-        checkedInAt: atMin(50),
-        loadingStartedAt: atMin(60),
-        loadingCompletedAt: atMin(85),
-        checkedOutAt: atMin(90),
-        completedAt: atMin(180),
-      })
-
-      for (const step of lifecycleChain) {
-        gpEventRows.push({
-          id: randomUUID(),
-          gatePassId: gpId,
-          fromStatus: step.from,
-          toStatus: step.to,
-          actorType: "INTERNAL_USER",
-          actorUserId,
-          actorLabel: actorUserName,
-          remarks: step.label,
-          occurredAt: atMin(step.minuteOffset),
+        ledgerQueue.push({
+          idempotencyKey: `IMPORT:${importBatch.id}:OPEN:${topup.sku}:${topup.batchNumber}:${topup.year}${topup.month}`,
+          movementDate: new Date(Date.UTC(topup.year, topup.month - 1, 1, 0, 0, 0)),
+          direction: "IN",
+          category: "OPENING_BALANCE",
+          sku: topup.sku,
+          batchNumber: topup.batchNumber,
+          totalBottles: topup.shortfallBottles,
+          destination: "WAREHOUSE",
+          remarks: `Auto Opening Stock (${String(topup.month).padStart(2, "0")}/${topup.year} — ${payload.fileName})`,
+          sourceType: "OPENING",
+          sourceId: osId,
+          sourceReferenceNo: `OPEN-${topup.year}${String(topup.month).padStart(2, "0")}`,
+          importBatchId: importBatch.id,
+          createdById: userId,
         })
       }
 
-      gpLinkRows.push({
-        gatePassId: gpId,
-        distributionOrderId: doId,
-        isPrimary: true,
-        linkedById: actorUserId,
-        linkedAt: atMin(40),
-      })
-    }
+      // 2. Create ProductionTransfer (non-return IN) & GoodsReturnNote (customer return IN like RETURN MYNEWS)
+      let inTransfersCreated = 0
+      let inReturnsCreated = 0
+      const transferRecordsToCreate: Array<{
+        id: string
+        sku: string
+        batchNumber: string
+        qtyProduced: number
+        status: "RECEIVED"
+        receivedById: string
+        receivedAt: Date
+        remarks: string
+        importBatchId: string
+      }> = []
 
-    const BULK_CHUNK = 250
-    const insertChunked = async <T,>(items: T[], fn: (chunk: T[]) => Promise<unknown>) => {
-      for (let i = 0; i < items.length; i += BULK_CHUNK) {
-        await fn(items.slice(i, i + BULK_CHUNK))
+      for (const row of inRowsToCreate) {
+        const receivedAt = mytDateFromISO(row.dateISO, 9, 0)
+        if (row.isReturn) {
+          const retNote = await tx.goodsReturnNote.create({
+            data: {
+              distributionOrderId: null,
+              customerName: row.remarks.replace(/^WAREHOUSE\s*\(?\s*/i, "").replace(/\)$/, "").trim() || "CUSTOMER RETURN",
+              sku: row.sku,
+              batchNumber: row.batchNumber,
+              qtyReturned: row.qty,
+              qtyLooseBottles: row.qtyLooseBottles,
+              totalBottles: row.totalBottles,
+              reason: "WRONG_PO",
+              remarks: row.remarks,
+              status: "RESTOCKED",
+              loggedAt: receivedAt,
+              restockedAt: receivedAt,
+              restockedBy: userName,
+              restockedReason: `Imported from ${payload.fileName} (${row.sheetName})`,
+            },
+          })
+          inReturnsCreated++
+
+          ledgerQueue.push({
+            idempotencyKey: `IMPORT:${importBatch.id}:IN:${row.id}`,
+            movementDate: receivedAt,
+            direction: "IN",
+            category: "CUSTOMER_RETURN_IN",
+            sku: row.sku,
+            batchNumber: row.batchNumber,
+            totalBottles: row.totalBottles,
+            destination: "WAREHOUSE",
+            remarks: row.remarks,
+            sourceType: "RETURN",
+            sourceId: retNote.id,
+            sourceReferenceNo: `RET-IMP-${retNote.id.slice(0, 6).toUpperCase()}`,
+            importBatchId: importBatch.id,
+            createdById: userId,
+          })
+        } else {
+          const transferId = randomUUID()
+          transferRecordsToCreate.push({
+            id: transferId,
+            sku: row.sku,
+            batchNumber: row.batchNumber,
+            qtyProduced: row.qty,
+            status: "RECEIVED",
+            receivedById: userId,
+            receivedAt,
+            remarks: row.remarks || "WAREHOUSE",
+            importBatchId: importBatch.id,
+          })
+          inTransfersCreated++
+
+          ledgerQueue.push({
+            idempotencyKey: `IMPORT:${importBatch.id}:IN:${row.id}`,
+            movementDate: receivedAt,
+            direction: "IN",
+            category: "PRODUCTION_TRANSFER",
+            sku: row.sku,
+            batchNumber: row.batchNumber,
+            totalBottles: row.totalBottles,
+            destination: "WAREHOUSE",
+            remarks: row.remarks || "WAREHOUSE",
+            sourceType: "TRANSFER",
+            sourceId: transferId,
+            sourceReferenceNo: `IMP-${row.sheetName}`,
+            importBatchId: importBatch.id,
+            createdById: userId,
+          })
+        }
       }
-    }
 
-    await insertChunked(doRows, (data) => prisma.distributionOrder.createMany({ data }))
-    await insertChunked(doItemRows, (data) => prisma.dOLineItem.createMany({ data }))
-    await insertChunked(trackingRows, (data) => prisma.distributionTrackingEvent.createMany({ data }))
-    await insertChunked(gpRows, (data) => prisma.warehouseGatePass.createMany({ data }))
-    await insertChunked(gpItemRows, (data) => prisma.warehouseGatePassItem.createMany({ data }))
-    await insertChunked(gpEventRows, (data) => prisma.gatePassStatusEvent.createMany({ data }))
-    await insertChunked(gpLinkRows, (data) => prisma.gatePassDeliveryOrder.createMany({ data }))
+      if (transferRecordsToCreate.length > 0) {
+        await tx.productionTransfer.createMany({ data: transferRecordsToCreate })
+      }
 
-    const dosCreated = doRows.length
-    const doLineItemsCreated = doItemRows.length
-    const gatePassesCreated = gpRows.length
-    const trackingEventsCreated = trackingRows.length
+      // 3. Bulk-prepare DistributionOrders, DOLineItems, TrackingEvents & Completed GatePasses
+      const doRowsToCreate: Array<any> = []
+      const doItemRowsToCreate: Array<any> = []
+      const trackingEventsToCreate: Array<any> = []
+      const gatePassRowsToCreate: Array<any> = []
+      const gatePassItemRowsToCreate: Array<any> = []
+      const gpTokenRowsToCreate: Array<any> = []
+      const gpStatusEventRowsToCreate: Array<any> = []
+      const gpDoLinkRowsToCreate: Array<any> = []
 
-    // 6. Compute final SKU totals & record WarehouseMovementImportBatch + AuditLog
-    const skuTotalsIn: Record<WarehouseSkuId, number> = { p425_24: 0, p800_20: 0, p800_12: 0, p425_6: 0 }
-    const skuTotalsOut: Record<WarehouseSkuId, number> = { p425_24: 0, p800_20: 0, p800_12: 0, p425_6: 0 }
-    let totalInCartons = 0
-    let totalOutCartons = 0
+      for (const group of groupedDOs) {
+        const dateKey = group.dateISO.replace(/-/g, "")
+        const nextDoSeq = (doSeqByDate.get(dateKey) || 0) + 1
+        doSeqByDate.set(dateKey, nextDoSeq)
+        const doNumber = `DO-${dateKey}-${String(nextDoSeq).padStart(4, "0")}`
 
-    for (const r of inRowsToInsert) {
-      skuTotalsIn[r.sku] += r.qty
-      totalInCartons += r.qty
-    }
-    for (const r of includedOutRows) {
-      skuTotalsOut[r.sku] += r.qty
-      totalOutCartons += r.qty
-    }
+        const nextGpSeq = (gpSeqByDate.get(dateKey) || 0) + 1
+        gpSeqByDate.set(dateKey, nextGpSeq)
+        const gatePassNo = `GP-${dateKey}-${String(nextGpSeq).padStart(4, "0")}`
 
-    const openingTopupCartons = topupsToApply.reduce((s, t) => s + t.shortfall, 0)
+        const distOrderId = randomUUID()
+        const gatePassId = randomUUID()
+        const distributionDate = mytDateFromISO(group.dateISO, 10, 0)
+        const deliveryType =
+          group.deliveryType || resolveDeliveryChannelType(group.distributionMethod, group.destination)
+        const movementCategory = resolveOutMovementCategory(group.distributionMethod, group.destination)
 
-    const summary = {
-      inTransfersCreated: inRowsToInsert.length,
-      inTransfersSkippedExisting,
-      openingTopupsApplied: topupsToApply.length,
-      openingTopupCartons,
-      dosCreated,
-      doLineItemsCreated,
-      gatePassesCreated,
-      trackingEventsCreated,
-      skippedDuplicates,
-      totalInCartons,
-      totalOutCartons,
-      skuTotalsIn,
-      skuTotalsOut,
-    }
+        doRowsToCreate.push({
+          id: distOrderId,
+          doNumber,
+          distributionDate,
+          destination: group.destination,
+          distributionMethod: group.distributionMethod,
+          movementCategory,
+          deliveryType,
+          vehicleNo: group.vehicleNo || null,
+          driverName: null,
+          sponsorshipDetails: group.distributionMethod === "Sponsorship" ? group.destination : null,
+          importBatchId: importBatch.id,
+          createdById: userId,
+          status: "DELIVERED",
+        })
 
-    const importBatch = await prisma.warehouseMovementImportBatch.create({
-      data: {
-        fileName: payload.fileName,
-        fileHash: payload.fileHash,
-        sheetName: payload.sheetName,
-        periodMonth: payload.periodMonth,
-        periodYear: payload.periodYear,
-        inRowsCount: inRowsToInsert.length,
-        outRowsCount: includedOutRows.length,
-        doCreatedCount: dosCreated,
-        gatePassCount: gatePassesCreated,
-        openingTopupCount: topupsToApply.length,
+        for (const item of group.items) {
+          const lineId = randomUUID()
+          doItemRowsToCreate.push({
+            id: lineId,
+            distributionOrderId: distOrderId,
+            sku: item.sku,
+            batchNumber: item.batchNumber,
+            qtySent: item.qty,
+            qtyLooseBottles: item.qtyLooseBottles,
+            totalBottles: item.totalBottles,
+          })
+
+          ledgerQueue.push({
+            idempotencyKey: `DO:${distOrderId}:${lineId}`,
+            movementDate: distributionDate,
+            direction: "OUT",
+            category: movementCategory,
+            sku: item.sku,
+            batchNumber: item.batchNumber,
+            qtyCartons: item.qty,
+            qtyLooseBottles: item.qtyLooseBottles,
+            totalBottles: item.totalBottles,
+            vehicleNo: group.vehicleNo || null,
+            deliveryType,
+            destination: group.destination,
+            remarks: group.destination,
+            sourceType: "DO",
+            sourceId: distOrderId,
+            sourceReferenceNo: doNumber,
+            importBatchId: importBatch.id,
+            createdById: userId,
+          })
+        }
+
+        trackingEventsToCreate.push(
+          {
+            distributionOrderId: distOrderId,
+            eventType: "DISPATCHED",
+            locationStatus: "UNAVAILABLE",
+            remarks: `Imported from ${payload.fileName} (${group.sheetName})`,
+            recordedById: userId,
+            recordedAt: mytDateFromISO(group.dateISO, 10, 15),
+          },
+          {
+            distributionOrderId: distOrderId,
+            eventType: "DELIVERED",
+            locationStatus: "UNAVAILABLE",
+            remarks: `Historical delivery imported (${group.destination})`,
+            recordedById: userId,
+            recordedAt: mytDateFromISO(group.dateISO, 15, 0),
+          }
+        )
+
+        const tCreate = mytDateFromISO(group.dateISO, 8, 30)
+        const tAck = mytDateFromISO(group.dateISO, 8, 45)
+        const tReady = mytDateFromISO(group.dateISO, 9, 0)
+        const tCheckIn = mytDateFromISO(group.dateISO, 9, 15)
+        const tLoadStart = mytDateFromISO(group.dateISO, 9, 25)
+        const tLoadEnd = mytDateFromISO(group.dateISO, 9, 55)
+        const tCheckOut = mytDateFromISO(group.dateISO, 10, 5)
+        const tComplete = mytDateFromISO(group.dateISO, 10, 10)
+
+        gatePassRowsToCreate.push({
+          id: gatePassId,
+          gatePassNo,
+          status: "COMPLETED",
+          purpose: deliveryType === "PICKUP" ? "Customer Self-Pickup" : "Outbound Delivery",
+          requestedPickupAt: distributionDate,
+          pickupLocation: "Bubbles O2 Factory Warehouse",
+          destination: group.destination,
+          customerName: group.destination,
+          plannedPalletQty: 0,
+          actualPalletQty: 0,
+          transportCompany: group.distributionMethod,
+          vehicleNo: group.vehicleNo || null,
+          checkedInVehicleNo: group.vehicleNo || null,
+          internalRemarks: `Imported from ${payload.fileName} (${group.sheetName}) [batch:${importBatch.id}]`,
+          warehouseRemarks: `Linked to ${doNumber}`,
+          createdById: userId,
+          customerSubmittedAt: tCreate,
+          warehouseAcknowledgedAt: tAck,
+          readyAt: tReady,
+          checkedInAt: tCheckIn,
+          loadingStartedAt: tLoadStart,
+          loadingCompletedAt: tLoadEnd,
+          checkedOutAt: tCheckOut,
+          completedAt: tComplete,
+        })
+
+        const skuTotals = new Map<WarehouseSkuId, number>()
+        for (const item of group.items) {
+          skuTotals.set(item.sku, (skuTotals.get(item.sku) || 0) + Math.max(1, item.qty))
+        }
+        let sortIdx = 0
+        for (const [sku, qty] of skuTotals.entries()) {
+          gatePassItemRowsToCreate.push({
+            gatePassId,
+            sku,
+            description: skuLabel(sku),
+            uom: "BOX",
+            plannedQty: qty,
+            actualQty: qty,
+            sortOrder: sortIdx++,
+          })
+        }
+
+        gpTokenRowsToCreate.push({
+          gatePassId,
+          publicCode: `GP${randomBytes(5).toString("hex").toUpperCase()}`,
+        })
+
+        gpStatusEventRowsToCreate.push(
+          {
+            gatePassId,
+            fromStatus: null,
+            toStatus: "COMPLETED",
+            actorType: "SYSTEM",
+            actorUserId: userId,
+            actorLabel: `${userName} (Excel Import)`,
+            remarks: `Historical gatepass imported for ${doNumber} (${group.sheetName})`,
+            occurredAt: tComplete,
+          }
+        )
+
+        gpDoLinkRowsToCreate.push({
+          gatePassId,
+          distributionOrderId: distOrderId,
+          isPrimary: true,
+          linkedById: userId,
+          linkedAt: tLoadEnd,
+        })
+      }
+
+      if (doRowsToCreate.length > 0) {
+        await tx.distributionOrder.createMany({ data: doRowsToCreate })
+        await tx.dOLineItem.createMany({ data: doItemRowsToCreate })
+        await tx.distributionTrackingEvent.createMany({ data: trackingEventsToCreate })
+        await tx.warehouseGatePass.createMany({ data: gatePassRowsToCreate })
+        await tx.warehouseGatePassItem.createMany({ data: gatePassItemRowsToCreate })
+        await tx.gatePassVerificationToken.createMany({ data: gpTokenRowsToCreate })
+        await tx.gatePassStatusEvent.createMany({ data: gpStatusEventRowsToCreate })
+        await tx.gatePassDeliveryOrder.createMany({ data: gpDoLinkRowsToCreate })
+      }
+
+      // 4. Post ALL entries atomically into WarehouseStockLedger & update InventoryBatch
+      const ledgerResult = await postStockLedgerEntries(tx, ledgerQueue, {
+        allowNegativeBalance: true, // Opening top-ups already cover shortfalls chronologically
+        skipAdvisoryLock: true,
+      })
+
+      const totalInCartons = inRowsToCreate.reduce((s, r) => s + r.qty, 0)
+      const totalInBottles = inRowsToCreate.reduce((s, r) => s + r.totalBottles, 0)
+      const totalOutCartons = cleanOutRows.reduce((s, r) => s + r.qty, 0)
+      const totalOutBottles = cleanOutRows.reduce((s, r) => s + r.totalBottles, 0)
+
+      const summary = {
+        inTransfersCreated,
+        inReturnsCreated,
+        inTransfersSkipped,
+        openingTopupsCreated: openingTopups.length,
+        openingTopupCartons,
+        openingTopupBottles,
+        dosCreated: groupedDOs.length,
+        doLineItemsCreated: doItemRowsToCreate.length,
+        gatePassesCreated: groupedDOs.length,
+        ledgerEntriesPosted: ledgerResult.postedCount,
+        totalInCartons,
+        totalOutCartons,
+        totalInBottles,
+        totalOutBottles,
         skippedDuplicates,
-        status: "COMPLETED",
-        summaryJson: summary,
-        importedById: actorUserId,
-      },
-    })
+      }
 
-    await prisma.auditLog.create({
-      data: {
-        userId: actorUserId,
-        userName: actorUserName,
-        action: "WAREHOUSE_EXCEL_AI_IMPORT",
-        details: `Imported ${payload.fileName} (${payload.periodYear}-${String(payload.periodMonth).padStart(2, "0")}): ${inRowsToInsert.length} IN transfers (${totalInCartons} ctn), ${dosCreated} DOs & GatePasses (${totalOutCartons} ctn), ${topupsToApply.length} opening stock auto-topups (${openingTopupCartons} ctn).`,
-      },
-    })
+      await tx.warehouseMovementImportBatch.update({
+        where: { id: importBatch.id },
+        data: { summaryJson: summary },
+      })
 
-    return {
-      success: true,
-      importBatchId: importBatch.id,
-      summary,
+      await tx.auditLog.create({
+        data: {
+          userId,
+          userName,
+          action: "WAREHOUSE_EXCEL_MOVEMENT_IMPORTED",
+          details: JSON.stringify({
+            batchId: importBatch.id,
+            fileName: payload.fileName,
+            sheetNames,
+            summary,
+          }),
+        },
+      })
+
+      return { batchId: importBatch.id, summary }
+    },
+    { maxWait: 15000, timeout: 120000 }
+  )
+
+  return {
+    success: true,
+    batchId: result.batchId,
+    summary: result.summary,
+  }
+}
+
+/**
+ * Cleanly roll back a committed WarehouseMovementImportBatch:
+ * deletes all ledger rows, DOs, linked GatePasses, ProductionTransfers, and OpeningStocks
+ * tagged with `importBatchId`, then recomputes every affected `InventoryBatch` from the ledger.
+ */
+export async function rollbackWarehouseMovementImport(
+  prisma: PrismaClient,
+  batchId: string,
+  actorId: string,
+  actorName: string
+): Promise<{ success: boolean; error?: string; affectedBatches?: number; removedLedgerEntries?: number }> {
+  try {
+    const batch = await prisma.warehouseMovementImportBatch.findUnique({
+      where: { id: batchId },
+    })
+    if (!batch) {
+      return { success: false, error: "Import batch not found." }
     }
+    if (batch.status === "ROLLED_BACK" || batch.rolledBackAt) {
+      return { success: false, error: "This import batch has already been rolled back." }
+    }
+
+    const res = await prisma.$transaction(
+      async (tx) => {
+        // 1. Collect all affected (sku, batchNumber) pairs from ledger entries before deletion
+        const ledgerRows = await tx.warehouseStockLedger.findMany({
+          where: { importBatchId: batchId },
+          select: { id: true, sku: true, batchNumber: true, sourceType: true, sourceId: true },
+        })
+        const affectedPairs = new Set<string>()
+        const returnIds: string[] = []
+        for (const r of ledgerRows) {
+          affectedPairs.add(`${r.sku}|${r.batchNumber}`)
+          if (r.sourceType === "RETURN" && r.sourceId) returnIds.push(r.sourceId)
+        }
+
+        // 2. Delete ledger entries for this batch
+        const deletedLedger = await tx.warehouseStockLedger.deleteMany({
+          where: { importBatchId: batchId },
+        })
+
+        // 3. Find and delete linked GatePasses & DOs created by this batch
+        const batchDOs = await tx.distributionOrder.findMany({
+          where: { importBatchId: batchId },
+          select: { id: true, gatePassLinks: { select: { gatePassId: true } } },
+        })
+        const gpIds = Array.from(
+          new Set(batchDOs.flatMap((d) => d.gatePassLinks.map((l) => l.gatePassId)))
+        )
+
+        if (batchDOs.length > 0) {
+          await tx.distributionOrder.deleteMany({
+            where: { importBatchId: batchId },
+          })
+        }
+        if (gpIds.length > 0) {
+          await tx.warehouseGatePass.deleteMany({
+            where: { id: { in: gpIds } },
+          })
+        }
+
+        // 4. Delete ProductionTransfers, GoodsReturnNotes, and WarehouseOpeningStocks created by this batch
+        await tx.productionTransfer.deleteMany({ where: { importBatchId: batchId } })
+        await tx.warehouseOpeningStock.deleteMany({ where: { importBatchId: batchId } })
+        if (returnIds.length > 0) {
+          await tx.goodsReturnNote.deleteMany({ where: { id: { in: returnIds } } })
+        }
+
+        // 5. Recompute every affected InventoryBatch strictly from remaining WarehouseStockLedger
+        for (const pair of affectedPairs) {
+          const [sku, batchNumber] = pair.split("|")
+          await recomputeInventoryBatchFromLedger(tx, sku, batchNumber)
+        }
+
+        // 6. Mark batch ROLLED_BACK
+        await tx.warehouseMovementImportBatch.update({
+          where: { id: batchId },
+          data: {
+            status: "ROLLED_BACK",
+            rolledBackAt: new Date(),
+            rolledBackById: actorId,
+          },
+        })
+
+        await tx.auditLog.create({
+          data: {
+            userId: actorId,
+            userName: actorName,
+            action: "WAREHOUSE_EXCEL_MOVEMENT_ROLLED_BACK",
+            details: JSON.stringify({
+              batchId,
+              fileName: batch.fileName,
+              removedLedgerEntries: deletedLedger.count,
+              affectedBatches: affectedPairs.size,
+            }),
+          },
+        })
+
+        return {
+          affectedBatches: affectedPairs.size,
+          removedLedgerEntries: deletedLedger.count,
+        }
+      },
+      { maxWait: 15000, timeout: 120000 }
+    )
+
+    return { success: true, ...res }
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to commit warehouse movement import."
-    console.error("Warehouse movement commit failed:", error)
+    const message = error instanceof Error ? error.message : "Failed to roll back import batch."
+    console.error("Rollback import error:", error)
     return { success: false, error: message }
   }
 }

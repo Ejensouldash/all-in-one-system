@@ -17,6 +17,13 @@ import {
   tokenExpiry,
 } from "@/lib/warehouse/gatepass-domain"
 import { requireWarehouseOperationAccess } from "@/lib/warehouse/operations-access"
+import { normalizeBatchNumber } from "@/lib/warehouse/batchFormat"
+import { toTotalBottles } from "@/lib/warehouse/stockUnits"
+import {
+  postStockLedgerEntries,
+  resolveDeliveryChannelType,
+  resolveOutMovementCategory,
+} from "@/lib/warehouse/stock-ledger-service"
 
 type GatePassItemInput = {
   sku?: string | null
@@ -652,10 +659,19 @@ export async function createDistributionOrderFromGatePass(input: CreateDOFromGat
     if (!gatePass.loadingCompletedAt) throw new Error("Confirm actuals and loading completed before creating DO.")
     if (gatePass.deliveryOrders.length) return { distributionOrderId: gatePass.deliveryOrders[0].distributionOrderId, alreadyCreated: true }
 
-    const requested = input.items.map((item, index) => ({
-      sku: normalizeText(item.sku, 120), batchNumber: normalizeText(item.batchNumber, 120),
-      qtySent: positiveWholeNumber(item.qtySent, `Batch ${index + 1} quantity`),
-    }))
+    const requested = input.items.map((item, index) => {
+      const sku = normalizeText(item.sku, 120)
+      const batchNumber = normalizeBatchNumber(normalizeText(item.batchNumber, 120))
+      const qtySent = positiveWholeNumber(item.qtySent, `Batch ${index + 1} quantity`)
+      const normQty = toTotalBottles(sku, qtySent, 0)
+      return {
+        sku,
+        batchNumber,
+        qtySent: normQty.qtyCartons,
+        qtyLooseBottles: normQty.qtyLooseBottles,
+        totalBottles: normQty.totalBottles,
+      }
+    })
     if (requested.some(item => !item.sku || !item.batchNumber)) throw new Error("SKU and batch are required for each DO item.")
     const bySku = new Map<string, number>()
     for (const item of requested) bySku.set(item.sku, (bySku.get(item.sku) || 0) + item.qtySent)
@@ -674,16 +690,52 @@ export async function createDistributionOrderFromGatePass(input: CreateDOFromGat
     const prefix = `DO-${dateKey}-`
     const latest = await tx.distributionOrder.findFirst({ where: { doNumber: { startsWith: prefix } }, orderBy: { doNumber: "desc" }, select: { doNumber: true } })
     const doNumber = `${prefix}${String(Number(latest?.doNumber.slice(prefix.length) || 0) + 1).padStart(4, "0")}`
-    for (const item of requested) {
-      const batch = await tx.inventoryBatch.findUnique({ where: { sku_batchNumber: { sku: item.sku, batchNumber: item.batchNumber } } })
-      if (!batch || batch.availableBalance < item.qtySent) throw new Error(`Insufficient balance for batch ${item.batchNumber}.`)
-      await tx.inventoryBatch.update({ where: { sku_batchNumber: { sku: item.sku, batchNumber: item.batchNumber } }, data: { availableBalance: { decrement: item.qtySent }, totalQtyOut: { increment: item.qtySent } } })
-    }
-    const order = await tx.distributionOrder.create({ data: {
-      doNumber, distributionDate: new Date(), destination: gatePass.destination, distributionMethod: "Gatepass",
-      vehicleNo: gatePass.vehicleNo, driverName: gatePass.driverName, createdById: access.userId, status: "SHIPPED",
-      items: { create: requested },
-    } })
+
+    const distributionDate = new Date()
+    const deliveryType = resolveDeliveryChannelType(gatePass.purpose, gatePass.destination)
+    const movementCategory = resolveOutMovementCategory(gatePass.purpose, gatePass.destination)
+    const cleanVehicle = (gatePass.checkedInVehicleNo || gatePass.vehicleNo || "").trim().toUpperCase() || null
+
+    const order = await tx.distributionOrder.create({
+      data: {
+        doNumber,
+        distributionDate,
+        destination: gatePass.destination,
+        distributionMethod: deliveryType === "PICKUP" ? "Pickup" : "Gatepass",
+        movementCategory,
+        deliveryType,
+        vehicleNo: cleanVehicle,
+        driverName: gatePass.checkedInDriverName || gatePass.driverName,
+        createdById: access.userId,
+        status: "SHIPPED",
+        items: { create: requested },
+      },
+      include: { items: true },
+    })
+
+    await postStockLedgerEntries(
+      tx,
+      order.items.map(line => ({
+        idempotencyKey: `DO:${order.id}:${line.id}`,
+        movementDate: distributionDate,
+        direction: "OUT",
+        category: movementCategory,
+        sku: line.sku,
+        batchNumber: line.batchNumber,
+        qtyCartons: line.qtySent,
+        qtyLooseBottles: line.qtyLooseBottles,
+        totalBottles: line.totalBottles,
+        vehicleNo: cleanVehicle,
+        deliveryType,
+        destination: gatePass.destination,
+        remarks: `${gatePass.customerName || gatePass.destination} (${gatePass.gatePassNo})`,
+        sourceType: "DO",
+        sourceId: order.id,
+        sourceReferenceNo: order.doNumber,
+        createdById: access.userId,
+      }))
+    )
+
     await tx.gatePassDeliveryOrder.create({ data: { gatePassId: gatePass.id, distributionOrderId: order.id, isPrimary: true, linkedById: access.userId } })
     await tx.auditLog.create({ data: { userId: access.userId, userName: access.name || "Warehouse User", action: "WAREHOUSE_GATEPASS_DO_CREATED", details: JSON.stringify({ gatePassId: gatePass.id, gatePassNo: gatePass.gatePassNo, distributionOrderId: order.id, doNumber }) } })
     return { distributionOrderId: order.id, alreadyCreated: false }

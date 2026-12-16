@@ -78,6 +78,9 @@ model User {
   createdProcurementPurchases ProcurementPurchase[]   @relation("ProcurementPurchaseCreator")
   createdProcurementPriceComparisons ProcurementPriceComparison[] @relation("ProcurementComparisonCreator")
   warehouseMovementImports    WarehouseMovementImportBatch[] @relation("WarehouseMovementImporter")
+  rolledBackMovementImports   WarehouseMovementImportBatch[] @relation("WarehouseMovementRollbacker")
+  stockLedgerEntries          WarehouseStockLedger[]         @relation("StockLedgerActor")
+  voidedDOs                   DistributionOrder[]            @relation("DOVoider")
 
   // Business Development Integrated System Relations
   assignedCustomerRegistrations CustomerRegistration[] @relation("CustomerRegistrationPic")
@@ -672,10 +675,14 @@ model ProductionTransfer {
   status        TransferStatus @default(PENDING)
   receivedById  String?
   receivedAt    DateTime?
+  remarks       String?        @db.Text
+  importBatchId String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   dailyReport   DailyReport?   @relation(fields: [dailyReportId], references: [id], onDelete: Cascade)
   receivedBy    User?          @relation("TransferReceiver", fields: [receivedById], references: [id])
+
+  @@index([importBatchId])
 }
 
 model ProductionHandover {
@@ -702,12 +709,13 @@ model ProductionHandover {
 }
 
 model HandoverItem {
-  id               String @id @default(uuid())
+  id               String  @id @default(uuid())
   handoverId       String
   category         String
   batchNo          String
-  type             String @default("Standard")
+  type             String  @default("Standard")
   totalProducedPcs Int
+  remarks          String? @db.Text
 
   // Deductions
   deductions HandoverDeduction[]
@@ -735,6 +743,9 @@ model InventoryBatch {
   totalQtyIn       Int      @default(0)
   totalQtyOut      Int      @default(0)
   availableBalance Int      @default(0)
+  totalBottlesIn   Int      @default(0)
+  totalBottlesOut  Int      @default(0)
+  availableBottles Int      @default(0)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -749,6 +760,13 @@ model DistributionOrder {
   vehicleNo          String?
   driverName         String?
   status             DOStatus                    @default(PREPARING)
+  movementCategory   StockMovementCategory       @default(SALES_DELIVERY_OUT)
+  deliveryType       DeliveryChannelType         @default(DELIVERY)
+  salesOrderId       String?
+  importBatchId      String?
+  voidedAt           DateTime?
+  voidReason         String?                     @db.Text
+  voidedById         String?
   createdById        String
   createdAt          DateTime                    @default(now())
   updatedAt          DateTime                    @updatedAt
@@ -756,12 +774,18 @@ model DistributionOrder {
   distributionMethod String
   items              DOLineItem[]
   createdBy          User                        @relation("DOCreator", fields: [createdById], references: [id])
+  voidedBy           User?                       @relation("DOVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+  salesOrder         SalesOrder?                 @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   returns            GoodsReturnNote[]
   trackingEvents     DistributionTrackingEvent[]
   gatePassLinks      GatePassDeliveryOrder[]
   palletTransfers    PalletTransfer[]
   physicalPallets    PhysicalPallet[] @relation("CurrentPalletDO")
   physicalPalletEvents PhysicalPalletEvent[]
+
+  @@index([salesOrderId])
+  @@index([importBatchId])
+  @@index([distributionDate, status])
 }
 
 // Append-only delivery milestones. These records enrich warehouse traceability without changing
@@ -791,37 +815,47 @@ model DOLineItem {
   sku                 String
   batchNumber         String
   qtySent             Int
+  qtyLooseBottles     Int               @default(0)
+  totalBottles        Int               @default(0)
   distributionOrder   DistributionOrder @relation(fields: [distributionOrderId], references: [id], onDelete: Cascade)
 }
 
 model GoodsReturnNote {
-  id                  String            @id @default(uuid())
-  distributionOrderId String
+  id                  String             @id @default(uuid())
+  distributionOrderId String?
+  customerName        String?
   sku                 String
   batchNumber         String
   qtyReturned         Int
+  qtyLooseBottles     Int                @default(0)
+  totalBottles        Int                @default(0)
   reason              ReturnReason
-  status              ReturnStatus      @default(QUARANTINE)
-  loggedAt            DateTime          @default(now())
+  remarks             String?            @db.Text
+  status              ReturnStatus       @default(QUARANTINE)
+  loggedAt            DateTime           @default(now())
   restockedAt         DateTime?
   restockedBy         String?
   restockedSignature  String?
   restockedReason     String?
-  distributionOrder   DistributionOrder @relation(fields: [distributionOrderId], references: [id], onDelete: Cascade)
+  distributionOrder   DistributionOrder? @relation(fields: [distributionOrderId], references: [id], onDelete: SetNull)
 }
 
 model WarehouseOpeningStock {
-  id          String   @id @default(uuid())
-  batchNumber String
-  sku         String
-  openingQty  Int
-  month       Int
-  year        Int
-  setById     String
-  createdAt   DateTime @default(now())
-  setBy       User     @relation("OpeningStockSetter", fields: [setById], references: [id])
+  id                  String   @id @default(uuid())
+  batchNumber         String
+  sku                 String
+  openingQty          Int
+  openingLooseBottles Int      @default(0)
+  openingTotalBottles Int      @default(0)
+  month               Int
+  year                Int
+  importBatchId       String?
+  setById             String
+  createdAt           DateTime @default(now())
+  setBy               User     @relation("OpeningStockSetter", fields: [setById], references: [id])
 
   @@unique([sku, batchNumber, month, year])
+  @@index([importBatchId])
 }
 
 enum Role {
@@ -3131,10 +3165,11 @@ model SalesOrder {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  customer       Customer             @relation(fields: [customerId], references: [id])
-  sourceDocument SalesDocumentIntake? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
-  createdBy      User                 @relation("SalesOrderCreator", fields: [createdById], references: [id])
-  items          SalesOrderLineItem[]
+  customer           Customer             @relation(fields: [customerId], references: [id])
+  sourceDocument     SalesDocumentIntake? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
+  createdBy          User                 @relation("SalesOrderCreator", fields: [createdById], references: [id])
+  items              SalesOrderLineItem[]
+  distributionOrders DistributionOrder[]
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -4026,25 +4061,97 @@ model ProductHoldReleaseAudit {
   @@index([recordId, createdAt])
 }
 
+enum StockDirection {
+  IN
+  OUT
+}
+
+enum StockMovementCategory {
+  OPENING_BALANCE
+  PRODUCTION_HANDOVER
+  PRODUCTION_TRANSFER
+  CUSTOMER_RETURN_IN
+  SALES_DELIVERY_OUT
+  COURIER_OUT
+  SELF_PICKUP_OUT
+  STAFF_PURCHASE_OUT
+  QC_SAMPLE_OUT
+  SPONSORSHIP_OUT
+  REPLACEMENT_OUT
+  DAMAGE_WRITEOFF_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  REVERSAL_IN
+  REVERSAL_OUT
+}
+
+enum DeliveryChannelType {
+  DELIVERY
+  PICKUP
+  COURIER
+  INTERNAL
+}
+
+model WarehouseStockLedger {
+  id                String                        @id @default(uuid())
+  idempotencyKey    String                        @unique
+  movementDate      DateTime
+  direction         StockDirection
+  category          StockMovementCategory
+  sku               String
+  batchNumber       String
+  qtyCartons        Int                           @default(0)
+  qtyLooseBottles   Int                           @default(0)
+  totalBottles      Int
+  signedBottles     Int
+  vehicleNo         String?
+  deliveryType      DeliveryChannelType?
+  destination       String?
+  remarks           String?                       @db.Text
+  sourceType        String
+  sourceId          String?
+  sourceReferenceNo String?
+  importBatchId     String?
+  reversedEntryId   String?                       @unique
+  isVoided          Boolean                       @default(false)
+  createdById       String
+  createdAt         DateTime                      @default(now())
+
+  createdBy   User                          @relation("StockLedgerActor", fields: [createdById], references: [id])
+  importBatch WarehouseMovementImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  @@index([movementDate, direction])
+  @@index([sku, batchNumber, movementDate])
+  @@index([sourceType, sourceId])
+  @@index([importBatchId])
+  @@index([category, movementDate])
+}
+
 model WarehouseMovementImportBatch {
-  id                String   @id @default(uuid())
+  id                String    @id @default(uuid())
   fileName          String
   fileHash          String
   sheetName         String
+  sheetCount        Int       @default(1)
+  sheetNamesJson    Json?
   periodMonth       Int
   periodYear        Int
-  inRowsCount       Int      @default(0)
-  outRowsCount      Int      @default(0)
-  doCreatedCount    Int      @default(0)
-  gatePassCount     Int      @default(0)
-  openingTopupCount Int      @default(0)
-  skippedDuplicates Int      @default(0)
-  status            String   @default("COMPLETED")
+  inRowsCount       Int       @default(0)
+  outRowsCount      Int       @default(0)
+  doCreatedCount    Int       @default(0)
+  gatePassCount     Int       @default(0)
+  openingTopupCount Int       @default(0)
+  skippedDuplicates Int       @default(0)
+  status            String    @default("COMPLETED")
   summaryJson       Json?
+  rolledBackAt      DateTime?
+  rolledBackById    String?
   importedById      String
-  createdAt         DateTime @default(now())
+  createdAt         DateTime  @default(now())
 
-  importedBy User @relation("WarehouseMovementImporter", fields: [importedById], references: [id])
+  importedBy    User                   @relation("WarehouseMovementImporter", fields: [importedById], references: [id])
+  rolledBackBy  User?                  @relation("WarehouseMovementRollbacker", fields: [rolledBackById], references: [id], onDelete: SetNull)
+  ledgerEntries WarehouseStockLedger[]
 
   @@index([fileHash])
   @@index([periodYear, periodMonth])

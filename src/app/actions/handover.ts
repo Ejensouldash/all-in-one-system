@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache"
 import { randomBytes } from "crypto"
 import { logUserAction } from "./audit"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { normalizeBatchNumber } from "@/lib/warehouse/batchFormat"
+import { postStockLedgerEntries } from "@/lib/warehouse/stock-ledger-service"
 
 // Fetch daily reports that are approved and don't have a handover yet
 export async function getEligibleDailyReports() {
@@ -79,8 +81,9 @@ export async function createHandover(data: any) {
         items: {
           create: data.items.map((item: any) => ({
             category: item.category,
-            batchNo: item.batchNo,
-            type: item.type,
+            batchNo: normalizeBatchNumber(item.batchNo),
+            type: item.type || "Standard",
+            remarks: item.remarks ? String(item.remarks).trim() : null,
             totalProducedPcs: Number(item.totalProducedPcs),
             netToWarehousePcs: Number(item.netToWarehousePcs),
             deductions: item.deductions?.length > 0 ? {
@@ -149,83 +152,110 @@ export async function getHandover(id: string) {
 
 export async function receiveHandover(id: string, signature: string, receiverId: string) {
   try {
-    const handover = await prisma.productionHandover.findUnique({
-      where: { id },
-      include: { items: true }
-    })
-    if (!handover) throw new Error("Handover not found")
+    const access = await getAccessInfo()
+    const effectiveReceiverId = access?.userId || receiverId
 
-    // 1. Update Handover Status
-    await prisma.productionHandover.update({
-      where: { id },
-      data: {
-        status: 'RECEIVED',
-        warehouseStaffId: receiverId,
-        warehouseSign: signature
+    const result = await prisma.$transaction(async (tx) => {
+      // Prevent double-receive race conditions on rapid double-clicks
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`handover-receive:${id}`}))`
+
+      const handover = await tx.productionHandover.findUnique({
+        where: { id },
+        include: { items: true }
+      })
+      if (!handover) throw new Error("Handover not found")
+
+      // Idempotency guard: if already received/acknowledged, do NOT re-post stock
+      if (handover.status === "RECEIVED" || handover.status === "ACKNOWLEDGED") {
+        return { alreadyReceived: true }
       }
-    })
 
-    // Fetch receiver details for accurate audit in TransferIn
-    const receiver = await prisma.user.findUnique({
-      where: { id: receiverId },
-      select: { name: true }
-    })
-    const receiverName = receiver?.name || 'System (Auto Handover)'
+      // 1. Update Handover Status
+      await tx.productionHandover.update({
+        where: { id },
+        data: {
+          status: "RECEIVED",
+          warehouseStaffId: effectiveReceiverId,
+          warehouseSign: signature
+        }
+      })
 
-    // 2. Automatically create TransferIn Record (Warehouse Receiving)
-    const doNumber = `DO-${handover.handoverNumber.replace('HO-', '')}`
-    const transferIn = await prisma.transferIn.create({
-      data: {
-        doNumber,
-        // The handover date is the production day the user chose, which can be backdated.
-        // The warehouse record follows it, not the day the warehouse signs.
-        receiveDate: handover.date,
-        // Malaysia time as HH:mm, the format shift matching in daily reports parses.
-        receiveTime: new Date().toLocaleTimeString("en-GB", {
-          timeZone: "Asia/Kuala_Lumpur",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }),
-        receiverName,
-        items: {
-          create: handover.items
-            .filter(item => item.netToWarehousePcs > 0)
-            .map(item => {
-              return {
+      // Fetch receiver details for accurate audit in TransferIn
+      const receiver = await tx.user.findUnique({
+        where: { id: effectiveReceiverId },
+        select: { name: true }
+      })
+      const receiverName = receiver?.name || "System (Auto Handover)"
+
+      const netItems = handover.items.filter((item) => item.netToWarehousePcs > 0)
+
+      // 2. Automatically create TransferIn Record (Warehouse Receiving) — skip if already exists
+      const doNumber = `DO-${handover.handoverNumber.replace("HO-", "")}`
+      const existingTransferIn = await tx.transferIn.findFirst({
+        where: { doNumber },
+        select: { id: true }
+      })
+      if (!existingTransferIn && netItems.length > 0) {
+        await tx.transferIn.create({
+          data: {
+            doNumber,
+            // The handover date is the production day the user chose, which can be backdated.
+            // The warehouse record follows it, not the day the warehouse signs.
+            receiveDate: handover.date,
+            // Malaysia time as HH:mm, the format shift matching in daily reports parses.
+            receiveTime: new Date().toLocaleTimeString("en-GB", {
+              timeZone: "Asia/Kuala_Lumpur",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            }),
+            receiverName,
+            items: {
+              create: netItems.map((item) => ({
                 category: item.category,
-                batchNo: item.batchNo,
+                batchNo: normalizeBatchNumber(item.batchNo),
                 bags: 1,
                 mult: item.netToWarehousePcs
-              }
-            })
-        }
-      }
-    })
-
-    // 3. Update InventoryBatch
-    for (const item of handover.items) {
-      if (item.netToWarehousePcs > 0) {
-        await prisma.inventoryBatch.upsert({
-          where: { sku_batchNumber: { sku: item.category, batchNumber: item.batchNo } },
-          update: {
-            totalQtyIn: { increment: item.netToWarehousePcs },
-            availableBalance: { increment: item.netToWarehousePcs }
-          },
-          create: {
-            batchNumber: item.batchNo,
-            sku: item.category,
-            totalQtyIn: item.netToWarehousePcs,
-            availableBalance: item.netToWarehousePcs
+              }))
+            }
           }
         })
       }
-    }
+
+      // 3. Post immutable Stock IN entries to WarehouseStockLedger & atomically update InventoryBatch
+      if (netItems.length > 0) {
+        await postStockLedgerEntries(
+          tx,
+          netItems.map((item) => ({
+            idempotencyKey: `HANDOVER:${handover.id}:${item.id}`,
+            movementDate: handover.date,
+            direction: "IN",
+            category: "PRODUCTION_HANDOVER",
+            sku: item.category,
+            batchNumber: normalizeBatchNumber(item.batchNo),
+            qtyCartons: item.netToWarehousePcs,
+            qtyLooseBottles: 0,
+            destination: "WAREHOUSE",
+            remarks: item.remarks || (item.type && item.type !== "Standard" ? item.type : "WAREHOUSE"),
+            sourceType: "HANDOVER",
+            sourceId: handover.id,
+            sourceReferenceNo: handover.handoverNumber,
+            createdById: effectiveReceiverId,
+          }))
+        )
+      }
+
+      return { alreadyReceived: false }
+    })
 
     revalidatePath("/forms/warehouse")
+    revalidatePath("/forms/warehouse/dashboard")
+    revalidatePath("/forms/warehouse/overview")
+    revalidatePath("/forms/warehouse/reports/monthly")
+    revalidatePath("/forms/warehouse/reports/balancing")
     revalidatePath("/forms/production")
-    
-    return { success: true }
+
+    return { success: true, alreadyReceived: result.alreadyReceived }
   } catch (error: any) {
     console.error("Error receiving handover:", error)
     return { success: false, error: error.message }

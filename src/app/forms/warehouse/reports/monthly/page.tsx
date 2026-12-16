@@ -170,10 +170,10 @@ export default function MonthlyReportPage() {
                   <td className="border border-black p-2 text-center font-bold uppercase">{skuLabels[row.sku] || row.sku}</td>
                   <td className="border border-black p-2 text-center font-bold uppercase">{row.batchNumber}</td>
                   <td className="border border-black p-2 text-center">{row.productionDate}</td>
-                  <td className="border border-black p-2 text-center font-bold">{row.balanceOpening}</td>
-                  <td className="border border-black p-2 text-center font-bold text-emerald-600">+{row.transferIn}</td>
-                  <td className="border border-black p-2 text-center font-bold text-red-600">-{row.transferOut}</td>
-                  <td className="border border-black p-2 text-center font-bold text-lg">{row.balanceCarryForward}</td>
+                  <td className="border border-black p-2 text-center font-bold">{row.balanceOpeningDisplay || row.balanceOpening}</td>
+                  <td className="border border-black p-2 text-center font-bold text-emerald-600">+{row.transferInDisplay || row.transferIn}</td>
+                  <td className="border border-black p-2 text-center font-bold text-red-600">-{row.transferOutDisplay || row.transferOut}</td>
+                  <td className="border border-black p-2 text-center font-bold text-lg">{row.balanceCarryForwardDisplay || row.balanceCarryForward}</td>
                   <td className="border border-black p-2 text-center">{row.preparedBy}</td>
                 </tr>
               ))}

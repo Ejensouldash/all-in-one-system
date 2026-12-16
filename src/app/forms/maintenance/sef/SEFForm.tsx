@@ -18,6 +18,17 @@ const DEFAULT_PRODUCT_OPTIONS = [
   "425 ML X 6",
 ]
 
+const DEFAULT_SAMPLE_COUNT = 3
+const MAX_SAMPLE_COUNT = 200
+
+function parseSampleCount(sampleQuantity: string): number | null {
+  const match = sampleQuantity.match(/\d+/)
+  if (!match) return null
+  const parsed = parseInt(match[0], 10)
+  if (!Number.isFinite(parsed) || parsed < 1) return null
+  return Math.min(parsed, MAX_SAMPLE_COUNT)
+}
+
 function createInitialSample(sampleNo: number): SampleEvaluation {
   return {
     sampleNo,
@@ -27,19 +38,26 @@ function createInitialSample(sampleNo: number): SampleEvaluation {
   }
 }
 
+function resizeSamples(existing: SampleEvaluation[], targetCount: number): SampleEvaluation[] {
+  const safeCount = Math.max(1, Math.min(targetCount, MAX_SAMPLE_COUNT))
+  return Array.from({ length: safeCount }, (_, idx) => {
+    const prev = existing[idx]
+    if (prev) {
+      return prev.sampleNo === idx + 1 ? prev : { ...prev, sampleNo: idx + 1 }
+    }
+    return createInitialSample(idx + 1)
+  })
+}
+
 function createInitialBatch(index: number = 0, defaultDate: string): BatchRecord & { samples: SampleEvaluation[], overallResult: OverallResult, action: QCAction } {
   return {
     batchNo: "",
     productSize: DEFAULT_PRODUCT_OPTIONS[index % DEFAULT_PRODUCT_OPTIONS.length],
-    sampleQuantity: "3 BOTTLES",
+    sampleQuantity: `${DEFAULT_SAMPLE_COUNT} BOTTLES`,
     productionDate: defaultDate,
     evaluationDate: defaultDate,
     hold72HoursCompleted: true,
-    samples: [
-      createInitialSample(1),
-      createInitialSample(2),
-      createInitialSample(3),
-    ],
+    samples: Array.from({ length: DEFAULT_SAMPLE_COUNT }, (_, i) => createInitialSample(i + 1)),
     overallResult: "PASS",
     action: "RECOMMEND_QA_RELEASE",
   }
@@ -67,7 +85,19 @@ export function SEFForm({ userName }: { userName: string }) {
       if (v.date) setDate(v.date)
       if (v.checkedBy !== undefined) setCheckedBy(v.checkedBy || "")
       if (v.remarks !== undefined) setRemarks(v.remarks)
-      if (v.batches && Array.isArray(v.batches)) setBatches(v.batches)
+      if (v.batches && Array.isArray(v.batches)) {
+        setBatches(
+          v.batches.map((b: BatchEvaluation) => {
+            const parsedCount = parseSampleCount(b.sampleQuantity || "")
+            const existingSamples = Array.isArray(b.samples) ? b.samples : []
+            const targetCount = parsedCount ?? (existingSamples.length > 0 ? existingSamples.length : DEFAULT_SAMPLE_COUNT)
+            return {
+              ...b,
+              samples: resizeSamples(existingSamples, targetCount),
+            }
+          })
+        )
+      }
     },
   })
 
@@ -93,6 +123,26 @@ export function SEFForm({ userName }: { userName: string }) {
       if (idx !== batchIndex) return b
 
       const updated = { ...b, [field]: value }
+
+      // Sync Table 2 sample rows with Sample Quantity entered in Table 1
+      if (field === "sampleQuantity") {
+        const parsedCount = parseSampleCount(String(value))
+        if (parsedCount !== null) {
+          const prevHadAbnormal = b.samples.some(
+            s => s.appearance === "ABNORMAL" || s.odour === "ABNORMAL" || s.taste === "ABNORMAL"
+          )
+          const nextSamples = resizeSamples(b.samples, parsedCount)
+          updated.samples = nextSamples
+
+          const nextHasAbnormal = nextSamples.some(
+            s => s.appearance === "ABNORMAL" || s.odour === "ABNORMAL" || s.taste === "ABNORMAL"
+          )
+          if (prevHadAbnormal && !nextHasAbnormal && updated.hold72HoursCompleted) {
+            updated.overallResult = "PASS"
+            updated.action = "RECOMMEND_QA_RELEASE"
+          }
+        }
+      }
 
       // 72-Hour Hold Safety Rule: If hold is not completed, enforce QC HOLD
       if (field === "hold72HoursCompleted" && value === false) {
@@ -505,6 +555,7 @@ export function SEFForm({ userName }: { userName: string }) {
 
                     return batch.samples.map((sample, sampleIdx) => {
                       const isFirstRow = sampleIdx === 0
+                      const sampleRowSpan = Math.max(1, batch.samples.length)
                       const isTasteLocked = sample.appearance === "ABNORMAL" || sample.odour === "ABNORMAL"
 
                       return (
@@ -514,10 +565,10 @@ export function SEFForm({ userName }: { userName: string }) {
                             isFirstRow && batchIdx > 0 ? "border-t-2 border-slate-300" : ""
                           }`}
                         >
-                          {/* Batch No (Rowspan 3) */}
+                          {/* Batch No (Rowspan dynamic per batch) */}
                           {isFirstRow && (
                             <td
-                              rowSpan={3}
+                              rowSpan={sampleRowSpan}
                               className="px-4 py-3 font-black text-slate-900 border-r border-slate-200 bg-slate-50/50 align-top"
                             >
                               <div className="sticky top-2">
@@ -526,14 +577,14 @@ export function SEFForm({ userName }: { userName: string }) {
                                   {batch.productSize}
                                 </div>
                                 <div className="mt-2 inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                                  Qty: {batch.sampleQuantity}
+                                  Qty: {batch.sampleQuantity || `${batch.samples.length} SAMPLES`}
                                 </div>
                               </div>
                             </td>
                           )}
 
                           {/* Sample No */}
-                          <td className="px-3 py-3 text-center font-bold text-slate-800 border-r border-slate-200 bg-slate-50/30">
+                          <td className="px-3 py-3 text-center font-bold text-slate-800 border-r border-slate-200 bg-slate-50/30 whitespace-nowrap">
                             Sample {sample.sampleNo}
                           </td>
 
@@ -633,10 +684,10 @@ export function SEFForm({ userName }: { userName: string }) {
                             )}
                           </td>
 
-                          {/* Overall Result (Rowspan 3 per batch) */}
+                          {/* Overall Result (Rowspan dynamic per batch) */}
                           {isFirstRow && (
                             <td
-                              rowSpan={3}
+                              rowSpan={sampleRowSpan}
                               className="px-4 py-3 border-r border-slate-200 bg-slate-50/40 text-center align-middle"
                             >
                               <div className="flex flex-col items-center gap-2">
@@ -678,10 +729,10 @@ export function SEFForm({ userName }: { userName: string }) {
                             </td>
                           )}
 
-                          {/* Action (Rowspan 3 per batch) */}
+                          {/* Action (Rowspan dynamic per batch) */}
                           {isFirstRow && (
                             <td
-                              rowSpan={3}
+                              rowSpan={sampleRowSpan}
                               className="px-4 py-3 border-r border-slate-200 bg-slate-50/40 text-center align-middle"
                             >
                               <div className="flex flex-col items-center gap-2">

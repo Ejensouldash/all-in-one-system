@@ -2,6 +2,7 @@ import { auth } from "@/auth"
 import { redirect, notFound } from "next/navigation"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getMaintenanceWorkspaceData } from "@/app/actions/maintenance-ticket"
+import { canCurrentUserEditFmsComplaint, getActiveFmsLocationNames } from "@/lib/fms-locations"
 import { MaintenanceWorkspace } from "./MaintenanceWorkspace"
 import { MaintenanceNavTabs } from "@/components/forms/MaintenanceNavTabs"
 
@@ -24,7 +25,11 @@ export default async function MaintenanceTicketWorkspacePage(props: {
   }
 
   const { id } = await props.params
-  const data = await getMaintenanceWorkspaceData(id)
+  const [data, canEditComplaint, fmsLocations] = await Promise.all([
+    getMaintenanceWorkspaceData(id),
+    canCurrentUserEditFmsComplaint(),
+    getActiveFmsLocationNames(),
+  ])
   if (!data) notFound()
 
   return (
@@ -35,6 +40,8 @@ export default async function MaintenanceTicketWorkspacePage(props: {
           ticket={data.ticket}
           staffList={data.staffList}
           catalogItems={data.catalogItems}
+          canEditComplaint={canEditComplaint}
+          fmsLocations={fmsLocations}
         />
       </div>
     </div>

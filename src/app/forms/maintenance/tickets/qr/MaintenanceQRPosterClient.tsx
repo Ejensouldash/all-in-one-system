@@ -146,7 +146,7 @@ export function MaintenanceQRPosterClient() {
             <p className="font-bold text-blue-900">Instructions:</p>
             <ol className="list-decimal list-inside space-y-1 text-slate-600 font-medium">
               <li>Open smartphone camera &amp; scan the QR code above.</li>
-              <li>Select plant location (Rantau / Pedas), describe breakdown, and attach photos.</li>
+              <li>Select your plant / branch location, describe breakdown, and attach photos.</li>
               <li>Tap <span className="font-bold text-slate-800">Submit</span> — the maintenance team on duty will be notified immediately.</li>
             </ol>
           </div>

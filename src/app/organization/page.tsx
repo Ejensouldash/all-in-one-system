@@ -1,29 +1,37 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
-import { BranchForm, UnitForm, DeleteButton, CostCatalogForm } from "./OrganizationForms"
-import { Building2, Network, Receipt } from "lucide-react"
+import {
+  BranchForm,
+  UnitForm,
+  DeleteButton,
+  CostCatalogForm,
+  FmsLocationManager,
+} from "./OrganizationForms"
+import { getAllFmsLocations } from "@/lib/fms-locations"
+import { Building2, Network, Receipt, MapPin } from "lucide-react"
 
 export default async function OrganizationPage() {
   const session = await auth()
   if (session?.user.role !== "SUPERADMIN") redirect("/dashboard")
 
-  const branches = await prisma.branch.findMany({
-    include: { _count: { select: { units: true, users: true } } },
-    orderBy: { createdAt: 'desc' }
-  })
-
-  const units = await prisma.unit.findMany({
-    include: { 
-      branch: true,
-      _count: { select: { users: true, tickets: true } }
-    },
-    orderBy: { createdAt: 'desc' }
-  })
-
-  const costItems = await prisma.costCatalog.findMany({
-    orderBy: { itemName: 'asc' }
-  })
+  const [branches, units, costItems, fmsLocations] = await Promise.all([
+    prisma.branch.findMany({
+      include: { _count: { select: { units: true, users: true } } },
+      orderBy: { createdAt: 'desc' }
+    }),
+    prisma.unit.findMany({
+      include: { 
+        branch: true,
+        _count: { select: { users: true, tickets: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    }),
+    prisma.costCatalog.findMany({
+      orderBy: { itemName: 'asc' }
+    }),
+    getAllFmsLocations(),
+  ])
 
 
   return (
@@ -88,6 +96,20 @@ export default async function OrganizationPage() {
           </div>
 
 
+        </div>
+
+        {/* FMS Plant Locations Section */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col lg:col-span-2">
+          <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <MapPin className="h-5 w-5 text-amber-500" />
+              <h3 className="font-semibold text-gray-800">FMS Plant Locations</h3>
+            </div>
+            <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+              {fmsLocations.filter((l) => l.isActive).length} Active
+            </span>
+          </div>
+          <FmsLocationManager locations={fmsLocations} />
         </div>
 
         {/* Cost Catalog Section */}

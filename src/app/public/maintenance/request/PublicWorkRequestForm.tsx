@@ -29,15 +29,11 @@ import {
   Trash2
 } from "lucide-react"
 import Link from "next/link"
-
-const LOCATIONS = [
-  "Kilang Air Rantau (KAR)",
-  "Kilang Botol Pedas (KBP) Block A",
-  "Kilang Botol Pedas (KBP) Block B",
-  "Kilang Botol Pedas (KBP) Block C",
-  "Kilang Botol Pedas (KBP) Block D",
-  "Other / Luar Kawasan",
-]
+import {
+  buildFmsLocationDropdownOptions,
+  findMatchingFmsLocation,
+  FMS_OTHER_LOCATION,
+} from "@/lib/fms-locations-shared"
 
 interface AttachedPdf {
   url?: string
@@ -108,9 +104,11 @@ async function compressImageFile(file: File, maxDimension = 1600, quality = 0.82
   })
 }
 
-export function PublicWorkRequestForm() {
+export function PublicWorkRequestForm({ locations }: { locations?: string[] }) {
   const searchParams = useSearchParams()
   const prefilledLocation = searchParams?.get("location") || ""
+  const locationOptions = buildFmsLocationDropdownOptions(locations)
+  const matchedPrefill = findMatchingFmsLocation(prefilledLocation, locationOptions)
 
   const [activeTab, setActiveTab] = useState<"MANUAL" | "PDF">("MANUAL")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -134,12 +132,12 @@ export function PublicWorkRequestForm() {
   const [requesterPhone, setRequesterPhone] = useState("")
   const [requesterEmail, setRequesterEmail] = useState("")
   const [location, setLocation] = useState<string>(
-    prefilledLocation && LOCATIONS.includes(prefilledLocation)
-      ? prefilledLocation
-      : (prefilledLocation ? "Other / Luar Kawasan" : "Kilang Air Rantau (KAR)")
+    matchedPrefill
+      ? matchedPrefill
+      : (prefilledLocation ? FMS_OTHER_LOCATION : locationOptions[0])
   )
   const [customLocation, setCustomLocation] = useState<string>(
-    prefilledLocation && !LOCATIONS.includes(prefilledLocation) ? prefilledLocation : ""
+    prefilledLocation && !matchedPrefill ? prefilledLocation : ""
   )
   const [copied, setCopied] = useState(false)
   const [photoItems, setPhotoItems] = useState<{ file: File; previewUrl: string }[]>([])
@@ -228,10 +226,12 @@ export function PublicWorkRequestForm() {
       if (d.requesterPhone && d.requesterPhone !== "-") setRequesterPhone(d.requesterPhone)
       if (d.requesterEmail) setRequesterEmail(d.requesterEmail)
 
-      if (LOCATIONS.includes(d.location)) {
-        setLocation(d.location)
+      const matchedExtracted = findMatchingFmsLocation(d.location, locationOptions)
+      if (matchedExtracted) {
+        setLocation(matchedExtracted)
+        setCustomLocation("")
       } else if (d.location) {
-        setLocation("Other / Luar Kawasan")
+        setLocation(FMS_OTHER_LOCATION)
         setCustomLocation(d.location)
       }
 
@@ -305,7 +305,7 @@ export function PublicWorkRequestForm() {
     formData.set("requesterPhone", requesterPhone.trim())
     if (requesterEmail.trim()) formData.set("requesterEmail", requesterEmail.trim())
 
-    const finalLocation = location === "Other / Luar Kawasan" && customLocation.trim()
+    const finalLocation = location === FMS_OTHER_LOCATION && customLocation.trim()
       ? customLocation.trim()
       : location
     formData.set("location", finalLocation)
@@ -604,13 +604,13 @@ export function PublicWorkRequestForm() {
               onChange={(e) => setLocation(e.target.value)}
               className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all text-slate-800 font-medium"
             >
-              {LOCATIONS.map((loc) => (
+              {locationOptions.map((loc) => (
                 <option key={loc} value={loc}>
                   {loc}
                 </option>
               ))}
             </select>
-            {location === "Other / Luar Kawasan" && (
+            {location === FMS_OTHER_LOCATION && (
               <input
                 type="text"
                 value={customLocation}

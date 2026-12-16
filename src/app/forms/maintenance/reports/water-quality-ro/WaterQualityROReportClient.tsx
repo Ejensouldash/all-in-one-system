@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import React, { useState, useMemo } from "react"
 import Link from "next/link"
 import {
@@ -66,7 +68,7 @@ const MONTH_NAMES = [
 ]
 
 export function WaterQualityROReportClient({ initialRecords }: WaterQualityROReportClientProps) {
-  const [records] = useState<WaterQualityRORecord[]>(initialRecords)
+  const records = initialRecords
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedMonth, setSelectedMonth] = useState<number>(0)
   const [selectedYear, setSelectedYear] = useState<string>("ALL")
@@ -371,6 +373,7 @@ export function WaterQualityROReportClient({ initialRecords }: WaterQualityRORep
                       <tr key={record.id} className="hover:bg-teal-50/40 transition-colors">
                         <td className="p-3.5 whitespace-nowrap font-bold text-slate-900">
                           {formatDisplayDateTime(record.dateTime)}
+                          <GmpRowEditButton formType="water-quality-ro" id={record.id} className="ml-2" />
                         </td>
                         <td className="p-3.5 whitespace-nowrap font-semibold text-slate-700">
                           {record.picName}

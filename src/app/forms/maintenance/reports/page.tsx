@@ -4,7 +4,7 @@ import { Wrench, Sparkles, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConica
 import { MaintenanceTabs } from "@/components/forms/MaintenanceTabs"
 import { BulkGmpExcelExportBar } from "@/components/forms/BulkGmpExcelExportBar"
 
-import { getAccessInfo } from "@/lib/access"
+import { getAccessInfo, canAccessFms } from "@/lib/access"
 
 export const metadata = {
   title: "Maintenance Reports",
@@ -20,22 +20,11 @@ export default async function MaintenanceReportsDashboard() {
     if (userModules.includes("GMP_FORMS") || userModules.includes("MAINTENANCE_FORMS")) {
       redirect("/forms/maintenance")
     }
-    if (userModules.includes("MAINTENANCE_DASHBOARD")) {
+    if (userModules.includes("MAINTENANCE_DASHBOARD") && canAccessFms(access)) {
       redirect("/forms/maintenance/dashboard")
     }
     redirect("/dashboard")
   }
-  const logisticsReports = [
-    {
-      title: "PALLET TRANSFER LEDGER",
-      description: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss & adjustments.",
-      icon: <Boxes className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/pallet-transfer",
-      gradient: "from-amber-950 via-amber-900 to-slate-900",
-      accent: "bg-amber-400"
-    }
-  ]
-
   const qcReports = [
     {
       title: "SGMP/22/PR",
@@ -412,16 +401,6 @@ export default async function MaintenanceReportsDashboard() {
         <BulkGmpExcelExportBar />
 
         <div className="space-y-12">
-          {/* Logistics & Warehouse Section */}
-          <section>
-            <div className="mb-6 border-b-2 border-gray-200 pb-2 flex items-center justify-between">
-              <h2 className="text-2xl font-black uppercase tracking-widest text-gray-800">
-                Logistics &amp; Warehouse
-              </h2>
-            </div>
-            <ReportGrid reports={logisticsReports} />
-          </section>
-
           {/* QC Section */}
           <section>
             <div className="mb-6 border-b-2 border-gray-200 pb-2 flex items-center justify-between">

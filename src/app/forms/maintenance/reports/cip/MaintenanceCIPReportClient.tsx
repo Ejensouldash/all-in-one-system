@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
@@ -73,6 +75,7 @@ export function MaintenanceCIPReportClient({
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<CIPRecordRow[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [checkingRecordId, setCheckingRecordId] = useState<string | null>(null)
@@ -107,7 +110,7 @@ export function MaintenanceCIPReportClient({
     return () => {
       cancelled = true
     }
-  }, [month, year, reloadKey])
+  }, [month, year, reloadKey, editVersion])
 
   function handleMonthChange(nextMonth: number) {
     setLoading(true)
@@ -326,7 +329,7 @@ export function MaintenanceCIPReportClient({
                 {/* Screen status pills */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
                   <div className="text-xs font-bold text-slate-600 uppercase">
-                    Record Date: <span className="text-slate-900">{formatDate(record.date)}</span>
+                    Record Date: <span className="text-slate-900">{formatDate(record.date)}</span><GmpRowEditButton formType="cip" id={record.id} className="ml-2" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {record.overallQcResult === "PASS" && (

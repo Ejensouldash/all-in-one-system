@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, PenTool, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
@@ -22,7 +24,6 @@ const MACHINE_KEYS = [
   { key: "blower", label: "BLOWER MACHINE" },
   { key: "label", label: "LABEL MACHINE" },
   { key: "printer", label: "PRINTER MACHINE" },
-  { key: "steamGenerator", label: "STEAM GENERATOR" },
   { key: "weighing", label: "WEIGHING MACHINE" },
   { key: "sealer", label: "SEALER MACHINE" },
   { key: "roboticArm", label: "ROBOTIC ARM MACHINE" },
@@ -50,6 +51,7 @@ export function MaintenancePMIRReportClient({
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const [isBatchSignModalOpen, setIsBatchSignModalOpen] = useState(false)
   const [isBatchSigning, setIsBatchSigning] = useState(false)
@@ -73,7 +75,7 @@ export function MaintenancePMIRReportClient({
 
   useEffect(() => {
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   const unverifiedRecords = records.filter((r) => !r.verifiedBy && !r.verifiedSignature)
 
@@ -281,7 +283,7 @@ export function MaintenancePMIRReportClient({
               <tbody>
                 {records.map((record, index) => (
                   <tr key={record.id} className="h-7">
-                    <td className="border border-black p-0.5 font-bold text-[7.5px]">{formatSignatureDate(record.date)}</td>
+                    <td className="border border-black p-0.5 font-bold text-[7.5px]"><GmpRowEditButton formType="pmir" id={record.id} className="mr-0.5" />{formatSignatureDate(record.date)}</td>
                     <td className="border border-black p-0.5 font-bold text-[7.5px]">{record.time}</td>
                     
                     {MACHINE_KEYS.map((m, i) => (

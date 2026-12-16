@@ -233,7 +233,7 @@ export function MaintenanceTicketViewModal({
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 flex items-center">
               <Calendar className="h-4 w-4 mr-1.5 text-indigo-500" />
-              Schedule &amp; Execution (SOP QR02)
+              Schedule &amp; Execution
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
               <div>

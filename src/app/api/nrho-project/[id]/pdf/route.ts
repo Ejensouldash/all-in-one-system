@@ -8,6 +8,8 @@ import { NrhoBqDocument } from "@/lib/pdf/nrho/NrhoBqDocument"
 import { NrhoUatDocument } from "@/lib/pdf/nrho/NrhoUatDocument"
 import { NrhoFullReportDocument } from "@/lib/pdf/nrho/NrhoFullReportDocument"
 
+import { getAccessInfo, canAccessNrho } from "@/lib/access"
+
 export const runtime = "nodejs"
 
 function safeFilename(value: string) {
@@ -19,6 +21,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!canAccessNrho(await getAccessInfo())) {
+      return NextResponse.json({ error: "Tiada akses NRHO Project." }, { status: 403 })
+    }
     const { id } = await params
     const searchParams = request.nextUrl.searchParams
     const type = (searchParams.get("type") || "timeline").toLowerCase()

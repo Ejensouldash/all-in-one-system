@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
@@ -37,6 +39,7 @@ export function MaintenancePMRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -55,7 +58,7 @@ export function MaintenancePMRReportClient() {
       setLoading(false)
     }
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint() {
     const title = `PREVENTIVE MAINTENANCE RECORDS ${monthNames[month-1].toUpperCase()} ${year}`
@@ -215,7 +218,7 @@ export function MaintenancePMRReportClient() {
               <tbody>
                 {records.map((record, index) => (
                   <tr key={record.id} className="h-8">
-                    <td className="border border-black p-0.5 font-bold text-[8.5px] whitespace-nowrap">{formatSignatureDate(record.date)}</td>
+                    <td className="border border-black p-0.5 font-bold text-[8.5px] whitespace-nowrap"><GmpRowEditButton formType="pmr" id={record.id} className="mr-0.5" />{formatSignatureDate(record.date)}</td>
                     <td className="border border-black p-0.5 font-bold text-[8.5px]">{record.line}</td>
                     
                     {MACHINE_KEYS.map((m, i) => (

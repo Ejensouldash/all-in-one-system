@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { getAccessInfo, hasAnyModule, canAccessFms } from "@/lib/access"
 
 const SOD_MODULES = [
   "SALES_ORDERING",
@@ -29,7 +29,7 @@ export default async function FormsPage() {
   if (modules.includes("KBP")) redirect("/kbp")
   if (modules.includes("GMP_FORMS") || modules.includes("MAINTENANCE_FORMS")) redirect("/forms/maintenance")
   if (modules.includes("PALLET_LEDGER")) redirect("/forms/maintenance/pallet-transfer")
-  if (modules.includes("MAINTENANCE_DASHBOARD")) redirect("/forms/maintenance/dashboard")
+  if (modules.includes("MAINTENANCE_DASHBOARD") && canAccessFms(access)) redirect("/forms/maintenance/dashboard")
   if (modules.includes("GMP_REPORTS") || modules.includes("MAINTENANCE_REPORTS")) redirect("/forms/maintenance/reports")
   if (modules.includes("PRODUCTION_STOCK")) redirect("/forms/production/stock")
   if (modules.includes("PRODUCT_HOLD_RELEASE")) redirect("/forms/production/product-hold-release")

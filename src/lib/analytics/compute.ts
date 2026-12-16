@@ -231,6 +231,7 @@ export async function computeProductionAnalytics(from: string, to: string): Prom
 
     // Rejects. before + after tracked separately and summed.
     for (const rej of report.rejects) {
+      if (rej.type === "RETURN") continue // returns are recorded separately, not scrap rejects
       const beforeVal = rej.before || 0
       const afterVal = rej.after || 0
       const value = beforeVal + afterVal

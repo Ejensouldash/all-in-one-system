@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, Droplets } from "lucide-react"
 import Link from "next/link"
@@ -30,6 +32,7 @@ export function MaintenanceFUVReportClient() {
   const [month, setMonth] = useState(() => new Date().getMonth() + 1)
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [records, setRecords] = useState<MergedDailyFUVRecord[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -50,7 +53,7 @@ export function MaintenanceFUVReportClient() {
       setLoading(false)
     }
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint() {
     const originalTitle = document.title
@@ -246,7 +249,7 @@ export function MaintenanceFUVReportClient() {
                 {/* Sub-header Date, Month & Year */}
                 <div className="flex justify-between items-center mb-3 text-[11px] font-bold text-black font-sans uppercase">
                   <div>
-                    TARIKH: <span className="underline ml-1 font-black px-2">{dateDisplay}</span>
+                    TARIKH: <span className="underline ml-1 font-black px-2">{dateDisplay}</span><GmpRowEditButton formType="fuv" id={dailyRec.dayRecord?.id} label="Siang" className="ml-2" /><GmpRowEditButton formType="fuv" id={dailyRec.nightRecord?.id} label="Malam" className="ml-1" />
                   </div>
                   <div>
                     BULAN: <span className="underline ml-1 px-3">{monthNames[month - 1]}</span>

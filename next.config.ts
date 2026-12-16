@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
     '/api/analytics/report': ['./public/assets/BubblesO2_Logo.png'],
     '/api/business-development/flow-export': ['./public/assets/BubblesO2_Logo.png'],
     '/api/business-development/kpi/[id]/pdf': ['./public/assets/BubblesO2_Logo.png'],
+    '/api/reminders/pm/export/excel': ['./src/lib/reminders/templates/SGMP-03-PMS-template.xlsx'],
   },
   experimental: {
     serverActions: {
@@ -32,6 +33,17 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // Pallet Transfer Ledger retired (Dec 2026); data stays in the DB.
+      {
+        source: '/forms/maintenance/pallet-transfer/:path*',
+        destination: '/forms/maintenance',
+        permanent: false,
+      },
+      {
+        source: '/forms/maintenance/reports/pallet-transfer',
+        destination: '/forms/maintenance/reports',
+        permanent: false,
+      },
       // Customer Care moved from Business Development to Corporate (Dec 2026).
       {
         source: '/business-development/customer-care/:path*',

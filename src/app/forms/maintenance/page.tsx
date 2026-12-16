@@ -6,7 +6,7 @@ import {
   type GmpFormCategory,
   type GmpFormItem,
 } from "./MaintenanceFormsGrid"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { getAccessInfo, hasAnyModule, canAccessFms } from "@/lib/access"
 import { listMyMaintenanceDrafts } from "@/app/actions/maintenance-drafts"
 import { draftKeyToSlug } from "./_components/formTypes"
 
@@ -165,12 +165,6 @@ const logisticsForms: GmpFormItem[] = [
     iconName: "boxes",
     href: "/forms/maintenance/stf",
   },
-  {
-    code: "PALLET TRANSFER LEDGER",
-    name: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss and adjustments.",
-    iconName: "boxes",
-    href: "/forms/maintenance/pallet-transfer",
-  },
 ]
 
 const qcForms: GmpFormItem[] = [
@@ -283,17 +277,15 @@ export default async function MaintenanceDashboard() {
   if (!access) redirect("/login?callbackUrl=/forms/maintenance")
 
   const canMaintenanceForms = hasAnyModule(access, ["GMP_FORMS", "MAINTENANCE_FORMS"])
-  const canPalletLedger = hasAnyModule(access, ["PALLET_LEDGER", "WAREHOUSE"])
+  // Logistics forms (DFGDR, STF) stay with the warehouse-side holders, as before the pallet ledger was retired.
+  const canLogisticsForms = hasAnyModule(access, ["PALLET_LEDGER", "WAREHOUSE"])
 
   if (!canMaintenanceForms) {
-    if (access.modules.includes("MAINTENANCE_DASHBOARD")) {
+    if (access.modules.includes("MAINTENANCE_DASHBOARD") && canAccessFms(access)) {
       redirect("/forms/maintenance/dashboard")
     }
     if (access.modules.includes("GMP_REPORTS") || access.modules.includes("MAINTENANCE_REPORTS")) {
       redirect("/forms/maintenance/reports")
-    }
-    if (canPalletLedger) {
-      redirect("/forms/maintenance/pallet-transfer")
     }
     if (access.modules.includes("GMP_STAFF_SETTINGS")) {
       redirect("/forms/maintenance/settings/staff")
@@ -306,7 +298,7 @@ export default async function MaintenanceDashboard() {
   const draftHrefs = (drafts.data ?? []).map(d => `/forms/maintenance/${draftKeyToSlug(d.formType)}`)
 
   const categories: GmpFormCategory[] = [
-    ...(canPalletLedger
+    ...(canLogisticsForms
       ? [
           {
             id: "LOGISTICS_WAREHOUSE",

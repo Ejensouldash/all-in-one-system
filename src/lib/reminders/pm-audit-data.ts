@@ -248,6 +248,7 @@ export async function fetchPMAuditData(
       equipment: occ.equipment,
       srs: occ.srs,
       frequency: ruleLabel(occ.schedule),
+      intervalUnit: occ.schedule.intervalUnit,
       checklist: occ.checklist,
       completedChecklist: occ.completedChecklist || [],
       pics,

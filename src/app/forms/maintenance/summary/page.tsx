@@ -3,7 +3,7 @@ import { Wrench } from "lucide-react"
 import { MaintenanceTabs } from "@/components/forms/MaintenanceTabs"
 import { MaintenanceSummaryClient } from "./MaintenanceSummaryClient"
 import { getMaintenanceSummaryRecords } from "@/app/actions/maintenance-summary"
-import { getAccessInfo } from "@/lib/access"
+import { getAccessInfo, canAccessFms } from "@/lib/access"
 
 export const metadata = {
   title: "Maintenance Summary",
@@ -29,7 +29,7 @@ export default async function MaintenanceSummaryPage({ searchParams }: Props) {
 
   if (!isSuperAdmin && !userModules.includes("GMP_SUMMARY") && !userModules.includes("MAINTENANCE_SUMMARY")) {
     if (userModules.includes("GMP_FORMS") || userModules.includes("MAINTENANCE_FORMS")) redirect("/forms/maintenance")
-    if (userModules.includes("MAINTENANCE_DASHBOARD")) redirect("/forms/maintenance/dashboard")
+    if (userModules.includes("MAINTENANCE_DASHBOARD") && canAccessFms(access)) redirect("/forms/maintenance/dashboard")
     if (userModules.includes("GMP_REPORTS") || userModules.includes("MAINTENANCE_REPORTS")) redirect("/forms/maintenance/reports")
     redirect("/dashboard")
   }

@@ -143,7 +143,6 @@ const PMIR_MACHINES = [
   { key: "blower", label: "Blower" },
   { key: "label", label: "Label" },
   { key: "printer", label: "Printer" },
-  { key: "steamGenerator", label: "Steam Gen." },
   { key: "weighing", label: "Weighing" },
   { key: "sealer", label: "Sealer" },
   { key: "roboticArm", label: "Robotic Arm" },

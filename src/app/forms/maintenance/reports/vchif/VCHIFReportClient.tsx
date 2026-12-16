@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import React, { useState, useRef, useMemo } from "react"
 import { ChevronLeft, Search, FileText, CheckCircle2, XCircle, Printer, Eye, Calendar, X, ShieldCheck } from "lucide-react"
 import Link from "next/link"
@@ -215,6 +217,7 @@ export function VCHIFReportClient({ data, userRole }: { data: any[], userRole: s
                     <tr key={record.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="p-4 whitespace-nowrap text-sm font-bold text-slate-900">
                         {format(new Date(record.date), "dd/MM/yyyy")}
+                        <GmpRowEditButton formType="vchif" id={record.id} className="ml-2" />
                       </td>
                       <td className="p-4 text-sm text-slate-700 font-bold uppercase">{record.vehicleNo}</td>
                       <td className="p-4 text-sm text-slate-600 font-medium">{record.companyName}</td>

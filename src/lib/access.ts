@@ -16,6 +16,7 @@ export const FORM_MODULES = [
   "GMP_REPORTS",
   "GMP_SUMMARY",
   "GMP_STAFF_SETTINGS",
+  "GMP_REPORT_EDIT",
   "MAINTENANCE_FORMS",
   "MAINTENANCE_DASHBOARD",
   "MAINTENANCE_REPORTS",
@@ -42,6 +43,7 @@ export const FORM_MODULES = [
   // Raw Material screens only — not the rest of the warehouse module.
   "RAW_MATERIAL_WITHDRAWAL",
   "RETENTION_SAMPLE_MANAGE",
+  "FMS_ACCESS",
   "MAINTENANCE_TICKETS_MANAGE",
   "MAINTENANCE_INVENTORY_EDIT",
   "MAINTENANCE_ASSETS",
@@ -165,6 +167,25 @@ export function hasAnyModule(access: AccessInfo, required: string[]): boolean {
   return access.isSuperAdmin || required.some(m => access.modules.includes(m))
 }
 
+/**
+ * Master gate for the whole Facilities Maintenance (FMS) section: Work Request, Service Request,
+ * FMS Inventory and FMS Asset. The finer MAINTENANCE_* modules still decide what a user can do
+ * inside FMS, but without this one the section is hidden and its pages are closed.
+ * The public QR work-request form (/public/maintenance/request) is not affected.
+ */
+export const FMS_ACCESS_MODULE = "FMS_ACCESS"
+
+/** NRHO Project Hub: superadmin, or anyone granted at least one NRHO_PROJECT* module. */
+export function canAccessNrho(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || NRHO_PROJECT_MODULES.some(m => access.modules.includes(m))
+}
+
+export function canAccessFms(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(FMS_ACCESS_MODULE)
+}
+
 export const CUSTOMER_CARE_MODULES = [
   "CUSTOMER_CARE_VIEW",
   "CUSTOMER_CARE_MANAGE",
@@ -279,6 +300,17 @@ export const GMP_ALL_MODULES = [
   "RETENTION_SAMPLE_MANAGE",
   "PALLET_LEDGER",
 ]
+
+/**
+ * Edit GMP records straight from the GMP Reports pages, including records that were already
+ * verified / approved (and FUV records locked by QC). Every edit is written to AuditLog.
+ */
+export const GMP_REPORT_EDIT_MODULE = "GMP_REPORT_EDIT"
+
+export function canEditGmpReports(access: AccessInfo | null): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(GMP_REPORT_EDIT_MODULE)
+}
 
 export function canAccessGmpForms(access: AccessInfo | null): boolean {
   if (!access) return false

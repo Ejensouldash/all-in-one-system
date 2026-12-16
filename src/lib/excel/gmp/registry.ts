@@ -69,9 +69,6 @@ export type GmpExcelEntry = {
  * Complete 37-form GMP Excel Export Registry (1-to-1 with GMP Checklists, Summary & Reports).
  */
 export const GMP_EXCEL_REGISTRY: GmpExcelEntry[] = [
-  // Logistics & Warehouse (1)
-  { formType: "pallet-transfer", code: "PALLET-LEDGER", title: "Pallet Transfer Ledger", category: "LOGISTICS", filenamePrefix: "PALLET_TRANSFER_LEDGER", build: buildPalletTransferSheet },
-
   // Quality Control (12)
   { formType: "product-recall", code: "SGMP/22/PR", title: "Product Recall", category: "QC", filenamePrefix: "SGMP_22_PR_Product_Recall", build: buildProductRecallSheet },
   { formType: "retention-sample", code: "SGMP/21/RSR", title: "Retention Sample Record", category: "QC", filenamePrefix: "SGMP_21_RSR_Retention_Sample", build: buildRetentionSampleSheet },

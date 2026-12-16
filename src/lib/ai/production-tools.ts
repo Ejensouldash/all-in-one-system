@@ -229,7 +229,7 @@ export async function getDailyProductionSummary(params: { date?: string; endDate
             type: b.type,
           })),
         })),
-        totalScrapRejectCount: r.rejects.reduce((sum, rej) => sum + (rej.after - rej.before || 0), 0),
+        totalScrapRejectCount: r.rejects.filter(rej => rej.type !== "RETURN").reduce((sum, rej) => sum + (rej.after - rej.before || 0), 0),
         rejectDetails: r.rejects.map(rej => ({
           item: rej.item,
           diff: rej.after - rej.before,

@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, CheckCircle2, Clock, Pencil, Check, X } from "lucide-react"
 import Link from "next/link"
@@ -27,6 +29,7 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const [verifyingRecordId, setVerifyingRecordId] = useState<string | null>(null)
   const [printingRecordId, setPrintingRecordId] = useState<string | null>(null)
@@ -49,7 +52,7 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
 
   useEffect(() => {
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint(singleRecord?: { id: string; date?: string | Date }) {
     const prevTitle = document.title
@@ -261,7 +264,7 @@ export function MaintenanceSEFReportClient({ currentUserName }: { currentUserNam
                 <div className="flex justify-between items-center mb-4 text-xs font-bold text-black font-sans uppercase">
                   <div>
                     EVALUATION DATE:{" "}
-                    <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span>
+                    <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span><GmpRowEditButton formType="sef" id={record.id} className="ml-2" />
                   </div>
                   <div className="flex items-center gap-2 print:hidden">
                     {isVerified ? (

@@ -67,6 +67,8 @@ type NavLink = {
   icon: any
   module?: string
   modules?: string[]
+  // Extra module the user must hold (on top of each sub-link's own module) to see this group at all.
+  gateModule?: string
   subLinks?: SubLink[]
 }
 
@@ -140,6 +142,7 @@ const staffLinks: NavLink[] = [
   {
     name: "Facilities Maintenance",
     icon: Wrench,
+    gateModule: "FMS_ACCESS",
     subLinks: [
       { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
       { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
@@ -155,7 +158,6 @@ const staffLinks: NavLink[] = [
       { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },
   {
@@ -174,7 +176,7 @@ const staffLinks: NavLink[] = [
     name: "NRHO Project",
     icon: HardHat,
     subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW"] },
       { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
       { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
       { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
@@ -252,6 +254,7 @@ const adminLinks: NavLink[] = [
   {
     name: "Facilities Maintenance",
     icon: Wrench,
+    gateModule: "FMS_ACCESS",
     subLinks: [
       { name: "FMS Work Request", href: "/forms/maintenance/tickets", module: "MAINTENANCE_TICKETS_MANAGE" },
       { name: "Service Request", href: "/forms/maintenance/tickets/service-requests", modules: ["GMP_FORMS", "MAINTENANCE_FORMS", "MAINTENANCE_DASHBOARD", "GMP_REPORTS", "MAINTENANCE_REPORTS", "GMP_SUMMARY", "MAINTENANCE_SUMMARY", "FORMS"] },
@@ -267,7 +270,6 @@ const adminLinks: NavLink[] = [
       { name: "GMP Summary", href: "/forms/maintenance/summary", modules: ["GMP_SUMMARY", "MAINTENANCE_SUMMARY"] },
       { name: "GMP Reports", href: "/forms/maintenance/reports", modules: ["GMP_REPORTS", "MAINTENANCE_REPORTS"] },
       { name: "GMP Staff Settings", href: "/forms/maintenance/settings/staff", module: "GMP_STAFF_SETTINGS" },
-      { name: "Pallet Ledger", href: "/forms/maintenance/pallet-transfer", module: "PALLET_LEDGER" },
     ],
   },
   {
@@ -286,7 +288,7 @@ const adminLinks: NavLink[] = [
     name: "NRHO Project",
     icon: HardHat,
     subLinks: [
-      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW", "DASHBOARD", "FORMS"] },
+      { name: "Projects Dashboard", href: "/nrho-project", modules: ["NRHO_PROJECT", "NRHO_PROJECT_VIEW"] },
       { name: "New Project", href: "/nrho-project/new", modules: ["NRHO_PROJECT", "NRHO_PROJECT_MANAGE"] },
       { name: "Quotations & BQ", href: "/nrho-project/bq", modules: ["NRHO_PROJECT", "NRHO_PROJECT_BQ"] },
       { name: "Work Planning & Timeline", href: "/nrho-project/timeline", modules: ["NRHO_PROJECT", "NRHO_PROJECT_TIMELINE"] },
@@ -403,7 +405,11 @@ export function Sidebar({
     let filtered = allLinks.map(link => {
       const newLink = { ...link }
       if (newLink.subLinks) {
-        newLink.subLinks = newLink.subLinks.filter(sub => {
+        const lacksGate =
+          !!newLink.gateModule &&
+          user?.trueRole !== "SUPERADMIN" &&
+          !userModules.includes(newLink.gateModule)
+        newLink.subLinks = lacksGate ? [] : newLink.subLinks.filter(sub => {
           if (user?.trueRole === "SUPERADMIN") return true;
           
           if (sub.restrictToWarehouseUnit) {

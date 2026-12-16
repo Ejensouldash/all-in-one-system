@@ -10,6 +10,7 @@ import { ArrowLeft, Printer, RefreshCw } from "lucide-react"
 import { SECTION_TASKS } from "../../cleaning/CleaningForm"
 import { getGmpStaffInitial } from "@/lib/gmpStaff"
 import { useGmpStaff } from "@/components/ui/GmpStaffProvider"
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
 
 const getCleaningMetadata = (sec: string) => {
   switch (sec) {
@@ -57,6 +58,7 @@ export default function MaintenanceMonthlyReportPage() {
   const formType = params?.formType as string
   const { initialsByUpper } = useGmpStaff()
   const formatInitial = (name: string) => getGmpStaffInitial(name, initialsByUpper)
+  const editVersion = useGmpEditVersion()
 
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
@@ -71,7 +73,7 @@ export default function MaintenanceMonthlyReportPage() {
     if (formType) {
       fetchData()
     }
-  }, [formType, month, year])
+  }, [formType, month, year, editVersion])
 
   async function fetchData() {
     setLoading(true)
@@ -392,7 +394,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-1 text-left">{rec.results}</td>
                             <td className="border-2 border-black p-1 text-left">{rec.action || "-"}</td>
                             <td className="border-2 border-black p-1 uppercase">{rec.performedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -451,7 +453,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-1 font-bold text-red-700">{rec.qtyDamage800x20 || "-"}</td>
                             <td className="border-2 border-black p-1 text-left">{rec.actionTaken || "-"}</td>
                             <td className="border-2 border-black p-1 uppercase">{rec.performedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                             <td className="border-2 border-black p-1 text-left">{rec.remarks || "-"}</td>
                           </tr>
                         ))
@@ -535,7 +537,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-0.5">{rec.disposalLabel || "-"}</td>
                             <td className="border-2 border-black p-0.5">{rec.disposalOthers || "-"}</td>
                             <td className="border-2 border-black p-1 uppercase text-[10px]">{rec.checkedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase text-[10px]">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase text-[10px]"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -595,7 +597,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-1 font-bold text-[12px] text-teal-800">{rec.packagingArea ? "✓" : "-"}</td>
                             <td className="border-2 border-black p-1 font-bold text-[12px] text-teal-800">{rec.changingRoom ? "✓" : "-"}</td>
                             <td className="border-2 border-black p-1 uppercase">{rec.checkedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -657,7 +659,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-1 text-orange-700 font-bold">{rec.fingernails ? "✓" : "✗"}</td>
                             <td className="border-2 border-black p-1 text-orange-700 font-bold">{rec.noJewellery ? "✓" : "✗"}</td>
                             <td className="border-2 border-black p-1 uppercase">{rec.checkedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -707,7 +709,7 @@ export default function MaintenanceMonthlyReportPage() {
                             <td className="border-2 border-black p-1 uppercase">{rec.takenBy}</td>
                             <td className="border-2 border-black p-1 font-mono">{rec.timeReturn || "-"}</td>
                             <td className="border-2 border-black p-1 uppercase">{rec.returnBy || "-"}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -763,7 +765,7 @@ export default function MaintenanceMonthlyReportPage() {
                               </td>
                             ))}
                             <td className="border-2 border-black p-1 uppercase">{rec.checkedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -815,7 +817,7 @@ export default function MaintenanceMonthlyReportPage() {
                               </td>
                             ))}
                             <td className="border-2 border-black p-1 uppercase">{rec.checkedBy}</td>
-                            <td className="border-2 border-black p-1 uppercase">{rec.verifiedBy || "-"}</td>
+                            <td className="border-2 border-black p-1 uppercase"><GmpRowEditButton formType={formType} id={rec.id} className="mr-1" />{rec.verifiedBy || "-"}</td>
                           </tr>
                         ))
                       })}
@@ -915,7 +917,7 @@ export default function MaintenanceMonthlyReportPage() {
                                   )
                                 })}
                                 <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold">{formatInitial(morningRec?.checkedBy)}</td>
-                                <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold">{formatInitial(morningRec?.verifiedBy)}</td>
+                                <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold"><GmpRowEditButton formType={formType} id={morningRec?.id} className="mr-1" />{formatInitial(morningRec?.verifiedBy)}</td>
                               </tr>
                               <tr className="text-center h-5">
                                 <td className="border-2 border-black p-0.5 font-bold">Petang</td>
@@ -934,7 +936,7 @@ export default function MaintenanceMonthlyReportPage() {
                                   )
                                 })}
                                 <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold">{formatInitial(eveningRec?.checkedBy)}</td>
-                                <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold">{formatInitial(eveningRec?.verifiedBy)}</td>
+                                <td className="border-2 border-black p-0.5 uppercase text-[8px] font-bold"><GmpRowEditButton formType={formType} id={eveningRec?.id} className="mr-1" />{formatInitial(eveningRec?.verifiedBy)}</td>
                               </tr>
                             </React.Fragment>
                           )

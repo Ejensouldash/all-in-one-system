@@ -3,7 +3,6 @@
 import { createHash } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
-import { parsePMWorkbook, suggestGroups } from "@/lib/reminders/pm-import"
 import { addDays, mytDate, validDate, validRule, type PMGroup, type PMInput, type PMSourceRow } from "@/lib/reminders/pm-core"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere, type PMTransaction } from "@/lib/reminders/pm-store"
 import {
@@ -16,20 +15,17 @@ import {
   requirePMMutationAccess,
   requirePMReadAccess,
 } from "@/lib/reminders/pm-mutations"
-import { sendEmailWithDetails } from "@/lib/mailer"
-import { generatePMTaskCalendarInvite } from "@/lib/fuv-calendar"
-import { buildPMSingleTaskEmailHtml } from "@/lib/reminders/pm-dispatch"
-import { sendTelegramMessage, getTelegramConfig, buildPMTaskTelegramHtml } from "@/lib/telegram"
+import { listPMUsers } from "@/lib/reminders/pm-users"
+// exceljs, nodemailer, ics and the Telegram client are loaded on demand inside the actions that
+// need them, so loading the calendar does not compile/evaluate them.
+const loadPMImport = () => import("@/lib/reminders/pm-import")
 import type { Prisma } from "@prisma/client"
 
 async function accessPM(admin = false) {
   return requirePMReadAccess(admin)
 }
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
-async function usersPM() {
-  const users = await prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, modules: true, unit: { select: { name: true } } }, orderBy: { name: "asc" } })
-  return users.map(u => ({ id: u.id, name: u.name, email: u.email, eligible: u.role === "SUPERADMIN" || u.unit?.name === "Information Technology" || u.modules.includes("REMINDERS") }))
-}
+const usersPM = listPMUsers
 function cleanPM(input: PMInput): PMInput {
   if (!input || !validRule(input) || typeof input.equipment !== "string" || !input.equipment.trim() || input.equipment.length > 200) throw new Error("Invalid equipment/date/frequency.")
   if (input.srs !== null && (typeof input.srs !== "string" || input.srs.length > 120)) throw new Error("Invalid SRS.")
@@ -41,84 +37,6 @@ async function validatePics(inputs: PMInput[]) {
   const users = await usersPM()
   const eligible = new Set(users.filter(u => u.eligible && u.email).map(u => u.id))
   if (inputs.some(i => i.picIds.some(id => !eligible.has(id)))) throw new Error("All PICs must have an active account, email, and Reminders access. Check PIC assignments.")
-}
-
-export async function getPMData(from: string, to: string, occurrenceId?: string) {
-  const access = await accessPM()
-  const today = mytDate()
-  if (!validDate(from) || !validDate(to) || from > to || to > addDays(today, 730) || (Date.parse(to) - Date.parse(from)) / 86400000 > 366) throw new Error("Select a range of maximum one year, up to two years ahead.")
-  const schedules = await prisma.reminderPMSchedule.findMany({
-    where: pmVisibleWhere(access),
-    select: {
-      id: true,
-      sourceKey: true,
-      importId: true,
-      equipment: true,
-      srs: true,
-      checklist: true,
-      startDate: true,
-      intervalUnit: true,
-      intervalCount: true,
-      activationDate: true,
-      generationFrom: true,
-      picIds: true,
-      createdById: true,
-      archivedAt: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-    orderBy: { equipment: "asc" },
-  })
-  const materializeThrough = to > today ? to : today
-  if (schedules.length > 0 && needsMaterialization(schedules, materializeThrough)) {
-    await prisma.$transaction(
-      async tx => {
-        await lockPM(tx)
-        await materializePM(tx, materializeThrough, schedules.map(s => s.id))
-      },
-      { timeout: 30000 }
-    )
-  }
-  const occurrences = await prisma.reminderPMOccurrence.findMany({
-    where: {
-      scheduleId: { in: schedules.map(s => s.id) },
-      AND: [{ OR: [{ dueDate: { gte: from, lte: to } }, { dueDate: { lt: today }, completedAt: null }, ...(occurrenceId ? [{ id: occurrenceId }] : [])] }],
-    },
-    select: {
-      id: true,
-      scheduleId: true,
-      dueDate: true,
-      equipment: true,
-      srs: true,
-      checklist: true,
-      picIds: true,
-      completedChecklist: true,
-      result: true,
-      notes: true,
-      inspectedDate: true,
-      completedById: true,
-      completedAt: true,
-      verifiedById: true,
-      verifiedAt: true,
-      schedule: { select: { id: true, activationDate: true, archivedAt: true, intervalUnit: true, intervalCount: true, startDate: true } },
-    },
-    orderBy: { dueDate: "asc" },
-  })
-  const deliveries = await prisma.reminderPMDelivery.findMany({ where: access.isSuperAdmin ? {} : { userId: access.userId }, orderBy: { digestDate: "desc" }, take: 50 })
-  const imports = access.isSuperAdmin ? await prisma.reminderPMImport.findMany({ select: { id: true, fileName: true, createdAt: true, confirmedAt: true }, orderBy: { createdAt: "desc" }, take: 20 }) : []
-  return {
-    today,
-    userId: access.userId,
-    isSuperAdmin: access.isSuperAdmin,
-    canAssignPic: canAssignPMPic(access),
-    canEditWork: canEditPMWork(access),
-    canEditFrequency: canEditPMFrequency(access),
-    schedules,
-    occurrences,
-    users: await usersPM(),
-    deliveries,
-    imports,
-  }
 }
 
 export async function assignPMPic(occurrenceId: string, picIds: string[], applyToFutureSchedules = false) {
@@ -170,6 +88,7 @@ export async function previewPMImport(data: FormData) {
   const fileHash = createHash("sha256").update(buffer).digest("hex")
   const existing = await prisma.reminderPMImport.findUnique({ where: { fileHash } })
   if (existing?.confirmedAt) throw new Error("This file has already been imported. Use PM Schedules to modify existing schedules.")
+  const { parsePMWorkbook, suggestGroups } = await loadPMImport()
   const rows = await parsePMWorkbook(buffer)
   const record = await prisma.reminderPMImport.upsert({ where: { fileHash }, update: {}, create: { fileHash, fileName: file.name, rows: json(rows), createdById: access.userId } })
   const schedules = await prisma.reminderPMSchedule.findMany({ where: { sourceKey: { not: null } } })
@@ -187,6 +106,7 @@ async function replaceFuture(tx: PMTransaction, id: string, input: PMInput, toda
 }
 
 export async function confirmPMImport(importId: string, rawGroups: PMGroup[], activationDate: string) {
+  const { suggestGroups } = await loadPMImport()
   const access = await requirePMMutationAccess({ admin: true })
   const today = mytDate()
   if (!validDate(activationDate) || activationDate < today || activationDate > addDays(today, 730)) throw new Error("Activation date must be today or in the future (maximum two years).")
@@ -355,7 +275,8 @@ export async function completePMOccurrence(
   notes: string,
   inspectedDate: string,
   performedSignature: string,
-  completedChecklist: string[]
+  completedChecklist: string[],
+  pmrLine?: string | null
 ) {
   const access = await requirePMMutationAccess()
   const res = await executeCompletePMOccurrence(access, {
@@ -365,6 +286,7 @@ export async function completePMOccurrence(
     inspectedDate,
     performedSignature,
     completedChecklist,
+    pmrLine,
   })
   return { success: res.success, alreadyCompletedBySelf: res.alreadyCompletedBySelf }
 }
@@ -510,6 +432,12 @@ export async function getPMImportHistory(id: string) {
  * SuperAdmin-only action to simulate and test real email and Google Calendar dispatch for a specific PM task.
  */
 export async function simulatePMTaskReminderAction(occurrenceId: string) {
+  const [{ sendEmailWithDetails }, { generatePMTaskCalendarInvite }, { buildPMSingleTaskEmailHtml }, { sendTelegramMessage, getTelegramConfig, buildPMTaskTelegramHtml }] = await Promise.all([
+    import("@/lib/mailer"),
+    import("@/lib/fuv-calendar"),
+    import("@/lib/reminders/pm-dispatch"),
+    import("@/lib/telegram"),
+  ])
   const access = await accessPM(true) // Strictly SuperAdmin only
   const today = mytDate()
 

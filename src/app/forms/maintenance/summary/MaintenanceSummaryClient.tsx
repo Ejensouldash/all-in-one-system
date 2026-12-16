@@ -69,7 +69,6 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
   { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
   { value: "sef", label: "SGMP-06 SEF - Sensory Evaluation Form" },
-  { value: "pallet-transfer", label: "Pallet Transfer Ledger" },
 ]
 
 const FIELD_CONFIG: Record<string, FieldConfig[]> = {

@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import {
@@ -63,6 +65,7 @@ export function MaintenanceMERReportClient() {
   const [line, setLine] = useState<MerLine>("LINE 1 (800ML)")
   const [shiftFilter, setShiftFilter] = useState<"ALL" | "AM" | "PM">("ALL")
   const [records, setRecords] = useState<MerRecordRow[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -80,7 +83,7 @@ export function MaintenanceMERReportClient() {
     return () => {
       active = false
     }
-  }, [month, year, line, shiftFilter])
+  }, [month, year, line, shiftFilter, editVersion])
 
   function handlePrint() {
     const prevTitle = document.title
@@ -358,6 +361,7 @@ export function MaintenanceMERReportClient() {
                         <tr key={dayNum} className="text-center h-[20px]">
                           <td className="border border-black font-bold bg-gray-50/70">
                             {dayNum}
+                            <GmpRowEditButton formType="mer" id={rec?.id} className="ml-0.5" />
                           </td>
                           <td className="border border-black font-semibold whitespace-nowrap px-1">
                             {rec ? rec.inspectionTime : ""}

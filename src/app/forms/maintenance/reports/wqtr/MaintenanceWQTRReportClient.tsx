@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
@@ -22,6 +24,7 @@ export function MaintenanceWQTRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<WQTRRecord[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -38,7 +41,7 @@ export function MaintenanceWQTRReportClient() {
       setLoading(false)
     }
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint() {
     const title = `WATER QUALITY TESTING RECORD ${monthNames[month - 1].toUpperCase()} ${year}`
@@ -188,7 +191,7 @@ export function MaintenanceWQTRReportClient() {
                 />
 
                 <div className="flex justify-start items-center mb-4 text-xs font-bold text-black font-sans uppercase">
-                  <div>DATE: <span className="underline ml-1 px-4">{formatWQTRDate(record.date)}</span></div>
+                  <div>DATE: <span className="underline ml-1 px-4">{formatWQTRDate(record.date)}</span><GmpRowEditButton formType="wqtr" id={record.id} className="ml-2" /></div>
                 </div>
 
                 <table className="wqtr-table w-full text-xs border-collapse border border-black text-left table-fixed">

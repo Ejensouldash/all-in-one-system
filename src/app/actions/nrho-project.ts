@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { getAccessInfo, canAccessNrho } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import { 
   uploadMaintenancePhotoToR2, 
@@ -9,10 +10,19 @@ import {
 } from "@/lib/maintenance-r2"
 import { NrhoProjectStatus, NrhoTaskStatus } from "@prisma/client"
 
+// Every NRHO action is gated here as well as by the /nrho-project layout, since server actions
+// can be called directly.
+async function requireNrhoAccess() {
+  const access = await getAccessInfo()
+  if (!canAccessNrho(access)) throw new Error("Tiada akses NRHO Project.")
+  return access!
+}
+
 /**
  * Fetch all NRHO Projects with summary counts and financial metrics
  */
 export async function getNrhoProjects() {
+  await requireNrhoAccess()
   try {
     const projects = await prisma.nrhoProject.findMany({
       orderBy: { createdAt: "desc" },
@@ -71,6 +81,7 @@ export async function getNrhoProjects() {
  * Fetch a single NRHO Project in full detail
  */
 export async function getNrhoProjectById(id: string) {
+  await requireNrhoAccess()
   try {
     const project = await prisma.nrhoProject.findUnique({
       where: { id },
@@ -129,6 +140,7 @@ export async function getNrhoProjectById(id: string) {
  * Create a new NRHO Project with unique auto-incrementing Project Code
  */
 export async function createNrhoProject(formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const title = (formData.get("title") as string)?.trim()
   const description = (formData.get("description") as string)?.trim() || null
@@ -188,6 +200,7 @@ export async function createNrhoProject(formData: FormData) {
  * Update Project Basic Info
  */
 export async function updateNrhoProject(id: string, formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const title = (formData.get("title") as string)?.trim()
   const description = (formData.get("description") as string)?.trim() || null
@@ -233,6 +246,7 @@ export async function updateNrhoProject(id: string, formData: FormData) {
  * SUBMIT PROJECT FOR BOSS APPROVAL ("Present to Boss")
  */
 export async function submitNrhoProjectForApproval(id: string) {
+  await requireNrhoAccess()
   const session = await auth()
   try {
     const project = await prisma.nrhoProject.findUnique({
@@ -280,6 +294,7 @@ export async function reviewNrhoProjectApproval(
   decision: "APPROVE" | "REJECT",
   remarks?: string
 ) {
+  await requireNrhoAccess()
   const session = await auth()
   try {
     const newStatus = decision === "APPROVE" ? NrhoProjectStatus.APPROVED : NrhoProjectStatus.DRAFT
@@ -326,6 +341,7 @@ export async function saveNrhoBqItems(
     amount: number | string
   }>
 ) {
+  await requireNrhoAccess()
   const session = await auth()
   try {
     const sanitizedItems = items.map((item, index) => {
@@ -397,6 +413,7 @@ export async function createNrhoTask(
   description?: string,
   assignedTo?: string
 ) {
+  await requireNrhoAccess()
   const session = await auth()
   if (!taskName?.trim()) {
     return { success: false, error: "Task Name is required." }
@@ -444,6 +461,7 @@ export async function updateNrhoTaskStatus(
   status: NrhoTaskStatus,
   progressPercent: number
 ) {
+  await requireNrhoAccess()
   try {
     await prisma.nrhoProjectTask.update({
       where: { id: taskId },
@@ -470,6 +488,7 @@ export async function rescheduleNrhoTask(
   newWeek: number,
   reason: string
 ) {
+  await requireNrhoAccess()
   const session = await auth()
   const cleanReason = reason?.trim()
   if (!cleanReason) {
@@ -534,6 +553,7 @@ export async function rescheduleNrhoTask(
  * UPLOAD FLOOR PLAN / BLUEPRINT / DRAWING
  */
 export async function uploadNrhoBlueprint(projectId: string, formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const title = (formData.get("title") as string)?.trim() || "Site Layout Drawing"
   const file = formData.get("file") as File | null
@@ -600,6 +620,7 @@ export async function uploadNrhoBlueprint(projectId: string, formData: FormData)
  * DELETE BLUEPRINT
  */
 export async function deleteNrhoBlueprint(blueprintId: string, projectId: string) {
+  await requireNrhoAccess()
   try {
     await prisma.nrhoProjectBlueprint.delete({
       where: { id: blueprintId },
@@ -615,6 +636,7 @@ export async function deleteNrhoBlueprint(blueprintId: string, projectId: string
  * CREATE PURCHASE ORDER (PO)
  */
 export async function createNrhoPO(projectId: string, formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const poNumber = (formData.get("poNumber") as string)?.trim()
   const vendorName = (formData.get("vendorName") as string)?.trim()
@@ -669,6 +691,7 @@ export async function createNrhoPO(projectId: string, formData: FormData) {
  * CREATE DELIVERY ORDER (DO)
  */
 export async function createNrhoDO(projectId: string, formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const doNumber = (formData.get("doNumber") as string)?.trim()
   const vendorName = (formData.get("vendorName") as string)?.trim()
@@ -713,6 +736,7 @@ export async function createNrhoDO(projectId: string, formData: FormData) {
  * CREATE INVOICE
  */
 export async function createNrhoInvoice(projectId: string, formData: FormData) {
+  await requireNrhoAccess()
   const session = await auth()
   const invoiceNumber = (formData.get("invoiceNumber") as string)?.trim()
   const vendorName = (formData.get("vendorName") as string)?.trim()
@@ -773,6 +797,7 @@ export async function updateNrhoInvoiceStatus(
   projectId: string, 
   status: "UNPAID" | "PAID"
 ) {
+  await requireNrhoAccess()
   const session = await auth()
   try {
     await prisma.nrhoProjectInvoice.update({
@@ -801,6 +826,7 @@ export async function updateNrhoInvoiceStatus(
  */
 
 export async function getAllNrhoBqOverview() {
+  await requireNrhoAccess()
   try {
     const projects = await prisma.nrhoProject.findMany({
       orderBy: { createdAt: "desc" },
@@ -823,6 +849,7 @@ export async function getAllNrhoBqOverview() {
 }
 
 export async function getAllNrhoTimelineOverview() {
+  await requireNrhoAccess()
   try {
     const projects = await prisma.nrhoProject.findMany({
       orderBy: { createdAt: "desc" },
@@ -851,6 +878,7 @@ export async function getAllNrhoTimelineOverview() {
 }
 
 export async function getAllNrhoFinancialOverview() {
+  await requireNrhoAccess()
   try {
     const projects = await prisma.nrhoProject.findMany({
       orderBy: { createdAt: "desc" },
@@ -875,6 +903,7 @@ export async function getAllNrhoFinancialOverview() {
 }
 
 export async function getAllNrhoBlueprintsOverview() {
+  await requireNrhoAccess()
   try {
     const blueprints = await prisma.nrhoProjectBlueprint.findMany({
       orderBy: { createdAt: "desc" },
@@ -896,6 +925,7 @@ export async function getAllNrhoBlueprintsOverview() {
 }
 
 export async function getAllNrhoApprovalsOverview() {
+  await requireNrhoAccess()
   try {
     const projects = await prisma.nrhoProject.findMany({
       orderBy: { createdAt: "desc" },
@@ -922,6 +952,7 @@ export async function getAllNrhoApprovalsOverview() {
  * Fetch or initialize UAT data for a project
  */
 export async function getNrhoUatData(projectId: string) {
+  await requireNrhoAccess()
   try {
     let uat = await prisma.nrhoProjectUat.findFirst({
       where: { projectId },
@@ -984,6 +1015,7 @@ export async function getNrhoUatData(projectId: string) {
  * Sync BQ line items into UAT checklist
  */
 export async function syncUatItemsFromBq(projectId: string) {
+  await requireNrhoAccess()
   try {
     const project = await prisma.nrhoProject.findUnique({
       where: { id: projectId },
@@ -1068,6 +1100,7 @@ export async function saveNrhoUatData(
     }>
   }
 ) {
+  await requireNrhoAccess()
   try {
     const session = await auth()
     if (!session?.user) return { success: false, error: "Unauthorized." }

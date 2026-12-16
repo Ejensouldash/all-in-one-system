@@ -103,9 +103,6 @@ export function MaintenanceQRPosterClient() {
             <p className="text-xs font-black tracking-widest uppercase text-blue-700">
               FMS WORK REQUEST FORMS
             </p>
-            <div className="mt-2 inline-block bg-slate-900 text-white text-[10px] font-mono px-3.5 py-0.5 rounded-full font-bold">
-              SOP BOSB-FMS-850-001-QR01
-            </div>
           </div>
 
           {/* Title & Call to action */}

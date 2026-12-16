@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import {
@@ -39,6 +41,7 @@ export function MaintenanceIEMLReportClient() {
   const [year, setYear] = useState<string>("ALL")
   const [searchTerm, setSearchTerm] = useState("")
   const [records, setRecords] = useState<IemlRecordRow[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(true)
   const [exportingExcel, setExportingExcel] = useState(false)
 
@@ -56,7 +59,7 @@ export function MaintenanceIEMLReportClient() {
     return () => {
       active = false
     }
-  }, [year])
+  }, [year, editVersion])
 
   const availableYears = useMemo(() => {
     const current = new Date().getFullYear()
@@ -396,7 +399,7 @@ export function MaintenanceIEMLReportClient() {
                 return (
                   <tr key={rec ? rec.id : `empty-${idx}`} className="h-[26px]">
                     <td className="border border-black px-2 py-1 text-center font-semibold w-[6%]">
-                      {rec ? rec.srNo ?? idx + 1 : ""}
+                      {rec ? rec.srNo ?? idx + 1 : ""}<GmpRowEditButton formType="ieml" id={rec?.id} className="ml-1" />
                     </td>
                     <td className="border border-black px-2 py-1 text-left font-semibold w-[19%]">
                       {rec ? rec.instrumentEquipmentName : ""}

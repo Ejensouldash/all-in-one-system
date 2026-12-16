@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useMemo, useState } from "react"
 import { ChevronLeft, Search, FileText, Printer } from "lucide-react"
 import Link from "next/link"
@@ -126,7 +128,7 @@ export default function PCSReportClient({ records }: { records: any[] }) {
                 ) : (
                   filteredRecords.map((record) => (
                     <tr key={record.id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="p-4 whitespace-nowrap text-sm font-bold text-gray-900">{formatDate(record.date)}</td>
+                      <td className="p-4 whitespace-nowrap text-sm font-bold text-gray-900">{formatDate(record.date)}<GmpRowEditButton formType="pcs" id={record.id} className="ml-2" /></td>
                       <td className="p-4 text-sm text-gray-600 font-medium">{record.companyName}</td>
                       <td className="p-4 text-sm text-gray-600 font-bold">{record.servicedBy}</td>
                       <td className="p-4 text-sm text-gray-600 font-medium">{record.verifiedBy || "-"}</td>

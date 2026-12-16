@@ -39,8 +39,9 @@ import { ExportPMModal } from "./ExportPMModal"
 import "../RemindersCSS.css"
 import { ModalShell } from "../ModalShell"
 import { PMFields, PICPicker, buttonClass, fieldClass } from "./PMFields"
+import { getPMData } from "@/app/actions/reminder-pm-read"
+import { PMR_LINES, PMR_FIELD_LABELS, isPMRLine, pmrFieldsForTask } from "@/lib/reminders/pm-pmr-map"
 import {
-  getPMData,
   assignPMPic,
   savePMSchedule,
   archivePMSchedule,
@@ -133,6 +134,17 @@ export function PMWorkspace() {
 
   // Modals
   const [selectedOccurrence, setSelectedOccurrence] = useState<PMOccurrence | null>(null)
+  const selectedPmrFields = useMemo(
+    () =>
+      selectedOccurrence
+        ? pmrFieldsForTask({
+            equipment: selectedOccurrence.equipment,
+            srs: selectedOccurrence.srs,
+            intervalUnit: selectedOccurrence.schedule?.intervalUnit,
+          })
+        : [],
+    [selectedOccurrence]
+  )
   const [scheduleModal, setScheduleModal] = useState<{
     open: boolean
     schedule: PMSchedule | null
@@ -142,6 +154,7 @@ export function PMWorkspace() {
   const [completionResult, setCompletionResult] = useState<"OK" | "ISSUE">("OK")
   const [completionNotes, setCompletionNotes] = useState("")
   const [completionDate, setCompletionDate] = useState("")
+  const [completionLine, setCompletionLine] = useState("")
   const [completedChecklist, setCompletedChecklist] = useState<string[]>([])
   const [performedSignature, setPerformedSignature] = useState<string | null>(null)
   const [completionError, setCompletionError] = useState("")
@@ -319,6 +332,7 @@ export function PMWorkspace() {
       setEditingChecklist(occ.checklist ? [...occ.checklist] : [""])
       setApplyWorkToFuture(false)
       setWorkEditError("")
+      setCompletionLine(occ.pmrLine || "")
 
       if (occ.completedAt) {
         clearPMDraft(userId, occ.id)
@@ -594,6 +608,11 @@ export function PMWorkspace() {
       return
     }
 
+    if (selectedPmrFields.length > 0 && !isPMRLine(completionLine)) {
+      setCompletionError("Sila pilih Line (800ML / 425ML) untuk rekod SGMP/03/PMR.")
+      return
+    }
+
     const targetOccurrenceId = selectedOccurrence.id
     const submittedSignature = performedSignature
     const submittedChecklist = [...completedChecklist]
@@ -611,6 +630,7 @@ export function PMWorkspace() {
           inspectedDate: submittedDate,
           performedSignature: submittedSignature,
           completedChecklist: submittedChecklist,
+          pmrLine: selectedPmrFields.length > 0 ? completionLine : null,
         },
         PM_SAVE_TIMEOUT_MS
       )
@@ -2531,6 +2551,12 @@ export function PMWorkspace() {
                     <span className="text-gray-500 font-medium">Inspection Date:</span>
                     <p className="font-bold text-gray-900">{selectedOccurrence.inspectedDate || "-"}</p>
                   </div>
+                  {selectedOccurrence.pmrLine && (
+                    <div>
+                      <span className="text-gray-500 font-medium">Line (PMR):</span>
+                      <p className="font-bold text-gray-900">{selectedOccurrence.pmrLine}</p>
+                    </div>
+                  )}
                   <div>
                     <span className="text-gray-500 font-medium">Recorded By:</span>
                     <p className="font-bold text-gray-900">
@@ -2900,6 +2926,28 @@ export function PMWorkspace() {
                         className={fieldClass}
                       />
                     </div>
+
+                    {/* Production line for the SGMP/03/PMR auto-tick (machine tasks only) */}
+                    {selectedPmrFields.length > 0 && (
+                      <div>
+                        <label className="block mb-1 text-xs font-bold text-gray-700">
+                          Line (SGMP/03/PMR) *
+                        </label>
+                        <select
+                          value={completionLine}
+                          onChange={(e) => setCompletionLine(e.target.value)}
+                          className={fieldClass}
+                        >
+                          <option value="">Pilih line...</option>
+                          {PMR_LINES.map((l) => (
+                            <option key={l} value={l}>{l}</option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          Akan tick di SGMP/03/PMR: {selectedPmrFields.map((f) => PMR_FIELD_LABELS[f]).join(", ")}
+                        </p>
+                      </div>
+                    )}
 
                     {/* Notes textarea */}
                     <div>

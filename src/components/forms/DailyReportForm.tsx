@@ -25,6 +25,29 @@ const PRODUCTION_CONFIG = {
   ]
 }
 
+// Reject / Return quantities are shown in more than one place (the REJECT table and the inline
+// box inside each inventory section). Registering the same field name on two inputs made
+// react-hook-form swap refs on every render, which left the boxes un-typeable on edit. These
+// inputs are controlled instead: the value comes from useWatch and changes go through setValue,
+// so any number of inputs can safely point at one field.
+function RejectQtyInput({ control, setValue, name, disabled, className }: { control: Control<any>; setValue: (name: any, value: any, opts?: any) => void; name: string; disabled?: boolean; className: string }) {
+  const value = useWatch({ control, name })
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min="0"
+      name={name}
+      value={value === undefined || value === null ? "" : value}
+      disabled={disabled}
+      onChange={(e) => setValue(name, e.target.value, { shouldDirty: true })}
+      onFocus={(e) => e.target.select()}
+      onWheel={(e) => (e.target as HTMLElement).blur()}
+      className={className}
+    />
+  )
+}
+
 export function DailyReportForm({ userName, initialData, reportId }: { userName: string, initialData?: any, reportId?: string }) {
   const { register, control, handleSubmit, watch, setValue, reset, getValues } = useForm({
     defaultValues: initialData ? {
@@ -653,10 +676,10 @@ export function DailyReportForm({ userName, initialData, reportId }: { userName:
                         <tr key={item} className="border-b-[3px] border-black last:border-0 font-medium">
                           <td className="p-2 border-r-[3px] border-black font-black uppercase tracking-widest text-xs">{displayItem}</td>
                           <td className="p-0 border-r-[3px] border-black bg-white relative">
-                            <input type="number" {...register(`rejectsScrap.${lowerItem}.before`)} min="0" disabled={watchNoRejects} onFocus={(e) => e.target.select()} onWheel={(e) => (e.target as HTMLElement).blur()} className="w-full h-full text-center p-3 outline-none hover:bg-red-50 focus:bg-red-50 font-black text-red-600 text-sm" />
+                            <RejectQtyInput control={control} setValue={setValue} name={`rejectsScrap.${lowerItem}.before`} disabled={watchNoRejects} className="w-full h-full text-center p-3 outline-none hover:bg-red-50 focus:bg-red-50 font-black text-red-600 text-sm" />
                           </td>
                           <td className="p-0 border-r-[3px] border-black bg-white relative">
-                            <input type="number" {...register(`rejectsScrap.${lowerItem}.after`)} min="0" disabled={watchNoRejects} onFocus={(e) => e.target.select()} onWheel={(e) => (e.target as HTMLElement).blur()} className="w-full h-full text-center p-3 outline-none hover:bg-red-50 focus:bg-red-50 font-black text-red-600 text-sm" />
+                            <RejectQtyInput control={control} setValue={setValue} name={`rejectsScrap.${lowerItem}.after`} disabled={watchNoRejects} className="w-full h-full text-center p-3 outline-none hover:bg-red-50 focus:bg-red-50 font-black text-red-600 text-sm" />
                           </td>
                           <td className="p-2 text-center bg-gray-100 font-black text-lg text-red-700">{totalBef + totalAft}</td>
                         </tr>
@@ -665,6 +688,41 @@ export function DailyReportForm({ userName, initialData, reportId }: { userName:
                   })()}
                 </tbody>
               </table>
+              </div>
+            </div>
+
+            {/* Table 2: Return (Bottle & Cap) — stored as RejectLog type RETURN, not counted as reject */}
+            <div>
+              <h3 className="font-black uppercase tracking-widest mb-3 bg-amber-500 text-white px-4 py-2 inline-block">RETURN</h3>
+              <div className="overflow-x-auto w-full">
+                <table className={`w-full min-w-[500px] border-[3px] border-black text-base transition-opacity ${watchNoRejects ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <thead className="bg-gray-100 border-b-[3px] border-black">
+                    <tr>
+                      <th className="p-2 text-left border-r-[3px] border-black uppercase tracking-wider font-black text-xs">Item</th>
+                      <th className="p-2 text-center border-r-[3px] border-black uppercase tracking-wider font-black text-xs">Before</th>
+                      <th className="p-2 text-center border-r-[3px] border-black uppercase tracking-wider font-black text-xs">After</th>
+                      <th className="p-2 text-center bg-gray-200 uppercase tracking-wider font-black text-xs">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(["bottle", "cap"] as const).map((item) => {
+                      const bef = Number(watchRejectsReturn?.[item]?.before) || 0
+                      const aft = Number(watchRejectsReturn?.[item]?.after) || 0
+                      return (
+                        <tr key={item} className="border-b-[3px] border-black last:border-0 font-medium">
+                          <td className="p-2 border-r-[3px] border-black font-black uppercase tracking-widest text-xs">RETURN {item.toUpperCase()}</td>
+                          <td className="p-0 border-r-[3px] border-black bg-white relative">
+                            <RejectQtyInput control={control} setValue={setValue} name={`rejectsReturn.${item}.before`} disabled={watchNoRejects} className="w-full h-full text-center p-3 outline-none hover:bg-amber-50 focus:bg-amber-50 font-black text-amber-700 text-sm" />
+                          </td>
+                          <td className="p-0 border-r-[3px] border-black bg-white relative">
+                            <RejectQtyInput control={control} setValue={setValue} name={`rejectsReturn.${item}.after`} disabled={watchNoRejects} className="w-full h-full text-center p-3 outline-none hover:bg-amber-50 focus:bg-amber-50 font-black text-amber-700 text-sm" />
+                          </td>
+                          <td className="p-2 text-center bg-gray-100 font-black text-lg text-amber-700">{bef + aft}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -1572,11 +1630,11 @@ const AdvancedInventorySection = ({ title, sectionKey, control, register, setVal
               <div className="flex gap-4 items-center">
                 <div className="flex-1 bg-white p-2 border border-red-200">
                   <label className="block text-[10px] font-black uppercase text-gray-500 mb-1">Before (Pcs)</label>
-                  <input type="number" min="0" {...register(`rejectsScrap.${sectionKey.toLowerCase()}.before`)} disabled={watch('noRejects')} onFocus={(e) => e.target.select()} onWheel={(e) => (e.target as HTMLElement).blur()} className="w-full p-2 border border-red-300 text-center font-bold text-sm outline-none focus:border-red-600 focus:bg-red-50 text-red-700" />
+                  <RejectQtyInput control={control} setValue={setValue} name={`rejectsScrap.${sectionKey.toLowerCase()}.before`} disabled={watch('noRejects')} className="w-full p-2 border border-red-300 text-center font-bold text-sm outline-none focus:border-red-600 focus:bg-red-50 text-red-700" />
                 </div>
                 <div className="flex-1 bg-white p-2 border border-red-200">
                   <label className="block text-[10px] font-black uppercase text-gray-500 mb-1">After (Pcs)</label>
-                  <input type="number" min="0" {...register(`rejectsScrap.${sectionKey.toLowerCase()}.after`)} disabled={watch('noRejects')} onFocus={(e) => e.target.select()} onWheel={(e) => (e.target as HTMLElement).blur()} className="w-full p-2 border border-red-300 text-center font-bold text-sm outline-none focus:border-red-600 focus:bg-red-50 text-red-700" />
+                  <RejectQtyInput control={control} setValue={setValue} name={`rejectsScrap.${sectionKey.toLowerCase()}.after`} disabled={watch('noRejects')} className="w-full p-2 border border-red-300 text-center font-bold text-sm outline-none focus:border-red-600 focus:bg-red-50 text-red-700" />
                 </div>
               </div>
             </div>

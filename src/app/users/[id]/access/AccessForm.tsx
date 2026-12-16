@@ -180,6 +180,12 @@ const MODULE_CATEGORIES: CategoryDef[] = [
         description: "Rate activity reports (1–5 stars), add remarks, mark DONE and issue the formal confirmation letter.",
         icon: Crown,
       },
+      {
+        id: "BD_CREDIT_CONTROL",
+        name: "Credit Control & Debtors Aging",
+        description: "Upload the weekly Debtors Aging Excel (green tab), key in payment follow-ups, set credit limits, PIC and credit hold.",
+        icon: Wallet,
+      },
     ],
   },
   {

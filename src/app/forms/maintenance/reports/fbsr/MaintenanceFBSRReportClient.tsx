@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
@@ -17,6 +19,7 @@ export function MaintenanceFBSRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -35,7 +38,7 @@ export function MaintenanceFBSRReportClient() {
       setLoading(false)
     }
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint() {
     const title = `FILTRATION BACKWASH SYSTEM RECORDS ${monthNames[month-1].toUpperCase()} ${year}`
@@ -152,7 +155,7 @@ export function MaintenanceFBSRReportClient() {
               <tbody>
                 {records.map((record, index) => (
                   <tr key={record.id} className="h-12">
-                    <td className="border border-black p-1 font-bold">{formatSignatureDate(record.date)}</td>
+                    <td className="border border-black p-1 font-bold"><GmpRowEditButton formType="fbsr" id={record.id} className="mr-1" />{formatSignatureDate(record.date)}</td>
                     
                     <td className="border border-black p-1 font-bold">{record.quartzStart || "-"}</td>
                     <td className="border border-black p-1 font-bold">{record.quartzStop || "-"}</td>

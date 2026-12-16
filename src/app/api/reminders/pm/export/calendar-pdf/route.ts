@@ -3,7 +3,7 @@ import { promises as fs } from "fs"
 import path from "path"
 import { renderToBuffer } from "@react-pdf/renderer"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
-import { getPMData } from "@/app/actions/reminder-pm"
+import { getPMData } from "@/app/actions/reminder-pm-read"
 import { addDays, pmStatus, ruleLabel } from "@/lib/reminders/pm-core"
 import {
   PMCalendarWallPdfDocument,

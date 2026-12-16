@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useMemo, useState } from "react"
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
 import Link from "next/link"
 import { Calendar, ChevronLeft, FileText, Printer, Search } from "lucide-react"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
@@ -227,7 +228,10 @@ export function StandardGmpTableReportClient({
                 ) : (
                   filteredRecords.map((record, idx) => (
                     <tr key={record.id || idx} className="hover:bg-gray-50/60">
-                      <td className="border border-black px-2 py-2 text-center font-bold">{idx + 1}</td>
+                      <td className="border border-black px-2 py-2 text-center font-bold">
+                        <GmpRowEditButton formType={formType} id={record.id} className="mr-1" />
+                        {idx + 1}
+                      </td>
                       {columns.map((col) => (
                         <td
                           key={col.key}

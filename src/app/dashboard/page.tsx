@@ -6,7 +6,7 @@ import Link from "next/link"
 import { DashboardTicketButton } from "./DashboardTicketButton"
 import dynamic from "next/dynamic"
 import { getDashboardStats } from "@/lib/cache/dashboard"
-import { getAccessInfo, getSession, canAccessEvents } from "@/lib/access"
+import { getAccessInfo, getSession, canAccessEvents, canAccessFms } from "@/lib/access"
 
 const AnalyticsCharts = dynamic(() =>
   import("@/components/dashboard/AnalyticsCharts").then(mod => mod.AnalyticsCharts)
@@ -152,8 +152,7 @@ export default async function DashboardPage() {
     if (userModules.includes("WAREHOUSE_GATEPASS") || userModules.includes("GATEPASS_REQUESTER")) redirect("/forms/warehouse/gatepass")
     if (userModules.includes("SECURITY_GATEPASS")) redirect("/forms/warehouse/gatepass/security")
     if (userModules.includes("GMP_FORMS") || userModules.includes("MAINTENANCE_FORMS")) redirect("/forms/maintenance")
-    if (userModules.includes("PALLET_LEDGER")) redirect("/forms/maintenance/pallet-transfer")
-    if (userModules.includes("MAINTENANCE_DASHBOARD")) redirect("/forms/maintenance/dashboard")
+    if (userModules.includes("MAINTENANCE_DASHBOARD") && canAccessFms(access)) redirect("/forms/maintenance/dashboard")
     if (userModules.includes("GMP_REPORTS") || userModules.includes("MAINTENANCE_REPORTS")) redirect("/forms/maintenance/reports")
     if (userModules.includes("PRODUCTION_STOCK")) redirect("/forms/production/stock")
     if (userModules.includes("TRANSFER_IN_HISTORY")) redirect("/forms/production/transfer-in/history")

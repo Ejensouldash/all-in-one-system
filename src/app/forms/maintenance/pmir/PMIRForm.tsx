@@ -17,7 +17,6 @@ const MACHINE_KEYS = [
   { key: "blower", label: "Blower Machine" },
   { key: "label", label: "Label Machine" },
   { key: "printer", label: "Printer Machine" },
-  { key: "steamGenerator", label: "Steam Generator" },
   { key: "weighing", label: "Weighing Machine" },
   { key: "sealer", label: "Sealer Machine" },
   { key: "roboticArm", label: "Robotic Arm Machine" },

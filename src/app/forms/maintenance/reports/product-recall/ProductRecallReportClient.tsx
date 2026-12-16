@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import React, { useState, useEffect, useCallback, useTransition, useRef } from "react"
 import Link from "next/link"
 import {
@@ -49,6 +51,7 @@ export function ProductRecallReportClient({
   userName,
 }: ProductRecallReportClientProps) {
   const [records, setRecords] = useState<ProductRecallDTO[]>(initialRecords)
+  const editVersion = useGmpEditVersion()
   const [summary, setSummary] = useState(initialSummary)
   const [month, setMonth] = useState<number>(initialMonth)
   const [year, setYear] = useState<number>(initialYear)
@@ -88,7 +91,7 @@ export function ProductRecallReportClient({
 
   useEffect(() => {
     refreshReport()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -382,6 +385,7 @@ export function ProductRecallReportClient({
                 <tr key={idx} className="hover:bg-slate-50 transition-colors">
                   {/* Row No */}
                   <td className="border border-black p-2 text-center font-bold text-gray-600">
+                    <GmpRowEditButton formType="product-recall" id={row.recallId} className="mr-1" />
                     {idx + 1}
                   </td>
 

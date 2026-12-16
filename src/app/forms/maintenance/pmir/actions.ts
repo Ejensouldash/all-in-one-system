@@ -17,7 +17,8 @@ export async function createPreventiveMaintenanceInspection(data: {
   blower: boolean
   label: boolean
   printer: boolean
-  steamGenerator: boolean
+  /** Machine retired (Dec 2026): no longer on the form; old rows keep their value. */
+  steamGenerator?: boolean
   weighing: boolean
   sealer: boolean
   roboticArm: boolean

@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo, getSession, hasAnyModule, type AccessInfo } from "@/lib/access"
 import { canCompletePM, mytDate, validateCompletion } from "./pm-core"
+import { isPMRLine, pmrFieldsForTask } from "./pm-pmr-map"
+import { syncPmrForOccurrence } from "./pm-pmr-sync"
 
 export type PMMutationErrorCode =
   | "UNAUTHENTICATED"
@@ -147,6 +149,8 @@ export interface CompletePMOccurrenceInput {
   inspectedDate: string
   performedSignature: string
   completedChecklist: string[]
+  /** 800ML / 425ML — required when the task ticks a SGMP/03/PMR machine column. */
+  pmrLine?: string | null
 }
 
 export async function executeCompletePMOccurrence(
@@ -163,6 +167,7 @@ export async function executeCompletePMOccurrence(
   const completedChecklist = Array.isArray(input.completedChecklist)
     ? input.completedChecklist.filter((c): c is string => typeof c === "string")
     : []
+  const pmrLine = isPMRLine(input.pmrLine) ? input.pmrLine : null
 
   if (!id) {
     throw new PMMutationError(400, "VALIDATION_ERROR", "Invalid occurrence ID.")
@@ -187,7 +192,9 @@ export async function executeCompletePMOccurrence(
       notes: true,
       inspectedDate: true,
       completedChecklist: true,
-      schedule: { select: { activationDate: true } },
+      equipment: true,
+      srs: true,
+      schedule: { select: { activationDate: true, intervalUnit: true } },
     },
   })
 
@@ -256,6 +263,15 @@ export async function executeCompletePMOccurrence(
     )
   }
 
+  const ticksPmr = pmrFieldsForTask({ equipment: task.equipment, srs: task.srs, intervalUnit: task.schedule.intervalUnit }).length > 0
+  if (ticksPmr && !pmrLine) {
+    throw new PMMutationError(
+      400,
+      "VALIDATION_ERROR",
+      "Sila pilih Line (800ML / 425ML) untuk rekod SGMP/03/PMR."
+    )
+  }
+
   const completedAt = new Date()
   const normalizedNotes = notes.trim() || null
 
@@ -272,6 +288,7 @@ export async function executeCompletePMOccurrence(
       inspectedDate,
       performedSignature,
       completedChecklist,
+      pmrLine: ticksPmr ? pmrLine : null,
       completedById: access.userId,
       completedAt,
     },
@@ -321,6 +338,15 @@ export async function executeCompletePMOccurrence(
       "ALREADY_COMPLETED",
       "This inspection has already been completed by another user."
     )
+  }
+
+  if (ticksPmr) {
+    // The inspection itself is saved; a PMR hiccup must not turn it into an error for the PIC.
+    try {
+      await syncPmrForOccurrence(id)
+    } catch (err) {
+      console.error("PMR auto-tick failed for PM occurrence", id, err)
+    }
   }
 
   return {

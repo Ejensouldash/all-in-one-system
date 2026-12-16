@@ -188,8 +188,9 @@ const MODULE_CATEGORIES: CategoryDef[] = [
     icon: Wrench,
     iconClass: "bg-cyan-50 text-cyan-600 border-cyan-100",
     modules: [
+      { id: "FMS_ACCESS", name: "FMS Module Access (Required)", description: "Master access to the Facilities Maintenance section. Without this, FMS is hidden even if the user holds the FMS modules below.", icon: ShieldCheck },
       { id: "MAINTENANCE_DASHBOARD", name: "FMS Inventory Dashboard", description: "Log stock check-ins, check-outs, and manage assets.", icon: LayoutDashboard },
-      { id: "MAINTENANCE_TICKETS_MANAGE", name: "FMS Work Requests & Management", description: "Access to manage, assign PIC, update status, and track KPI for facilities work requests (BOSB-FMS-850-001-QR01).", icon: Wrench },
+      { id: "MAINTENANCE_TICKETS_MANAGE", name: "FMS Work Requests & Management", description: "Access to manage, assign PIC, update status, and track KPI for facilities work requests.", icon: Wrench },
       { id: "MAINTENANCE_INVENTORY_EDIT", name: "FMS Inventory Master Edit", description: "Authority to edit, rename, or update master item names and brand details in FMS Inventory.", icon: FilePenLine },
       { id: "MAINTENANCE_ASSETS", name: "FMS Asset (NRHO)", description: "Access to view, check-in, withdraw, and audit NRHO FMS asset ledger.", icon: Boxes },
       { id: "MAINTENANCE_TECHNICIAN", name: "FMS Technician Assignment", description: "Designate user as an internal technician eligible for work request assignments.", icon: UserCheck },
@@ -204,9 +205,9 @@ const MODULE_CATEGORIES: CategoryDef[] = [
       { id: "GMP_FORMS", name: "GMP Checklists & Forms", description: "Access to view and submit daily GMP compliance checklists and QA/QC forms.", icon: ClipboardList },
       { id: "GMP_REPORTS", name: "GMP Reports", description: "Access to generate and print monthly GMP compliance reports.", icon: FileSpreadsheet },
       { id: "GMP_SUMMARY", name: "GMP Checklists Summary & Sign-off", description: "Access to view, edit, delete, and sign all submitted GMP checklists.", icon: FileSpreadsheet },
+      { id: "GMP_REPORT_EDIT", name: "GMP Report Edit (After Approval)", description: "Edit GMP records directly from GMP Reports, including records already verified/approved. Print stays unchanged; every edit is logged.", icon: FilePenLine },
       { id: "GMP_STAFF_SETTINGS", name: "GMP Staff Name Settings", description: "Add, edit, activate/deactivate, or remove staff names shown in GMP form dropdowns.", icon: Settings },
       { id: "RETENTION_SAMPLE_MANAGE", name: "Retention Sample Management", description: "Access to edit, correct, and void retention sample records (SGMP/21/RSR) with GMP audit trail.", icon: BookmarkCheck },
-      { id: "PALLET_LEDGER", name: "Returnable Pallet Ledger", description: "Maintain the separate wooden-pallet movement ledger under GMP.", icon: Boxes },
     ],
   },
   {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import ExcelJS from "exceljs"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { fetchPMAuditData } from "@/lib/reminders/pm-audit-data"
+import { buildPMSWorkbook, type PMSRow } from "@/lib/excel/pmsTemplate"
+import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -39,7 +41,23 @@ export async function GET(request: Request) {
       }
     )
 
-    const workbook = new ExcelJS.Workbook()
+    // Sheet 1 is the controlled SGMP/03/PMS template itself, filled with the completed work:
+    // what auditors read first before cross-checking the ticks on SGMP/03/PMR.
+    const pmsRows: PMSRow[] = data.records
+      .filter((rec) => rec.completedAt && !isPMDailyRoutine({ intervalUnit: rec.intervalUnit, srs: rec.srs, equipment: rec.equipment }))
+      .map((rec) => {
+        const done = rec.completedChecklist && rec.completedChecklist.length > 0 ? rec.completedChecklist : rec.checklist
+        return {
+          date: rec.inspectedDate || rec.dueDate,
+          equipment: rec.equipment,
+          srs: rec.srs,
+          frequency: rec.frequency,
+          pic: rec.pics.length > 0 ? rec.pics.join("/") : rec.completedBy || "-",
+          status: done.join(", ") + (rec.status === "ISSUE" ? " (Issue reported)" : ""),
+        }
+      })
+      .sort((x, y) => x.date.localeCompare(y.date) || x.equipment.localeCompare(y.equipment))
+    const workbook = await buildPMSWorkbook(pmsRows, `PREV. MAINTENANCE SCHEDULE ${(from || data.records[0]?.dueDate || "").slice(2, 4) || ""}`.trim())
     workbook.creator = "Bubbles O2 All-in-One System"
     workbook.lastModifiedBy = access.name || "Bubbles O2 User"
     workbook.created = new Date()
@@ -58,142 +76,6 @@ export async function GET(request: Request) {
       bottom: { style: "medium", color: { argb: "FF0F172A" } },
       right: { style: "thin", color: { argb: "FF0F172A" } },
     }
-
-    // =========================================================================
-    // SHEET 1: PREV. MAINTENANCE SCHEDULE 26 (Exact Original SGMP-03 Template)
-    // =========================================================================
-    const ws1 = workbook.addWorksheet("PREV. MAINTENANCE SCHEDULE 26")
-    ws1.views = [{ showGridLines: true }]
-
-    // Set column widths matching original template
-    ws1.getColumn(1).width = 16 // DATE
-    ws1.getColumn(2).width = 38 // EQUIPMENT NAME
-    ws1.getColumn(3).width = 22 // SRS NUMBER
-    ws1.getColumn(4).width = 18 // FREQUENCY
-    ws1.getColumn(5).width = 38 // MAINTENANCE PERSONNAL RESPONSIBLE
-    ws1.getColumn(6).width = 22 // STATUS
-
-    // Header Block Rows 2 to 6
-    ws1.mergeCells("A2:D2")
-    const compCell = ws1.getCell("A2")
-    compCell.value = "BUBBLESO2 SDN BHD"
-    compCell.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF0F172A" } }
-    compCell.alignment = { vertical: "middle", horizontal: "left" }
-    ws1.getRow(2).height = 24
-
-    ws1.mergeCells("A3:C3")
-    ws1.getCell("A3").value = "KOMPLEKS AL-AMMAR,"
-    ws1.getCell("A3").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("D3:F3")
-    ws1.getCell("D3").value = "Rec. No            : SGMP/03/PMS"
-    ws1.getCell("D3").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("A4:C4")
-    ws1.getCell("A4").value = "KG KANCHONG,"
-    ws1.getCell("A4").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("D4:F4")
-    ws1.getCell("D4").value = "Issue No           : 1/10/2022"
-    ws1.getCell("D4").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("A5:C5")
-    ws1.getCell("A5").value = "71200, RANTAU"
-    ws1.getCell("A5").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("D5:F5")
-    ws1.getCell("D5").value = "Rev No             : 1"
-    ws1.getCell("D5").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("A6:C6")
-    ws1.getCell("A6").value = "NEGERI SEMBILAN"
-    ws1.getCell("A6").font = { name: "Calibri", size: 9, bold: true }
-
-    ws1.mergeCells("D6:F6")
-    ws1.getCell("D6").value = "Effective date : 15/2/2023"
-    ws1.getCell("D6").font = { name: "Calibri", size: 9, bold: true }
-
-    // Row 8: Title
-    ws1.mergeCells("A8:F8")
-    const titleCell = ws1.getCell("A8")
-    titleCell.value = "PREVENTIVE MAINTENANCE SCHEDULE"
-    titleCell.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF0F172A" } }
-    titleCell.alignment = { vertical: "middle", horizontal: "center" }
-    titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } }
-    ws1.getRow(8).height = 24
-
-    // Row 10: Original 6 Column Headers
-    const headersSheet1 = [
-      "DATE",
-      "EQUIPMENT NAME",
-      "SRS NUMBER",
-      "FREQUENCY",
-      "MAINTENANCE PERSONNAL RESPONSIBLE",
-      "STATUS",
-    ]
-
-    const headerRow1 = ws1.getRow(10)
-    headerRow1.height = 26
-    headersSheet1.forEach((h, idx) => {
-      const cell = headerRow1.getCell(idx + 1)
-      cell.value = h
-      cell.font = { name: "Calibri", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } }
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } } // slate-800
-      cell.alignment = { vertical: "middle", horizontal: idx === 0 || idx === 3 || idx === 5 ? "center" : "left" }
-      cell.border = headerBorder
-    })
-
-    // Populate Sheet 1 data rows
-    let currentR1 = 11
-    data.records.forEach((rec) => {
-      const row = ws1.getRow(currentR1)
-      row.height = 20
-
-      // 1. DATE (dd/mm/yyyy format matching original)
-      const dParts = rec.dueDate.split("-")
-      const formattedDate = dParts.length === 3 ? `${dParts[2]}/${dParts[1]}/${dParts[0]}` : rec.dueDate
-      row.getCell(1).value = formattedDate
-      row.getCell(1).alignment = { vertical: "middle", horizontal: "center" }
-
-      // 2. EQUIPMENT NAME
-      row.getCell(2).value = rec.equipment
-      row.getCell(2).alignment = { vertical: "middle", horizontal: "left" }
-
-      // 3. SRS NUMBER
-      row.getCell(3).value = rec.srs || "-"
-      row.getCell(3).alignment = { vertical: "middle", horizontal: "left" }
-
-      // 4. FREQUENCY
-      row.getCell(4).value = rec.frequency
-      row.getCell(4).alignment = { vertical: "middle", horizontal: "center" }
-
-      // 5. PIC
-      row.getCell(5).value = rec.pics.join(", ") || "-"
-      row.getCell(5).alignment = { vertical: "middle", horizontal: "left" }
-
-      // 6. STATUS
-      let statusLabel = "PENDING"
-      let statusColor = "FF475569"
-      if (rec.status === "DONE") {
-        statusLabel = "OK / COMPLETED"
-        statusColor = "FF15803D"
-      } else if (rec.status === "ISSUE") {
-        statusLabel = "ISSUE / REMARKS"
-        statusColor = "FFB45309"
-      } else if (rec.status === "OVERDUE") {
-        statusLabel = "OVERDUE"
-        statusColor = "FFB91C1C"
-      }
-
-      row.getCell(6).value = statusLabel
-      row.getCell(6).font = { name: "Calibri", size: 9, bold: true, color: { argb: statusColor } }
-      row.getCell(6).alignment = { vertical: "middle", horizontal: "center" }
-
-      for (let c = 1; c <= 6; c++) {
-        row.getCell(c).border = thinBorder
-      }
-      currentR1++
-    })
 
     // =========================================================================
     // SHEET 2: Detailed Log & Checklist

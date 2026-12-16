@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
@@ -17,6 +19,7 @@ export function MaintenanceQCDRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -35,7 +38,7 @@ export function MaintenanceQCDRReportClient() {
       setLoading(false)
     }
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   function handlePrint() {
     const title = `QC DAILY REPORT ${monthNames[month - 1].toUpperCase()} ${year}`
@@ -128,7 +131,7 @@ export function MaintenanceQCDRReportClient() {
                 />
 
                 <div className="flex justify-start items-center mb-4 text-xs font-bold text-black font-sans uppercase">
-                  <div>DATE: <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span></div>
+                  <div>DATE: <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span><GmpRowEditButton formType="qcdr" id={record.id} className="ml-2" /></div>
                 </div>
 
                 {/* Data Table */}

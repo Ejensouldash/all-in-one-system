@@ -42,6 +42,9 @@ async function AsyncEditForm({ id, userName }: { id: string; userName: string })
     preparedSignature: report.preparedSignature || "",
     verifiedSignature: report.verifiedSignature || "",
     noProduction: report.noProduction || false,
+    // A saved report with no reject rows was submitted with "Tiada Barang Reject" ticked
+    // (submit requires one or the other), so restore that instead of leaving it undefined.
+    noRejects: report.status !== "DRAFT" && report.rejects.length === 0,
     
     production: {
       p800_12: { checked: false, qty: 0, batches: [{ batchNo: "", qty: 0, type: "Standard", otherType: "" }] },

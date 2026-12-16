@@ -447,7 +447,7 @@ export function PurchaseRequestLedgerClient({
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-extrabold uppercase tracking-wider">
-              Procurement &bull; SOP BOSB-FMS-850-001
+              Procurement
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
@@ -636,7 +636,7 @@ export function PurchaseRequestLedgerClient({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-black text-slate-900">New Purchase Requisition</h3>
-                <p className="text-xs text-slate-500">Official requisition matching template SOP BOSB-FMS-850-001</p>
+                <p className="text-xs text-slate-500">Official facilities maintenance purchase requisition</p>
               </div>
               <button onClick={() => setIsCreateModalOpen(false)} className="text-slate-400 hover:text-slate-700">
                 <X className="h-5 w-5" />

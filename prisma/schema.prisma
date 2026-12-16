@@ -2101,6 +2101,8 @@ model MaintenancePreventiveRecord {
   performedSignature String?
   verifiedBy         String?
   verifiedSignature  String?
+  /// PMC occurrences that produced this row (auto-tick). Empty = filled manually in GMP.
+  pmcOccurrenceIds   String[] @default([])
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 }
@@ -2498,6 +2500,8 @@ model ReminderPMOccurrence {
   checklist          String[]
   picIds             String[]
   completedChecklist String[] @default([])
+  /// Production line picked when completing, used for the SGMP/03/PMR auto-tick (800ML / 425ML)
+  pmrLine            String?
   result             String?
   notes              String?  @db.Text
   inspectedDate      String?

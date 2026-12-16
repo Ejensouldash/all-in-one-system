@@ -38,6 +38,7 @@ export async function POST(
       completedChecklist: Array.isArray(body.completedChecklist)
         ? body.completedChecklist.filter((item): item is string => typeof item === "string")
         : [],
+      pmrLine: typeof body.pmrLine === "string" ? body.pmrLine : null,
     })
 
     return NextResponse.json(res, { status: 200, headers: NO_STORE_HEADERS })

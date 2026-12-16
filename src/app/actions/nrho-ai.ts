@@ -2,15 +2,25 @@
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { getAccessInfo, canAccessNrho } from "@/lib/access"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { GEMINI_MODEL, geminiUserMessage, runGeminiRequest } from "@/lib/ai/gemini"
 import { revalidatePath } from "next/cache"
+
+// Every NRHO action is gated here as well as by the /nrho-project layout, since server actions
+// can be called directly.
+async function requireNrhoAccess() {
+  const access = await getAccessInfo()
+  if (!canAccessNrho(access)) throw new Error("Tiada akses NRHO Project.")
+  return access!
+}
 
 /**
  * Generate a comprehensive, professional Executive Project Report using Google Gemini.
  * Summarizes project objectives, timeline progress, financial BQ breakdown, UAT readiness, and recommendations.
  */
 export async function generateNrhoProjectAiSummary(projectId: string) {
+  await requireNrhoAccess()
   try {
     const session = await auth()
     if (!session?.user) {
@@ -147,6 +157,7 @@ Keep the language clear, authoritative, professional, and concise. Do not use ge
  * Manually update or refine the AI summary / executive notes
  */
 export async function updateNrhoProjectAiSummary(projectId: string, aiSummary: string) {
+  await requireNrhoAccess()
   try {
     const session = await auth()
     if (!session?.user) {

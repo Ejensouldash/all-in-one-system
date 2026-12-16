@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import { useState, useEffect, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft, PenTool, CheckCircle2 } from "lucide-react"
 import Link from "next/link"
@@ -30,6 +32,7 @@ export function MaintenanceRecordReportClient({
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const [isBatchSignModalOpen, setIsBatchSignModalOpen] = useState(false)
   const [isBatchSigning, setIsBatchSigning] = useState(false)
@@ -53,7 +56,7 @@ export function MaintenanceRecordReportClient({
 
   useEffect(() => {
     fetchRecords()
-  }, [month, year])
+  }, [month, year, editVersion])
 
   // Count unverified records in the current month view
   const unverifiedRecords = records.filter(
@@ -270,7 +273,7 @@ export function MaintenanceRecordReportClient({
 
               <div className="flex justify-between items-center mb-4 text-xs font-bold text-black font-sans uppercase">
                 <div>MONTH: <span className="underline ml-1 px-4">{monthNames[new Date(record.date).getMonth()]}</span></div>
-                <div>DATE: <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span></div>
+                <div>DATE: <span className="underline ml-1 px-4">{formatSignatureDate(record.date)}</span><GmpRowEditButton formType="maintenance-record" id={record.id} className="ml-2" /></div>
               </div>
 
               {/* Data Table */}

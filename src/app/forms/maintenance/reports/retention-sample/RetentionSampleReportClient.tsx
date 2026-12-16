@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import React, { useState, useEffect, useCallback, useTransition } from "react"
 import Link from "next/link"
 import {
@@ -52,6 +54,7 @@ export function RetentionSampleReportClient({
   userName,
 }: RetentionSampleReportClientProps) {
   const [records, setRecords] = useState<RetentionSampleRecordDTO[]>(initialRecords)
+  const editVersion = useGmpEditVersion()
   const [month, setMonth] = useState<number>(initialMonth)
   const [year, setYear] = useState<number>(initialYear)
   const [search, setSearch] = useState<string>("")
@@ -94,7 +97,7 @@ export function RetentionSampleReportClient({
 
   useEffect(() => {
     refreshRecords()
-  }, [refreshRecords])
+  }, [refreshRecords, editVersion])
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -401,6 +404,7 @@ export function RetentionSampleReportClient({
                       }`}
                     >
                       <td className="border border-black py-2.5 px-2 font-bold text-slate-600">
+                        <GmpRowEditButton formType="retention-sample" id={record.id} className="mr-1" />
                         {index + 1}
                       </td>
                       <td className="border border-black py-2.5 px-3 text-left font-medium">

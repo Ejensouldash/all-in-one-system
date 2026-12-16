@@ -9,6 +9,7 @@ export interface PMAuditRecord {
   equipment: string
   srs: string | null
   frequency: string
+  intervalUnit?: string
   checklist: string[]
   completedChecklist?: string[]
   pics: string[]

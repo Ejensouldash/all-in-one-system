@@ -1,5 +1,7 @@
 "use client"
 
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
 import React, { useState, useMemo } from "react"
 import Link from "next/link"
 import {
@@ -60,7 +62,7 @@ const MONTH_NAMES = [
 ]
 
 export function WellFlowrateReportClient({ initialRecords }: WellFlowrateReportClientProps) {
-  const [records] = useState<WellFlowrateRecord[]>(initialRecords)
+  const records = initialRecords
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedMonth, setSelectedMonth] = useState<number>(0) // 0 = all
   const [selectedYear, setSelectedYear] = useState<string>("ALL")
@@ -377,6 +379,7 @@ export function WellFlowrateReportClient({ initialRecords }: WellFlowrateReportC
                     <tr key={record.id} className="hover:bg-sky-50/40 transition-colors">
                       <td className="p-4 whitespace-nowrap font-bold text-slate-900">
                         {formatDisplayDateTime(record.dateTime)}
+                        <GmpRowEditButton formType="well-flowrate" id={record.id} className="ml-2" />
                       </td>
                       <td className="p-4 whitespace-nowrap font-semibold text-slate-700">
                         {record.picName}

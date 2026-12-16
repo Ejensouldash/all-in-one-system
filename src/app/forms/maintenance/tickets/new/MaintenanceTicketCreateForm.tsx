@@ -394,7 +394,7 @@ export function MaintenanceTicketCreateForm({
         <div>
           <h1 className="text-xl font-black text-slate-900">New FMS Work Request</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Log equipment breakdown or repair request into BubblesO2 facilities ledger (SOP BOSB-FMS-850-001 / QR01).
+            Log equipment breakdown or repair request into BubblesO2 facilities ledger.
           </p>
         </div>
 

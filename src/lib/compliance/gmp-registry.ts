@@ -425,17 +425,6 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
   // ==========================================
   // LOGISTICS
   // ==========================================
-  {
-    formType: "pallet-transfer",
-    formCode: "PALLET-LEDGER",
-    formTitle: "Pallet Transfer Ledger",
-    category: "LOGISTICS",
-    frequency: "EVENT_BASED",
-    requiresVerification: true,
-    route: "/forms/maintenance/pallet-transfer",
-    description: "Movement ledger for returnable pallets (issue, return, breakage, reconciliation).",
-    notes: "Berasaskan kejadian (Event-based). Transaksi dicatat mengikut penghantaran fizikal.",
-  },
 
   // ==========================================
   // ADDITIONAL QC & PRODUCTION RECORDS

@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { GmpRowEditButton } from "@/components/forms/gmp-report-edit/GmpReportEdit"
+
+import { useState, useMemo, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -70,6 +72,8 @@ const MONTHS = [
 export function UVMachineReportClient({ initialRecords }: UVMachineReportClientProps) {
   const router = useRouter()
   const [records, setRecords] = useState<SerializedUVMachineRecord[]>(initialRecords)
+  // Pick up server data again after an Edit Mode save (router.refresh()).
+  useEffect(() => setRecords(initialRecords), [initialRecords])
 
   // Filters
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL")
@@ -503,6 +507,7 @@ export function UVMachineReportClient({ initialRecords }: UVMachineReportClientP
                       <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3.5 px-4 font-bold text-slate-900">
                           {d}
+                          <GmpRowEditButton formType="uv-machine-3-in-1" id={r.id} className="ml-2" />
                         </td>
 
                         {/* Line 1 Summary */}

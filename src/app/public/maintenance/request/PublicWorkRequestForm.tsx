@@ -375,7 +375,7 @@ export function PublicWorkRequestForm() {
         <div className="p-6 sm:p-8 space-y-6">
           <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
             <p className="text-xs text-slate-600 font-medium leading-relaxed">
-              Your request has been logged under SOP BOSB-FMS-850-001 (QR01). Use this private tracking link to check live technician assignment, progress updates, and verify completion:
+              Your request has been logged. Use this private tracking link to check live technician assignment, progress updates, and verify completion:
             </p>
 
             <div className="flex items-center gap-2">
@@ -438,9 +438,6 @@ export function PublicWorkRequestForm() {
               <p className="text-[10px] text-blue-300 font-bold tracking-widest uppercase">Plant Maintenance</p>
             </div>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300 border border-white/10">
-            SOP QR01
-          </span>
         </div>
 
         <div className="mt-6">

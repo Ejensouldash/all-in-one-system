@@ -3,7 +3,7 @@ import { PublicWorkRequestForm } from "./PublicWorkRequestForm"
 
 export const metadata = {
   title: "Submit Facilities Work Request | BubblesO2",
-  description: "Public Work Request Form for plant and facility repairs (SOP BOSB-FMS-850-001-QR01)",
+  description: "Public Work Request Form for plant and facility repairs",
 }
 
 export default function PublicWorkRequestPage() {

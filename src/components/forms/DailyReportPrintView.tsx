@@ -304,6 +304,30 @@ export function DailyReportPrintView({ report, transferIns = [], isBatchPrint = 
                       ))}
                   </tbody>
                 </table>
+                {(report.rejects || []).some((r: any) => r.type === "RETURN") && (
+                  <table className="w-full mt-2 print:mt-1 border-2 print:border border-black text-xs print:text-[9pt]">
+                    <thead className="bg-gray-100 print:bg-gray-100 border-b-2 print:border-b border-black">
+                      <tr>
+                        <th className="p-1.5 print:py-0.5 print:px-2 text-left border-r-2 print:border-r border-black uppercase font-black">Return</th>
+                        <th className="p-1.5 print:py-0.5 print:px-2 text-center border-r-2 print:border-r border-black uppercase font-black">Before</th>
+                        <th className="p-1.5 print:py-0.5 print:px-2 text-center border-r-2 print:border-r border-black uppercase font-black">After</th>
+                        <th className="p-1.5 print:py-0.5 print:px-2 text-center bg-gray-200 print:bg-transparent uppercase font-black">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(report.rejects || []).filter((r: any) => r.type === "RETURN").map((rej: any) => (
+                        <tr key={rej.id} className="border-b-2 print:border-b border-black font-bold last:border-0">
+                          <td className="p-1.5 print:py-0.5 print:px-2 border-r-2 print:border-r border-black uppercase">
+                            {rej.item.startsWith("BOX_P") ? `BOX (${rej.item.replace("BOX_P800_", "800 ML X ").replace("BOX_P425_", "425 ML X ")})` : rej.item}
+                          </td>
+                          <td className="p-1.5 print:py-0.5 print:px-2 text-center border-r-2 print:border-r border-black text-gray-600 print:text-black">{rej.before}</td>
+                          <td className="p-1.5 print:py-0.5 print:px-2 text-center border-r-2 print:border-r border-black text-gray-600 print:text-black">{rej.after}</td>
+                          <td className="p-1.5 print:py-0.5 print:px-2 text-center bg-gray-100 print:bg-transparent text-amber-700 print:text-black font-black">{rej.before + rej.after}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </section>
           </div>

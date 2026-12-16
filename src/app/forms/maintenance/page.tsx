@@ -16,84 +16,6 @@ export const metadata = {
 
 export const dynamic = "force-dynamic"
 
-const logisticsForms: GmpFormItem[] = [
-  {
-    code: "PALLET TRANSFER LEDGER",
-    name: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss and adjustments.",
-    iconName: "boxes",
-    href: "/forms/maintenance/pallet-transfer",
-  },
-]
-
-const qcForms: GmpFormItem[] = [
-  {
-    code: "SGMP/22/PR",
-    name: "Product Recall",
-    iconName: "rotate-ccw",
-    href: "/forms/maintenance/product-recall",
-  },
-  {
-    code: "SGMP/21/RSR",
-    name: "Retention Sample Record",
-    iconName: "bookmark-check",
-    href: "/forms/maintenance/retention-sample",
-  },
-  {
-    code: "SGMP/21/FIR",
-    name: "Finished Goods Product Inspection Record",
-    iconName: "shield-alert",
-    href: "/forms/maintenance/finished-goods",
-  },
-  {
-    code: "SGMP/18/DQIP",
-    name: "Daily Quality In-Process Records",
-    iconName: "flask-conical",
-    href: "/forms/maintenance/dqip",
-  },
-  {
-    code: "SGMP/18/QCDR",
-    name: "QC Daily Report",
-    iconName: "clipboard-check",
-    href: "/forms/maintenance/qcdr",
-  },
-  {
-    code: "SGMP/06/PCS",
-    name: "Pest Control Schedule Form",
-    iconName: "bug",
-    href: "/forms/maintenance/pcs",
-  },
-  {
-    code: "SGMP/06/PCDM",
-    name: "Pest Control Daily Monitoring Form",
-    iconName: "bug",
-    href: "/forms/maintenance/pcdm",
-  },
-  {
-    code: "SGMP/06/FTDM",
-    name: "Fly Trap Daily Monitoring Form",
-    iconName: "bug",
-    href: "/forms/maintenance/ftdm",
-  },
-  {
-    code: "SGMP/18/FPIR",
-    name: "Finished Product Inspection Record",
-    iconName: "shield-alert",
-    href: "/forms/maintenance/fpir",
-  },
-  {
-    code: "SGMP/18/WQTR",
-    name: "Water Quality Testing Record",
-    iconName: "droplets",
-    href: "/forms/maintenance/wqtr",
-  },
-  {
-    code: "SGMP/06/SEF",
-    name: "Sensory Evaluation Form",
-    iconName: "sparkles",
-    href: "/forms/maintenance/sef",
-  },
-]
-
 const productionForms: GmpFormItem[] = [
   {
     code: "SGMP/02/LIR",
@@ -210,18 +132,6 @@ const productionForms: GmpFormItem[] = [
     href: "/forms/maintenance/fbsr",
   },
   {
-    code: "SGMP/22/STF",
-    name: "Stock Transfer Form (Auto-sync Handover + Digital Stamps)",
-    iconName: "boxes",
-    href: "/forms/maintenance/stf",
-  },
-  {
-    code: "SGMP/22/DFGDR",
-    name: "Daily Finished Goods Distribution Records",
-    iconName: "clipboard-list",
-    href: "/forms/maintenance/dfgdr",
-  },
-  {
     code: "WELL FLOWRATE",
     name: "Well Flowrate Monitoring Record (Wells 2, 3, 4, 7, 8, 12)",
     iconName: "droplets",
@@ -241,12 +151,103 @@ const productionForms: GmpFormItem[] = [
   },
 ]
 
+
+const logisticsForms: GmpFormItem[] = [
+  {
+    code: "SGMP/22/DFGDR",
+    name: "Daily Finished Goods Distribution Records",
+    iconName: "clipboard-list",
+    href: "/forms/maintenance/dfgdr",
+  },
+  {
+    code: "SGMP/22/STF",
+    name: "Stock Transfer Form (Auto-sync Handover + Digital Stamps)",
+    iconName: "boxes",
+    href: "/forms/maintenance/stf",
+  },
+  {
+    code: "PALLET TRANSFER LEDGER",
+    name: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss and adjustments.",
+    iconName: "boxes",
+    href: "/forms/maintenance/pallet-transfer",
+  },
+]
+
+const qcForms: GmpFormItem[] = [
+  {
+    code: "SGMP/06/PCS",
+    name: "Pest Control Schedule Form",
+    iconName: "bug",
+    href: "/forms/maintenance/pcs",
+  },
+  {
+    code: "SGMP/06/PCDM",
+    name: "Pest Control Daily Monitoring Form",
+    iconName: "bug",
+    href: "/forms/maintenance/pcdm",
+  },
+  {
+    code: "SGMP/06/FTDM",
+    name: "Fly Trap Daily Monitoring Form",
+    iconName: "bug",
+    href: "/forms/maintenance/ftdm",
+  },
+  {
+    code: "SGMP/18/DQIP",
+    name: "Daily Quality In-Process Records",
+    iconName: "flask-conical",
+    href: "/forms/maintenance/dqip",
+  },
+  {
+    code: "SGMP/18/QCDR",
+    name: "QC Daily Report",
+    iconName: "clipboard-check",
+    href: "/forms/maintenance/qcdr",
+  },
+  {
+    code: "SGMP/18/FPIR",
+    name: "Finished Product Inspection Record",
+    iconName: "shield-alert",
+    href: "/forms/maintenance/fpir",
+  },
+  {
+    code: "SGMP/18/WQTR",
+    name: "Water Quality Testing Record",
+    iconName: "droplets",
+    href: "/forms/maintenance/wqtr",
+  },
+  {
+    code: "SGMP/21/FIR",
+    name: "Finished Goods Product Inspection Record",
+    iconName: "shield-alert",
+    href: "/forms/maintenance/finished-goods",
+  },
+  {
+    code: "SGMP/22/PR",
+    name: "Product Recall",
+    iconName: "rotate-ccw",
+    href: "/forms/maintenance/product-recall",
+  },
+  {
+    code: "SGMP/21/RSR",
+    name: "Retention Sample Record",
+    iconName: "bookmark-check",
+    href: "/forms/maintenance/retention-sample",
+  },
+  {
+    code: "SGMP/06/SEF",
+    name: "Sensory Evaluation Form",
+    iconName: "sparkles",
+    href: "/forms/maintenance/sef",
+  },
+]
+
 const maintenanceForms: GmpFormItem[] = [
   {
-    code: "SGMP/04/MR",
-    name: "Maintenance Record",
-    iconName: "wrench",
-    href: "/forms/maintenance/maintenance-record",
+    code: "SGMP/03/PMR",
+    name: "Preventive Maintenance Records",
+    iconName: "shield-alert",
+    href: "/forms/maintenance/pmr",
   },
   {
     code: "SGMP/03/PMIR",
@@ -255,10 +256,10 @@ const maintenanceForms: GmpFormItem[] = [
     href: "/forms/maintenance/pmir",
   },
   {
-    code: "SGMP/03/PMR",
-    name: "Preventive Maintenance Records",
-    iconName: "shield-alert",
-    href: "/forms/maintenance/pmr",
+    code: "SGMP/04/MR",
+    name: "Maintenance Record",
+    iconName: "wrench",
+    href: "/forms/maintenance/maintenance-record",
   },
 ]
 

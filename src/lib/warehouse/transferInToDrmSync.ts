@@ -3,7 +3,7 @@ import { resolveRawMaterialSkuFromTransferItem, skuRank } from "./rawMaterialSku
 import { getBatchAnchors } from "./withdrawalService"
 import {
   isEligibleRawMaterialTransfer,
-  isBoxStockOutSku,
+  isTransferInStockOutSku,
   isStockOutReceiveDate,
   drmBatchNoForTransferItem,
 } from "./transferInStockOut"
@@ -25,7 +25,7 @@ export type SyncTransferInResult = {
  * records both the incoming and outgoing quantity from Transfer In without producing negative
  * carry-forward balances (`carryForward = balanceIn + qtyIn - qtyOut = balanceIn`).
  *
- * Carton box items are skipped: their Transfer In is a real stock out, counted into the next manual
+ * Carton box and label items are skipped: their Transfer In is a real stock out, counted into the next manual
  * DRM report's QUANTITY STOCK OUT instead (see transferInStockOut.ts).
  */
 export async function syncTransferInToWarehouseDrm(
@@ -63,7 +63,7 @@ export async function syncTransferInToWarehouseDrm(
     if (qty <= 0) continue
     const skuDef = resolveRawMaterialSkuFromTransferItem(item.category, item.mult, item.batchNo)
     if (!skuDef) continue
-    if (boxIsStockOut && isBoxStockOutSku(skuDef.key)) continue
+    if (boxIsStockOut && isTransferInStockOutSku(skuDef.key)) continue
 
     const batchNo = drmBatchNoForTransferItem(item.batchNo, skuDef.category)
     const key = `${skuDef.key}|${batchNo}`
@@ -85,7 +85,7 @@ export async function syncTransferInToWarehouseDrm(
     await prisma.warehouseRawMaterialReport.deleteMany({
       where: { sourceTransferInId: transferInId },
     })
-    // Box-only Transfer In: nothing to mirror, the box is a stock out in the next manual report.
+    // Box/label-only Transfer In: nothing to mirror, it is a stock out in the next manual report.
     return { synced: false, reason: "NO_MAPPED_ITEMS" }
   }
 

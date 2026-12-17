@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { findSku, skuRank, sectionRank, type RawMaterialSku } from "./rawMaterialSkus"
 import { normaliseBatchNo } from "./batchFormat"
-import { getTransferInOutSincePerKey, isBoxStockOutSku } from "./transferInStockOut"
+import { getTransferInOutSincePerKey, isTransferInStockOutSku } from "./transferInStockOut"
 
 /**
  * Raw material withdrawal — warehouse to production.
@@ -164,7 +164,7 @@ export type BatchAnchor = { sku: string; batchNo: string; createdAt: Date; carry
  *
  * Box rows of a report auto-synced from Transfer In are skipped. They are qtyIn = qtyOut mirrors
  * (carryForward = balanceIn), so they never move a balance, but as anchors they would hide every
- * box Transfer In and withdrawal recorded before them from the next manual report.
+ * box/label Transfer In and withdrawal recorded before them from the next manual report.
  */
 export async function getBatchAnchors(
   excludeReportId?: string,
@@ -189,7 +189,7 @@ export async function getBatchAnchors(
   const latest = new Map<string, BatchAnchor>()
   for (const report of reports) {
     for (const item of report.items) {
-      if (report.sourceTransferInId && isBoxStockOutSku(item.sku)) continue
+      if (report.sourceTransferInId && isTransferInStockOutSku(item.sku)) continue
       const key = `${item.sku}|${item.batchNo}`
       const existing = latest.get(key)
       if (!existing || report.createdAt >= existing.createdAt) {

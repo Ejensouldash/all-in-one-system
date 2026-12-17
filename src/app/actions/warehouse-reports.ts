@@ -144,6 +144,10 @@ export async function getMonthlyDistributionReport(month: number, year: number) 
           transferInDisplay: formatStockQty(p.sku, p.inBottles),
           transferOutDisplay: formatStockQty(p.sku, p.outBottles),
           balanceCarryForwardDisplay: formatStockQty(p.sku, closingBottles),
+          openingBottles: p.openingBottles,
+          inBottles: p.inBottles,
+          outBottles: p.outBottles,
+          closingBottles,
           preparedBy: p.preparedBy,
         })
       }

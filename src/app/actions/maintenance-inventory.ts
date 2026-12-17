@@ -25,7 +25,7 @@ export async function addMaintenanceStock(data: {
   name: string
   brand?: string | null
   quantity: number
-  totalPrice: number
+  totalPrice?: number | null
   unit: string
   handledBy: string
   remarks?: string
@@ -38,18 +38,23 @@ export async function addMaintenanceStock(data: {
       return { success: false, error: "Quantity must be greater than zero." }
     }
 
-    if (data.totalPrice === undefined || data.totalPrice === null || data.totalPrice <= 0) {
-      return { success: false, error: "Total price is mandatory and must be greater than RM 0.00." }
+    const hasTotalPrice = data.totalPrice !== undefined && data.totalPrice !== null
+    if (hasTotalPrice && (typeof data.totalPrice !== "number" || Number.isNaN(data.totalPrice) || data.totalPrice < 0)) {
+      return { success: false, error: "Total price must be RM 0.00 or greater." }
     }
 
-    const calculatedUnitPrice = Number((data.totalPrice / data.quantity).toFixed(4))
+    const normalizedTotalPrice = hasTotalPrice ? data.totalPrice! : null
+    const calculatedUnitPrice =
+      normalizedTotalPrice !== null
+        ? Number((normalizedTotalPrice / data.quantity).toFixed(4))
+        : null
     const departmentVal = (data.department || "BOS").trim().toUpperCase()
     const brandUpper = data.brand?.trim().toUpperCase() || null
 
     const result = await prisma.$transaction(async (tx) => {
       let item;
       let isNew = false;
-      let finalUnitPrice = calculatedUnitPrice;
+      let finalUnitPrice = calculatedUnitPrice ?? 0;
 
       if (data.itemId) {
         const existingItem = await tx.maintenanceItem.findUnique({
@@ -60,23 +65,27 @@ export async function addMaintenanceStock(data: {
           throw new Error("Item not found.")
         }
 
-        // Calculate Weighted Moving Average Unit Price:
-        // If the item currently has stock (quantity > 0) and an existing unit price (pricePerUnit > 0):
-        //   New Average Price = ( (currentQty * currentPrice) + incomingTotalPrice ) / ( currentQty + incomingQty )
-        // Otherwise (stock is 0 or previous price was not set), use incoming batch unit price.
-        if (existingItem.quantity > 0 && existingItem.pricePerUnit > 0) {
-          const currentTotalValue = existingItem.quantity * existingItem.pricePerUnit
-          const combinedTotalValue = currentTotalValue + data.totalPrice
-          const combinedQuantity = existingItem.quantity + data.quantity
-          finalUnitPrice = Number((combinedTotalValue / combinedQuantity).toFixed(4))
+        // Calculate Weighted Moving Average Unit Price when a positive total price is provided.
+        // If total price is omitted or RM 0.00, preserve the existing item's unit price.
+        if (normalizedTotalPrice !== null && normalizedTotalPrice > 0) {
+          if (existingItem.quantity > 0 && existingItem.pricePerUnit > 0) {
+            const currentTotalValue = existingItem.quantity * existingItem.pricePerUnit
+            const combinedTotalValue = currentTotalValue + normalizedTotalPrice
+            const combinedQuantity = existingItem.quantity + data.quantity
+            finalUnitPrice = Number((combinedTotalValue / combinedQuantity).toFixed(4))
+          } else {
+            finalUnitPrice = calculatedUnitPrice!
+          }
         } else {
-          finalUnitPrice = calculatedUnitPrice
+          finalUnitPrice = existingItem.pricePerUnit
         }
 
         // Increment existing item and update unit price (and image/department/brand if provided)
         const updateData: any = {
           quantity: { increment: data.quantity },
-          pricePerUnit: finalUnitPrice,
+        }
+        if (normalizedTotalPrice !== null && normalizedTotalPrice > 0) {
+          updateData.pricePerUnit = finalUnitPrice
         }
         if (data.department) {
           updateData.department = departmentVal
@@ -109,7 +118,7 @@ export async function addMaintenanceStock(data: {
           throw new Error(`Item with name "${normalizedName}" already exists in location "${locationVal}". Please select it from the list instead.`)
         }
 
-        finalUnitPrice = calculatedUnitPrice
+        finalUnitPrice = calculatedUnitPrice ?? 0
         item = await tx.maintenanceItem.create({
           data: {
             name: normalizedName,
@@ -131,7 +140,7 @@ export async function addMaintenanceStock(data: {
           itemId: item.id,
           type: "IN",
           quantity: data.quantity,
-          totalPrice: data.totalPrice,
+          totalPrice: normalizedTotalPrice,
           pricePerUnit: calculatedUnitPrice,
           department: item.department || departmentVal,
           handledBy: data.handledBy,
@@ -143,17 +152,26 @@ export async function addMaintenanceStock(data: {
     })
 
     revalidatePath("/forms/maintenance/dashboard")
+    revalidatePath("/forms/maintenance/assets")
 
     // Log the user activity
     if (result.isNew) {
+      const priceDetails =
+        normalizedTotalPrice !== null
+          ? ` at RM ${normalizedTotalPrice.toFixed(2)} (Unit Price: RM ${result.unitPrice.toFixed(2)}/${result.item.unit})`
+          : " (Price not provided)"
       await logUserAction(
         "Registered Maintenance Item",
-        `Created new item: ${result.item.name} (${result.item.location}) with initial quantity of ${data.quantity} ${result.item.unit} at RM ${data.totalPrice.toFixed(2)} (Unit Price: RM ${result.unitPrice.toFixed(2)}/${result.item.unit}). Handled by: ${data.handledBy}. Remarks: ${data.remarks || "-"}`
+        `Created new item: ${result.item.name} (${result.item.location}) with initial quantity of ${data.quantity} ${result.item.unit}${priceDetails}. Handled by: ${data.handledBy}. Remarks: ${data.remarks || "-"}`
       )
     } else {
+      const priceDetails =
+        normalizedTotalPrice !== null
+          ? ` at RM ${normalizedTotalPrice.toFixed(2)} (Batch: RM ${(result.batchUnitPrice ?? 0).toFixed(2)}/${result.item.unit}, New Avg Unit Price: RM ${result.unitPrice.toFixed(2)}/${result.item.unit})`
+          : " (Price not provided)"
       await logUserAction(
         "Added Maintenance Stock",
-        `Added ${data.quantity} ${result.item.unit} to item: ${result.item.name} (${result.item.location}) at RM ${data.totalPrice.toFixed(2)} (Batch: RM ${result.batchUnitPrice.toFixed(2)}/${result.item.unit}, New Avg Unit Price: RM ${result.unitPrice.toFixed(2)}/${result.item.unit}). Handled by: ${data.handledBy}. Remarks: ${data.remarks || "-"}`
+        `Added ${data.quantity} ${result.item.unit} to item: ${result.item.name} (${result.item.location})${priceDetails}. Handled by: ${data.handledBy}. Remarks: ${data.remarks || "-"}`
       )
     }
 

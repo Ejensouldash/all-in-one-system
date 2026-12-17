@@ -30,6 +30,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# This project installs with npm (package-lock.json). A pnpm lockfile makes Vercel switch to pnpm,
+# which breaks the build (removed in f24869f, re-added by accident in d7cd1ba).
+pnpm-lock.yaml
+pnpm-workspace.yaml
+
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example

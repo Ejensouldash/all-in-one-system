@@ -77,6 +77,7 @@ export interface ExcelImportFieldDiff {
     | "decisionLabel"
     | "qcCheckText"
     | "labStatus"
+    | "labStatusText"
     | "labResultLabel"
     | "remarks"
   label: string
@@ -106,6 +107,7 @@ export interface ExcelImportPreviewRow {
   decisionLabel: string
   qcCheckText: string
   labStatus: ProductLabStatusValue
+  labStatusText: string
   labResultLabel: string
   remarks: string
   source: ProductHoldReleaseRowSource
@@ -155,6 +157,7 @@ export interface ExcelImportCommitRowInput {
   decisionLabel: string
   qcCheckText: string
   labStatus: ProductLabStatusValue
+  labStatusText?: string
   labResultLabel: string
   remarks: string
   source: ProductHoldReleaseRowSource
@@ -190,6 +193,7 @@ export interface ProductHoldReleaseRow {
   decisionLabel: string
   qcCheckText: string
   labStatus: ProductLabStatusValue
+  labStatusText: string // free text typed into LAB TEST STATUS; "" means show the labStatus label
   labSentDate: string | null // YYYY-MM-DD
   labVendorName: string
   labResultLabel: string
@@ -260,6 +264,12 @@ export const PRODUCT_SHEET_TABS: Array<{ id: ProductSheetGroup; label: string; s
   { id: "425MLX6", label: "425MLX6", shortLabel: "425MLX6" },
   { id: "ALL", label: "All SKUs", shortLabel: "ALL" },
 ]
+
+/**
+ * Module that lets a user type into the LAB TEST STATUS column. PRODUCT_HOLD_RELEASE alone can view
+ * the column but not change it. Superadmins always can.
+ */
+export const PRODUCT_LAB_STATUS_EDIT_MODULE = "PRODUCT_HOLD_RELEASE_LAB_STATUS"
 
 export const LAB_STATUS_LABELS: Record<ProductLabStatusValue, string> = {
   NOT_SENT: "Not Sent",
@@ -397,6 +407,48 @@ export function inferDecisionCategory(
   if (isYellowFill) return "HOLD"
 
   return "HOLD"
+}
+
+/** What the LAB TEST STATUS cell shows: the typed text, or the label of the stored status. */
+export function displayLabStatus(row: { labStatus: ProductLabStatusValue; labStatusText: string }): string {
+  return row.labStatusText.trim() || LAB_STATUS_LABELS[row.labStatus]
+}
+
+/**
+ * Maps free text typed into LAB TEST STATUS (e.g. "HANTAR SGS 12/11", "TUNGGU RESULT", "SIAP") to the
+ * stored status, which drives the Lab Status filter, the Pending Lab KPI and the badge colour.
+ */
+export function inferLabStatusFromStatusText(text?: string | null): ProductLabStatusValue {
+  const upper = (text || "").trim().toUpperCase().replace(/_/g, " ")
+  if (!upper) return "NOT_SENT"
+  if (/\bNOT SENT\b|\bBELUM\b|\bTAK HANTAR\b|\bX HANTAR\b|^-+$|^N\/?A$/.test(upper)) return "NOT_SENT"
+  if (
+    /RECEIV|RESULT OUT|\bSIAP\b|\bDONE\b|\bCOMPLETE|\bDAPAT\b|\bKELUAR\b|\bPASS|\bFAIL|\bND\b|DETECT/.test(upper)
+  ) {
+    return "RESULT_RECEIVED"
+  }
+  if (/PENDING|AWAIT|WAIT|TUNGGU|IN PROGRESS|PROSES/.test(upper)) return "PENDING_RESULT"
+  // Anything else typed (a date, a lab name, "SENT", "HANTAR") means it has gone to the lab.
+  return "SENT_TO_LAB"
+}
+
+/**
+ * Production date encoded in a batch number DDWWYY-NN: DD = day of the week (01 = Monday), WW = ISO
+ * week, YY = year. "044626-01" is Thursday of week 46, 2026 = 2026-11-12. Null when it does not fit.
+ */
+export function productionDateFromBatchNo(batchNo: string): string | null {
+  const m = /^(0[1-7])(\d{2})(\d{2})/.exec((batchNo || "").trim())
+  if (!m) return null
+  const dow = Number(m[1])
+  const week = Number(m[2])
+  const year = 2000 + Number(m[3])
+  if (week < 1 || week > 53) return null
+  const jan4 = new Date(Date.UTC(year, 0, 4))
+  const jan4Dow = jan4.getUTCDay() || 7
+  const week1Monday = jan4.getTime() - (jan4Dow - 1) * 86400000
+  const d = new Date(week1Monday + ((week - 1) * 7 + (dow - 1)) * 86400000)
+  if (getIsoWeekNumber(d) !== week) return null
+  return d.toISOString().slice(0, 10)
 }
 
 export function inferLabStatusFromResult(labResultText?: string | null): ProductLabStatusValue {

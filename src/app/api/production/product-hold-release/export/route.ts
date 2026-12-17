@@ -2,16 +2,21 @@ import { NextResponse } from "next/server"
 import ExcelJS from "exceljs"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
-import { LAB_STATUS_LABELS, QA_APPROVAL_LABELS, type ProductHoldReleaseRow } from "@/lib/production/productHoldReleaseTypes"
+import {
+  QA_APPROVAL_LABELS,
+  displayLabStatus,
+  type ProductHoldReleaseRow,
+  type ProductSheetGroup,
+} from "@/lib/production/productHoldReleaseTypes"
 
 export const runtime = "nodejs"
 
-const SHEET_DEFS = [
-  { id: "800MLX20", name: "800MLX20" },
-  { id: "800MLX12", name: "800MLX12" },
-  { id: "425MLX24", name: "425MLX24" },
-  { id: "425MLX6", name: "425MLX6" },
-] as const
+// Same sheets as the QC team's workbook: both 800ML packs share one sheet.
+const SHEET_DEFS: Array<{ name: string; groups: Array<Exclude<ProductSheetGroup, "ALL">> }> = [
+  { name: "800MLX20, 800MLX12", groups: ["800MLX20", "800MLX12"] },
+  { name: "425MLX24", groups: ["425MLX24"] },
+  { name: "425MLX6", groups: ["425MLX6"] },
+]
 
 const HEADERS = [
   "WEEK",
@@ -22,13 +27,16 @@ const HEADERS = [
   "QUANTITY",
   "TOTAL PALLET",
   "DATE VERIFIED",
-  "DECISION",
   "QC CHECK (TASTE,SMELL)",
-  "LAB TEST STATUS",
   "LAB RESULT",
-  "QA APPROVAL",
+  "DECISION",
   "REMARKS",
+  // Kept by the system only, after the QC workbook's own columns.
+  "LAB TEST STATUS",
+  "QA APPROVAL",
 ]
+
+const DECISION_COL = 2 + HEADERS.indexOf("DECISION")
 
 function getDecisionFillArgb(category: string): string | null {
   if (category === "HOLD") return "FFFFFF00" // Yellow
@@ -52,12 +60,12 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
     { width: 12 }, // G QUANTITY
     { width: 14 }, // H TOTAL PALLET
     { width: 20 }, // I DATE VERIFIED
-    { width: 30 }, // J DECISION
-    { width: 34 }, // K QC CHECK (TASTE,SMELL)
-    { width: 18 }, // L LAB TEST STATUS
-    { width: 22 }, // M LAB RESULT
-    { width: 16 }, // N QA APPROVAL
-    { width: 26 }, // O REMARKS
+    { width: 34 }, // J QC CHECK (TASTE,SMELL)
+    { width: 22 }, // K LAB RESULT
+    { width: 30 }, // L DECISION
+    { width: 26 }, // M REMARKS
+    { width: 22 }, // N LAB TEST STATUS
+    { width: 16 }, // O QA APPROVAL
   ]
 
   // Header on Row 3 (Columns B..L) matching original spreadsheet layout
@@ -138,12 +146,12 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       row.quantity,
       row.totalPalletText,
       row.dateVerifiedText,
-      row.decisionLabel,
       row.qcCheckText,
-      LAB_STATUS_LABELS[row.labStatus],
       labResultText,
-      row.qaApproval === "PENDING" ? "" : QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
+      row.decisionLabel,
       row.remarks,
+      displayLabStatus(row),
+      row.qaApproval === "PENDING" ? "" : QA_APPROVAL_LABELS[row.qaApproval].toUpperCase(),
     ]
 
     values.forEach((val, idx) => {
@@ -154,7 +162,7 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
       cell.alignment = {
         vertical: "middle",
         horizontal:
-          col === 2 || col === 3 || col === 4 || col === 5 || col === 8 || col === 10 || col === 14
+          col === 2 || col === 3 || col === 4 || col === 5 || col === 8 || col === 11 || col === DECISION_COL
             ? "center"
             : col === 7
             ? "right"
@@ -168,8 +176,8 @@ function buildWorksheet(wb: ExcelJS.Workbook, sheetName: string, rows: ProductHo
         right: { style: "thin", color: { argb: "FF000000" } },
       }
 
-      // Color DECISION cell (Col 10 = J)
-      if (col === 10) {
+      // Color the DECISION cell
+      if (col === DECISION_COL) {
         const argb = getDecisionFillArgb(row.decisionCategory)
         if (argb) {
           cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb } }
@@ -203,7 +211,7 @@ export async function GET() {
     wb.created = new Date()
 
     for (const def of SHEET_DEFS) {
-      const sheetRows = data.allRows.filter((r) => r.sheetGroup === def.id)
+      const sheetRows = data.allRows.filter((r) => def.groups.includes(r.sheetGroup))
       buildWorksheet(wb, def.name, sheetRows)
     }
 

@@ -5,6 +5,7 @@ import {
   defaultDecisionForAllocation,
   inferDecisionCategory,
   inferLabStatusFromResult,
+  PRODUCT_LAB_STATUS_EDIT_MODULE,
   type ExcelImportCommitResponse,
   type ExcelImportCommitRowInput,
   type ExcelImportMode,
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       )
     }
 
+    const canEditLabStatus = hasAnyModule(access, [PRODUCT_LAB_STATUS_EDIT_MODULE])
     const actorId = access.userId
     const actorName = access.name || "User"
     const auditNote = `Excel import (${mode === "OVERWRITE" ? "Overwrite" : "Smart Merge"})${
@@ -118,6 +120,9 @@ export async function POST(request: Request) {
           const inLabStatus: ProductLabStatusValue = VALID_LAB_STATUSES.has(item.labStatus)
             ? item.labStatus
             : inferLabStatusFromResult(inLabResult)
+          // Only a workbook with a LAB TEST STATUS column carries text; blank keeps what the app has.
+          const inLabStatusText = canEditLabStatus ? String(item.labStatusText ?? "").trim() : ""
+          const nextLabStatusText = inLabStatusText || existing?.labStatusText || null
           const inRemarks = String(item.remarks ?? "").trim()
           const inSource = item.source === "EXCEL_IMPORT" ? "EXCEL_IMPORT" : "DAILY_KAR"
 
@@ -225,11 +230,13 @@ export async function POST(request: Request) {
               newValue: nextQcCheck,
             })
           }
-          if ((existing?.labStatus ?? "NOT_SENT") !== nextLabStatus) {
+          const oldLabStatusShown = existing?.labStatusText ?? existing?.labStatus ?? "NOT_SENT"
+          const nextLabStatusShown = nextLabStatusText ?? nextLabStatus
+          if (oldLabStatusShown !== nextLabStatusShown || (existing?.labStatus ?? "NOT_SENT") !== nextLabStatus) {
             auditEntries.push({
               field: "LAB_STATUS",
-              oldValue: existing?.labStatus ?? "NOT_SENT",
-              newValue: nextLabStatus,
+              oldValue: oldLabStatusShown,
+              newValue: nextLabStatusShown,
             })
           }
           if ((existing?.labResultLabel ?? null) !== nextLabResult) {
@@ -281,6 +288,7 @@ export async function POST(request: Request) {
               decisionLabel: nextDecisionLabel,
               qcCheckText: nextQcCheck,
               labStatus: nextLabStatus,
+              labStatusText: nextLabStatusText,
               labResultLabel: nextLabResult,
               remarks: nextRemarks,
               source: nextSource,
@@ -295,6 +303,7 @@ export async function POST(request: Request) {
               decisionLabel: nextDecisionLabel,
               qcCheckText: nextQcCheck,
               labStatus: nextLabStatus,
+              labStatusText: nextLabStatusText,
               labResultLabel: nextLabResult,
               remarks: nextRemarks,
               source: nextSource,

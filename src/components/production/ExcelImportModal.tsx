@@ -269,6 +269,7 @@ export function ExcelImportModal({ open, onClose, onImported }: ExcelImportModal
           decisionLabel: r.decisionLabel,
           qcCheckText: r.qcCheckText,
           labStatus: r.labStatus,
+          labStatusText: r.labStatusText,
           labResultLabel: r.labResultLabel,
           remarks: r.remarks,
           source: r.source,

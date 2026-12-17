@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { canAccessPMDaily, getAccessInfo, getSession, hasAnyModule, type AccessInfo } from "@/lib/access"
 import { canCompletePM, mytDate, validateCompletion } from "./pm-core"
-import { isPMDailyRoutine, isPMRLine, pmrFieldsForTask } from "./pm-pmr-map"
-import { syncPmrForOccurrence } from "./pm-pmr-sync"
+import { isPMDailyRoutine, isPMRLine, pmirFieldsForTask, pmrFieldsForTask } from "./pm-pmr-map"
+import { syncPmirForOccurrence, syncPmrForOccurrence } from "./pm-pmr-sync"
 
 export { canAccessPMDaily }
 
@@ -281,6 +281,7 @@ export async function executeCompletePMOccurrence(
   }
 
   const ticksPmr = pmrFieldsForTask({ equipment: task.equipment, srs: task.srs, intervalUnit: task.schedule.intervalUnit }).length > 0
+  const ticksPmir = pmirFieldsForTask({ equipment: task.equipment, srs: task.srs, intervalUnit: task.schedule.intervalUnit }).length > 0
   if (ticksPmr && !pmrLine) {
     throw new PMMutationError(
       400,
@@ -363,6 +364,14 @@ export async function executeCompletePMOccurrence(
       await syncPmrForOccurrence(id)
     } catch (err) {
       console.error("PMR auto-tick failed for PM occurrence", id, err)
+    }
+  }
+
+  if (ticksPmir) {
+    try {
+      await syncPmirForOccurrence(id)
+    } catch (err) {
+      console.error("PMIR auto-tick failed for PM occurrence", id, err)
     }
   }
 

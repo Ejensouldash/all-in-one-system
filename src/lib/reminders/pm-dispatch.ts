@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer"
 import { prisma } from "@/lib/prisma"
-import { addDays, mytDate } from "./pm-core"
+import { addDays, mytDate, PM_OVERDUE_CUTOFF_DATE } from "./pm-core"
 import { isPMDailyRoutine } from "./pm-pmr-map"
 import { ensurePMThrough } from "./pm-store"
 
@@ -33,7 +33,7 @@ export async function runPMDispatch(now = new Date(), send = sendPMMail) {
   await ensurePMThrough(addDays(today, 1))
   await prisma.reminderPMDelivery.updateMany({ where: { status: "SENDING", updatedAt: { lt: new Date(now.getTime() - 10 * 60000) } }, data: { status: "UNCERTAIN", detail: "Penghantaran terhenti; penerimaan belum disahkan. Tiada penghantaran semula automatik." } })
   const tasks = await prisma.reminderPMOccurrence.findMany({
-    where: { completedAt: null, dueDate: { lte: addDays(today, 1) }, schedule: { archivedAt: null } },
+    where: { completedAt: null, dueDate: { gte: PM_OVERDUE_CUTOFF_DATE, lte: addDays(today, 1) }, schedule: { archivedAt: null } },
     select: { id: true, dueDate: true, equipment: true, srs: true, checklist: true, picIds: true }
   })
   const users = await prisma.user.findMany({ where: { id: { in: [...new Set(tasks.flatMap(t => t.picIds))] } }, select: { id: true, email: true, role: true, modules: true, unit: { select: { name: true } } } })
@@ -60,7 +60,7 @@ export async function runPMDispatch(now = new Date(), send = sendPMMail) {
         user.unit?.name === "Information Technology" ||
         user.modules.includes("REMINDERS_DAILY_ROUTINE")
       const currentRaw = await prisma.reminderPMOccurrence.findMany({
-        where: { completedAt: null, picIds: { has: user.id }, dueDate: { lte: addDays(today, 1) }, schedule: { archivedAt: null } },
+        where: { completedAt: null, picIds: { has: user.id }, dueDate: { gte: PM_OVERDUE_CUTOFF_DATE, lte: addDays(today, 1) }, schedule: { archivedAt: null } },
         orderBy: { dueDate: "asc" },
         select: { id: true, dueDate: true, equipment: true, srs: true, checklist: true, schedule: { select: { intervalUnit: true } } }
       })

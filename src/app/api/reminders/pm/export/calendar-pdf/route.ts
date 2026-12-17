@@ -108,6 +108,11 @@ export async function GET(request: Request) {
     const startOffset = firstDay.getUTCDay() // 0 = Sunday
     const prevMonthDays = new Date(Date.UTC(year, monthIdx, 0)).getUTCDate()
 
+    const wallStatus = (o: { completedAt: unknown; dueDate: string }): "DONE" | "OVERDUE" | "TODAY" | "UPCOMING" => {
+      const st = pmStatus(o, data.today)
+      return st === "HISTORICAL" ? "UPCOMING" : st
+    }
+
     const days: PMCalendarWallDay[] = []
 
     // 1. Previous month padding
@@ -125,7 +130,7 @@ export async function GET(request: Request) {
           equipment: o.equipment,
           srs: o.srs,
           frequency: o.schedule ? ruleLabel(o.schedule) : "-",
-          status: pmStatus(o, data.today),
+          status: wallStatus(o),
           result: o.result,
         })),
       })
@@ -145,7 +150,7 @@ export async function GET(request: Request) {
           equipment: o.equipment,
           srs: o.srs,
           frequency: o.schedule ? ruleLabel(o.schedule) : "-",
-          status: pmStatus(o, data.today),
+          status: wallStatus(o),
           result: o.result,
         })),
       })
@@ -167,7 +172,7 @@ export async function GET(request: Request) {
           equipment: o.equipment,
           srs: o.srs,
           frequency: o.schedule ? ruleLabel(o.schedule) : "-",
-          status: pmStatus(o, data.today),
+          status: wallStatus(o),
           result: o.result,
         })),
       })
@@ -230,7 +235,7 @@ export async function GET(request: Request) {
             frequency: o.schedule ? ruleLabel(o.schedule) : "-",
             checklist: o.checklist || [],
             picNames: (o.picIds || []).map((id) => userMap.get(id) || id).filter(Boolean),
-            status: pmStatus(o, data.today),
+            status: wallStatus(o),
             result: o.result,
           })),
         })

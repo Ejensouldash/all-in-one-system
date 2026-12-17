@@ -391,8 +391,9 @@ export async function getPMSummaryData(
   const queryFrom = from && validDate(from) ? from : `${currentYear}-01-01`
   const queryTo = to && validDate(to) ? to : `${currentYear}-12-31`
 
-  // Base range: all occurrences where dueDate or inspectedDate falls in range
+  // Base range: active schedules only (archived legacy records are migrated into excel2026:*)
   const baseRangeCondition: Prisma.ReminderPMOccurrenceWhereInput = {
+    schedule: { archivedAt: null },
     OR: [
       { dueDate: { gte: queryFrom, lte: queryTo } },
       { inspectedDate: { gte: queryFrom, lte: queryTo } },

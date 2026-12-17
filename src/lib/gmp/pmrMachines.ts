@@ -19,6 +19,7 @@ export type PmrMachineDef = {
     | "rawWaterPump"
     | "rawTank"
     | "filteredTank"
+    | "well"
   formLabel: string
   reportLabel: string
   excelLabel: string
@@ -28,8 +29,8 @@ export type PmrMachineDef = {
 
 /**
  * SGMP/03/PMR revision cutoff:
- * - Before October 2026 (< 2026-10): original 17-machine PMR layout.
- * - Starting October 2026 (>= 2026-10): includes UV Machine Rinsing & UV Machine Filling (19 machines).
+ * - Before October 2026 (< 2026-10): original 17-machine PMR layout + Well (18 columns).
+ * - Starting October 2026 (>= 2026-10): includes UV Machine Rinsing & UV Machine Filling + Well (20 columns).
  */
 export const PMR_UV_RINSING_FILLING_START = { year: 2026, month: 10 } as const
 
@@ -65,6 +66,7 @@ export const PMR_MACHINE_DEFS: readonly PmrMachineDef[] = [
   { key: "rawWaterPump", formLabel: "Raw Water Tank Pump", reportLabel: "RAW WATER TANK PUMP", excelLabel: "Raw Pump" },
   { key: "rawTank", formLabel: "Raw Tank", reportLabel: "RAW TANK", excelLabel: "Raw Tank" },
   { key: "filteredTank", formLabel: "Filtered Tank", reportLabel: "FILTERED TANK", excelLabel: "Filt. Tank" },
+  { key: "well", formLabel: "Well", reportLabel: "WELL", excelLabel: "Well" },
 ]
 
 export function hasPmrUvRinsingFilling(year: number, month: number): boolean {

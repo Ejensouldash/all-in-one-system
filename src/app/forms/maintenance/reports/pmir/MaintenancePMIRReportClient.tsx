@@ -7,6 +7,8 @@ import { Printer, Calendar, FileSpreadsheet, ChevronLeft, PenTool, CheckCircle2 
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
+import { PmcLinkedSchedulePanel } from "@/components/forms/PmcLinkedSchedulePanel"
+import type { LinkedPmcScheduleItem } from "@/lib/reminders/pm-pmr-sync"
 import { getPreventiveMaintenanceInspections } from "../../pmir/actions"
 import { batchVerifyMaintenanceRecords } from "@/app/actions/maintenance-summary"
 import { GenericSignatureModal } from "@/components/forms/GenericSignatureModal"
@@ -51,6 +53,7 @@ export function MaintenancePMIRReportClient({
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const [pmcSchedule, setPmcSchedule] = useState<LinkedPmcScheduleItem[]>([])
   const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const [isBatchSignModalOpen, setIsBatchSignModalOpen] = useState(false)
@@ -69,6 +72,7 @@ export function MaintenancePMIRReportClient({
     const res = await getPreventiveMaintenanceInspections(month, year)
     if (res.success) {
       setRecords(res.data || [])
+      setPmcSchedule((res as { pmcSchedule?: LinkedPmcScheduleItem[] }).pmcSchedule || [])
     }
     setLoading(false)
   }
@@ -158,7 +162,7 @@ export function MaintenancePMIRReportClient({
               onChange={(e) => setYear(Number(e.target.value))}
               className="bg-transparent font-bold text-sm outline-none cursor-pointer pr-2"
             >
-              {[year - 1, year, year + 1].map(y => (
+              {Array.from(new Set([2026, 2027, year - 1, year, year + 1])).sort().map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
@@ -329,6 +333,14 @@ export function MaintenancePMIRReportClient({
             </table>
           </div>
         </div>
+      )}
+      {!loading && (
+        <PmcLinkedSchedulePanel
+          items={pmcSchedule}
+          monthLabel={monthNames[month - 1]}
+          year={year}
+          mode="pmir"
+        />
       )}
       <GenericSignatureModal
         isOpen={isBatchSignModalOpen}

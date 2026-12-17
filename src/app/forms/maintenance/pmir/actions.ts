@@ -8,6 +8,7 @@ import {
   validateGmpStaffSubmission,
 } from "@/lib/access"
 import { normalizePmirMrVerifier, isValidPmirMrVerifier } from "@/lib/maintenanceVerifiers"
+import { getPmcLinkedScheduleForMonth, syncPmcFromPmirRecord } from "@/lib/reminders/pm-pmr-sync"
 
 export async function createPreventiveMaintenanceInspection(data: {
   date: Date
@@ -69,8 +70,17 @@ export async function createPreventiveMaintenanceInspection(data: {
       },
     })
 
+    try {
+      await syncPmcFromPmirRecord(record.id, { actorUserId: guard.access?.userId || null })
+    } catch (syncErr) {
+      console.error("PMIR -> PMC sync failed:", syncErr)
+    }
+
     revalidatePath("/forms/maintenance/pmir")
+    revalidatePath("/forms/maintenance/reports/pmir")
+    revalidatePath("/forms/maintenance/reports/pmr")
     revalidatePath("/forms/maintenance/summary")
+    revalidatePath("/reminders")
     return { success: true, data: record }
   } catch (error: any) {
     console.error("Error creating MaintenancePreventiveInspection:", error)
@@ -84,22 +94,25 @@ export async function getPreventiveMaintenanceInspections(month: number, year: n
     if (!guard.authorized) {
       return { success: false, error: guard.error }
     }
-    const startDate = new Date(year, month - 1, 1)
-    const endDate = new Date(year, month, 0)
+    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0))
+    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999))
     
-    const records = await prisma.maintenancePreventiveInspection.findMany({
-      where: {
-        date: {
-          gte: startDate,
-          lte: endDate,
+    const [records, pmcSchedule] = await Promise.all([
+      prisma.maintenancePreventiveInspection.findMany({
+        where: {
+          date: {
+            gte: startDate,
+            lte: endDate,
+          },
         },
-      },
-      orderBy: [
-        { date: "asc" },
-        { time: "asc" }
-      ]
-    })
-    return { success: true, data: records }
+        orderBy: [
+          { date: "asc" },
+          { time: "asc" }
+        ]
+      }),
+      getPmcLinkedScheduleForMonth(year, month),
+    ])
+    return { success: true, data: records, pmcSchedule }
   } catch (error: any) {
     console.error("Error fetching MaintenancePreventiveInspection:", error)
     return { success: false, error: error.message }

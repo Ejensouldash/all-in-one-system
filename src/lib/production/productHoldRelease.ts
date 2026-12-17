@@ -18,6 +18,7 @@ import {
   defaultDecisionForAllocation,
   formatUtcDateMeta,
   inferDecisionCategory,
+  inferLabStatusFromStatusText,
   normalizeAllocationType,
   normalizeProductTypeToSku,
 } from "./productHoldReleaseTypes"
@@ -256,6 +257,7 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       decisionLabel: saved?.decisionLabel ?? fallbackDecision.decisionLabel,
       qcCheckText: saved?.qcCheckText ?? "",
       labStatus: (saved?.labStatus as ProductLabStatusValue) ?? "NOT_SENT",
+      labStatusText: saved?.labStatusText ?? "",
       labSentDate: saved?.labSentDate ? formatUtcDateMeta(saved.labSentDate).dateIso : null,
       labVendorName: saved?.labVendorName ?? "",
       labResultLabel: saved?.labResultLabel ?? "",
@@ -312,6 +314,7 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
       decisionLabel: rec.decisionLabel ?? fallbackDecision.decisionLabel,
       qcCheckText: rec.qcCheckText ?? "",
       labStatus: (rec.labStatus as ProductLabStatusValue) ?? "NOT_SENT",
+      labStatusText: rec.labStatusText ?? "",
       labSentDate: rec.labSentDate ? formatUtcDateMeta(rec.labSentDate).dateIso : null,
       labVendorName: rec.labVendorName ?? "",
       labResultLabel: rec.labResultLabel ?? "",
@@ -354,6 +357,7 @@ export async function getProductHoldReleaseData(filters: ProductHoldReleaseFilte
         row.decisionLabel,
         row.dateVerifiedText,
         row.qcCheckText,
+        row.labStatusText,
         row.labResultLabel,
         row.labVendorName,
         row.remarks,
@@ -418,6 +422,8 @@ export interface UpsertRowInput {
   decisionLabel?: string
   qcCheckText?: string
   labStatus?: ProductLabStatusValue
+  /** Free text for LAB TEST STATUS. When given without labStatus, labStatus is inferred from it. */
+  labStatusText?: string
   labSentDate?: string | null
   labVendorName?: string
   labResultLabel?: string
@@ -467,9 +473,13 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
     input.dateVerifiedText !== undefined ? input.dateVerifiedText.trim() || null : existing?.dateVerifiedText ?? null
   const nextQcCheck =
     input.qcCheckText !== undefined ? input.qcCheckText.trim() || null : existing?.qcCheckText ?? null
+  const nextLabStatusText =
+    input.labStatusText !== undefined ? input.labStatusText.trim() || null : existing?.labStatusText ?? null
   const nextLabStatus =
     input.labStatus !== undefined
       ? input.labStatus
+      : input.labStatusText !== undefined
+      ? inferLabStatusFromStatusText(nextLabStatusText)
       : ((existing?.labStatus as ProductLabStatusValue) ?? "NOT_SENT")
   const nextLabSentDate =
     input.labSentDate !== undefined
@@ -519,8 +529,10 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
   if ((existing?.qcCheckText ?? null) !== nextQcCheck) {
     auditEntries.push({ field: "QC_CHECK", oldValue: existing?.qcCheckText ?? null, newValue: nextQcCheck })
   }
-  if ((existing?.labStatus ?? "NOT_SENT") !== nextLabStatus) {
-    auditEntries.push({ field: "LAB_STATUS", oldValue: existing?.labStatus ?? "NOT_SENT", newValue: nextLabStatus })
+  const oldLabStatusShown = existing?.labStatusText ?? existing?.labStatus ?? "NOT_SENT"
+  const nextLabStatusShown = nextLabStatusText ?? nextLabStatus
+  if (oldLabStatusShown !== nextLabStatusShown) {
+    auditEntries.push({ field: "LAB_STATUS", oldValue: oldLabStatusShown, newValue: nextLabStatusShown })
   }
   if ((existing?.labResultLabel ?? null) !== nextLabResultLabel) {
     auditEntries.push({
@@ -563,6 +575,7 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         decisionLabel: nextDecisionLabel,
         qcCheckText: nextQcCheck,
         labStatus: nextLabStatus,
+        labStatusText: nextLabStatusText,
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,
@@ -580,6 +593,7 @@ export async function upsertProductHoldReleaseRecord(input: UpsertRowInput) {
         decisionLabel: nextDecisionLabel,
         qcCheckText: nextQcCheck,
         labStatus: nextLabStatus,
+        labStatusText: nextLabStatusText,
         labSentDate: nextLabSentDate,
         labVendorName: nextLabVendorName,
         labResultLabel: nextLabResultLabel,

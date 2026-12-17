@@ -4,14 +4,27 @@ import {
   getProductHoldReleaseData,
   upsertProductHoldReleaseRecord,
 } from "@/lib/production/productHoldRelease"
-import type {
-  ProductDecisionCategoryValue,
-  ProductLabStatusValue,
-  ProductQaApprovalValue,
-  ProductSheetGroup,
+import {
+  PRODUCT_LAB_STATUS_EDIT_MODULE,
+  type ProductDecisionCategoryValue,
+  type ProductLabStatusValue,
+  type ProductQaApprovalValue,
+  type ProductSheetGroup,
 } from "@/lib/production/productHoldReleaseTypes"
 
 export const runtime = "nodejs"
+export const maxDuration = 60
+
+const MAX_BULK_ROWS = 500
+const TEXT_FIELDS = [
+  "totalPalletText",
+  "dateVerifiedText",
+  "decisionLabel",
+  "qcCheckText",
+  "labStatusText",
+  "labResultLabel",
+  "remarks",
+] as const
 
 const VALID_SHEETS = new Set<ProductSheetGroup>(["800MLX20", "800MLX12", "425MLX24", "425MLX6", "ALL"])
 const VALID_DECISIONS = new Set<ProductDecisionCategoryValue>(["HOLD", "RELEASE", "DISPOSED", "INTERNAL"])
@@ -76,6 +89,72 @@ export async function GET(request: Request) {
   }
 }
 
+type AccessInfo = NonNullable<Awaited<ReturnType<typeof getAccessInfo>>>
+
+/** Validates one row update. Returns the upsert input, or an error message and HTTP status. */
+function validateRowUpdate(
+  body: Record<string, unknown>,
+  access: AccessInfo,
+): { ok: true; input: Parameters<typeof upsertProductHoldReleaseRecord>[0] } | { ok: false; error: string; status: number } {
+  const productionDate = String(body?.productionDate || "").trim()
+  const sku = String(body?.sku || "").trim().toUpperCase()
+  const batchNo = String(body?.batchNo || "").trim().toUpperCase()
+  const allocationType = String(body?.allocationType || "STANDARD").trim().toUpperCase()
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(productionDate) || !sku || !batchNo) {
+    return { ok: false, error: "Missing or invalid row identity (productionDate, sku, batchNo).", status: 400 }
+  }
+  if (body.decisionCategory !== undefined && !VALID_DECISIONS.has(body.decisionCategory as ProductDecisionCategoryValue)) {
+    return { ok: false, error: "Invalid decision category.", status: 400 }
+  }
+  if (body.labStatus !== undefined && !VALID_LAB_STATUSES.has(body.labStatus as ProductLabStatusValue)) {
+    return { ok: false, error: "Invalid lab test status.", status: 400 }
+  }
+  if (body.qaApproval !== undefined && !VALID_QA_APPROVAL_MUTATIONS.has(body.qaApproval as ProductQaApprovalValue)) {
+    return { ok: false, error: "Invalid QA approval.", status: 400 }
+  }
+  for (const field of TEXT_FIELDS) {
+    if (body[field] !== undefined && typeof body[field] !== "string") {
+      return { ok: false, error: `Invalid value for ${field}.`, status: 400 }
+    }
+  }
+  if (
+    (body.labStatusText !== undefined || body.labStatus !== undefined) &&
+    !hasAnyModule(access, [PRODUCT_LAB_STATUS_EDIT_MODULE])
+  ) {
+    return {
+      ok: false,
+      error: "You do not have access to edit Lab Test Status. Ask an admin for the Edit Lab Test Status module.",
+      status: 403,
+    }
+  }
+
+  return {
+    ok: true,
+    input: {
+      productionDate,
+      sku,
+      batchNo,
+      allocationType,
+      totalPalletText: body.totalPalletText as string | undefined,
+      dateVerifiedText: body.dateVerifiedText as string | undefined,
+      decisionCategory: body.decisionCategory as ProductDecisionCategoryValue | undefined,
+      decisionLabel: body.decisionLabel as string | undefined,
+      qcCheckText: body.qcCheckText as string | undefined,
+      labStatus: body.labStatus as ProductLabStatusValue | undefined,
+      labStatusText: body.labStatusText as string | undefined,
+      labSentDate: body.labSentDate as string | null | undefined,
+      labVendorName: body.labVendorName as string | undefined,
+      labResultLabel: body.labResultLabel as string | undefined,
+      qaApproval: body.qaApproval as ProductQaApprovalValue | undefined,
+      remarks: body.remarks as string | undefined,
+      note: body.note ? String(body.note) : undefined,
+      actorId: access.userId,
+      actorName: access.name || "User",
+    },
+  }
+}
+
 export async function PATCH(request: Request) {
   const access = await getAccessInfo()
   if (!access || !hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])) {
@@ -84,54 +163,65 @@ export async function PATCH(request: Request) {
 
   try {
     const body = await request.json()
-    const productionDate = String(body?.productionDate || "").trim()
-    const sku = String(body?.sku || "").trim().toUpperCase()
-    const batchNo = String(body?.batchNo || "").trim().toUpperCase()
-    const allocationType = String(body?.allocationType || "STANDARD").trim().toUpperCase()
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(productionDate) || !sku || !batchNo) {
-      return NextResponse.json(
-        { error: "Missing or invalid row identity (productionDate, sku, batchNo)." },
-        { status: 400 },
-      )
+    const checked = validateRowUpdate(body ?? {}, access)
+    if (!checked.ok) {
+      return NextResponse.json({ error: checked.error }, { status: checked.status })
     }
 
-    if (body.decisionCategory !== undefined && !VALID_DECISIONS.has(body.decisionCategory)) {
-      return NextResponse.json({ error: "Invalid decision category." }, { status: 400 })
-    }
-    if (body.labStatus !== undefined && !VALID_LAB_STATUSES.has(body.labStatus)) {
-      return NextResponse.json({ error: "Invalid lab test status." }, { status: 400 })
-    }
-    if (body.qaApproval !== undefined && !VALID_QA_APPROVAL_MUTATIONS.has(body.qaApproval)) {
-      return NextResponse.json({ error: "Invalid QA approval." }, { status: 400 })
-    }
-
-    const updated = await upsertProductHoldReleaseRecord({
-      productionDate,
-      sku,
-      batchNo,
-      allocationType,
-      totalPalletText: body.totalPalletText,
-      dateVerifiedText: body.dateVerifiedText,
-      decisionCategory: body.decisionCategory,
-      decisionLabel: body.decisionLabel,
-      qcCheckText: body.qcCheckText,
-      labStatus: body.labStatus,
-      labSentDate: body.labSentDate,
-      labVendorName: body.labVendorName,
-      labResultLabel: body.labResultLabel,
-      qaApproval: body.qaApproval,
-      remarks: body.remarks,
-      note: body.note ? String(body.note) : undefined,
-      actorId: access.userId,
-      actorName: access.name || "User",
-    })
-
+    const updated = await upsertProductHoldReleaseRecord(checked.input)
     return NextResponse.json({ success: true, record: updated })
   } catch (error) {
     console.error("PATCH /api/production/product-hold-release error:", error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to save changes." },
+      { status: 500 },
+    )
+  }
+}
+
+/**
+ * Bulk save for a block pasted from Excel: { updates: [row update, ...], note }. Every row is checked
+ * first, so one bad row saves nothing. Rows are then saved one by one, each with its own audit trail.
+ */
+export async function PUT(request: Request) {
+  const access = await getAccessInfo()
+  if (!access || !hasAnyModule(access, ["PRODUCT_HOLD_RELEASE"])) {
+    return NextResponse.json({ error: "Access denied. PRODUCT_HOLD_RELEASE module is required." }, { status: 403 })
+  }
+
+  try {
+    const body = await request.json()
+    const updates: unknown[] = Array.isArray(body?.updates) ? body.updates : []
+    if (updates.length === 0) {
+      return NextResponse.json({ error: "Nothing to save." }, { status: 400 })
+    }
+    if (updates.length > MAX_BULK_ROWS) {
+      return NextResponse.json({ error: `Paste at most ${MAX_BULK_ROWS} rows at a time.` }, { status: 400 })
+    }
+    const note = body?.note ? String(body.note) : "Pasted from clipboard"
+
+    const inputs: Array<Parameters<typeof upsertProductHoldReleaseRecord>[0]> = []
+    for (let i = 0; i < updates.length; i++) {
+      const raw = updates[i]
+      if (!raw || typeof raw !== "object") {
+        return NextResponse.json({ error: `Row ${i + 1}: invalid update.` }, { status: 400 })
+      }
+      const checked = validateRowUpdate({ ...(raw as Record<string, unknown>), note }, access)
+      if (!checked.ok) {
+        return NextResponse.json({ error: `Row ${i + 1}: ${checked.error}` }, { status: checked.status })
+      }
+      inputs.push(checked.input)
+    }
+
+    const records = []
+    for (const input of inputs) {
+      records.push(await upsertProductHoldReleaseRecord(input))
+    }
+    return NextResponse.json({ success: true, records })
+  } catch (error) {
+    console.error("PUT /api/production/product-hold-release error:", error)
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to save pasted values." },
       { status: 500 },
     )
   }

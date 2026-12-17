@@ -3,6 +3,7 @@ import { FlaskConical } from "lucide-react"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getProductHoldReleaseData } from "@/lib/production/productHoldRelease"
 import { ProductHoldReleaseClient } from "@/components/production/ProductHoldReleaseClient"
+import { PRODUCT_LAB_STATUS_EDIT_MODULE } from "@/lib/production/productHoldReleaseTypes"
 
 export const metadata = {
   title: "Product Release System | Production",
@@ -40,6 +41,7 @@ export default async function ProductHoldReleasePage() {
           initialKpi={data.kpi}
           availableWeeks={data.availableWeeks}
           availableMonths={data.availableMonths}
+          canEditLabStatus={hasAnyModule(access, [PRODUCT_LAB_STATUS_EDIT_MODULE])}
         />
       </div>
     </div>

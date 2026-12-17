@@ -4067,6 +4067,8 @@ model ProductHoldReleaseRecord {
   decisionLabel    String                  @default("HOLD")
   qcCheckText      String?                 @db.Text
   labStatus        ProductLabStatus        @default(NOT_SENT)
+  /// Free text typed into LAB TEST STATUS. labStatus is inferred from it for filters and KPIs.
+  labStatusText    String?
   labSentDate      DateTime?               @db.Date
   labVendorName    String?
   labResultLabel   String?

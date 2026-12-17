@@ -5,8 +5,10 @@ import {
   formatUtcDateMeta,
   inferDecisionCategory,
   inferLabStatusFromResult,
+  inferLabStatusFromStatusText,
   normalizeBatchNoForMatch,
   normalizeProductTypeToSku,
+  productionDateFromBatchNo,
   type ExcelImportFieldDiff,
   type ExcelImportMatchStatus,
   type ExcelImportParseResponse,
@@ -63,6 +65,7 @@ interface RawParsedRow {
   qcCheckText: string
   explicitLabStatus: ProductLabStatusValue | null
   labStatus: ProductLabStatusValue
+  labStatusText: string
   labResultLabel: string
   remarks: string
   warnings: string[]
@@ -187,6 +190,54 @@ function parseExcelDate(cell: ExcelJS.Cell): Date | null {
   }
 
   return null
+}
+
+const DAY_MS = 86400000
+const MAX_BATCH_DATE_DRIFT_DAYS = 7
+
+function isoOf(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Excel often stores a typed date with day and month swapped (11/12/2026 meant 11 Dec, saved as
+ * 12 Nov, or the other way round) when the PC's date format is US. The batch number carries the real
+ * production day (DDWWYY), so when the swapped reading lands on, or near, the batch date and the
+ * cell's reading does not, the swapped reading wins.
+ */
+function correctDateWithBatchCode(
+  parsed: Date,
+  batchNo: string,
+): { date: Date; warning?: string } {
+  const batchIso = productionDateFromBatchNo(batchNo)
+  if (!batchIso) return { date: parsed }
+  const parsedIso = isoOf(parsed)
+  if (parsedIso === batchIso) return { date: parsed }
+
+  const batchMs = Date.parse(`${batchIso}T00:00:00.000Z`)
+  const parsedDrift = Math.abs(parsed.getTime() - batchMs) / DAY_MS
+  const day = parsed.getUTCDate()
+  const month = parsed.getUTCMonth() + 1
+  const batchDisplay = formatUtcDateMeta(new Date(batchMs)).dateDisplay
+
+  if (day <= 12 && day !== month) {
+    const swapped = new Date(Date.UTC(parsed.getUTCFullYear(), day - 1, month))
+    const swappedDrift = Math.abs(swapped.getTime() - batchMs) / DAY_MS
+    if (swappedDrift < parsedDrift && swappedDrift <= MAX_BATCH_DATE_DRIFT_DAYS) {
+      return {
+        date: swapped,
+        warning: `Date fixed: Excel had ${formatUtcDateMeta(parsed).dateDisplay} (day and month swapped), used ${formatUtcDateMeta(swapped).dateDisplay} to match batch code (${batchDisplay})`,
+      }
+    }
+  }
+
+  if (parsedDrift > MAX_BATCH_DATE_DRIFT_DAYS) {
+    return {
+      date: parsed,
+      warning: `Date ${formatUtcDateMeta(parsed).dateDisplay} does not match batch code ${batchNo} (${batchDisplay}); kept the Excel date`,
+    }
+  }
+  return { date: parsed }
 }
 
 function normalizeSkuWithTypoFix(
@@ -514,6 +565,7 @@ function computeFieldDiffs(params: {
     decisionLabel: string
     qcCheckText: string
     labStatus: ProductLabStatusValue
+    labStatusText: string
     labResultLabel: string
     remarks: string
     allocationType: string
@@ -608,6 +660,18 @@ function computeFieldDiffs(params: {
     }
   }
 
+  const curLabStatusText = existing?.labStatusText ?? ""
+  if (incoming.labStatusText !== "" && curLabStatusText !== incoming.labStatusText) {
+    diffs.push({
+      field: "labStatusText",
+      label: "Lab Test Status",
+      currentValue: curLabStatusText,
+      incomingValue: incoming.labStatusText,
+      willApplyInSmartMerge: true,
+      willApplyInOverwrite: true,
+    })
+  }
+
   if (curLabResult !== incoming.labResultLabel) {
     const smartAllow = incoming.labResultLabel !== "" && !hasCoa
     const overwriteAllow = !hasCoa || incoming.labResultLabel !== ""
@@ -695,6 +759,9 @@ export async function parsePositiveReleaseWorkbooks(params: {
           continue
         }
 
+        const dateCheck = correctDateWithBatchCode(dateParsed, normalizeBatchNoForMatch(batchRaw))
+        if (dateCheck.warning) warnings.push(dateCheck.warning)
+
         const skuInfo = normalizeSkuWithTypoFix(skuRaw, ws.name)
         if (!skuInfo) {
           globalWarnings.push(
@@ -704,7 +771,7 @@ export async function parsePositiveReleaseWorkbooks(params: {
         }
         if (skuInfo.warning) warnings.push(skuInfo.warning)
 
-        const dateMeta = formatUtcDateMeta(dateParsed)
+        const dateMeta = formatUtcDateMeta(dateCheck.date)
         const normalizedBatchNo = normalizeBatchNoForMatch(batchRaw)
         if (!normalizedBatchNo) {
           globalWarnings.push(`Skipped ${file.fileName} [${ws.name}] Row ${r}: empty batch after normalization.`)
@@ -734,9 +801,12 @@ export async function parsePositiveReleaseWorkbooks(params: {
 
         const qcCheckText = cols.qcCheck ? extractCellString(row.getCell(cols.qcCheck)) : ""
         const labResultLabel = cols.labResult ? extractCellString(row.getCell(cols.labResult)).toUpperCase() : ""
-        const explicitLabStatus = cols.labStatus
-          ? parseExplicitLabStatus(extractCellString(row.getCell(cols.labStatus)))
-          : null
+        // LAB TEST STATUS is free text. An exact status name ("Sent to Lab") is stored as that status;
+        // anything else is kept as typed and the status is inferred from it.
+        const labStatusRaw = cols.labStatus ? extractCellString(row.getCell(cols.labStatus)) : ""
+        const namedLabStatus = parseExplicitLabStatus(labStatusRaw)
+        const labStatusText = namedLabStatus ? "" : labStatusRaw
+        const explicitLabStatus = namedLabStatus ?? (labStatusRaw ? inferLabStatusFromStatusText(labStatusRaw) : null)
         const labStatus = explicitLabStatus ?? inferLabStatusFromResult(labResultLabel)
 
         // Remarks: explicit REMARKS column + any extra trailing cells (e.g. Col M & N) + qty parenthetical note
@@ -778,6 +848,7 @@ export async function parsePositiveReleaseWorkbooks(params: {
           qcCheckText,
           explicitLabStatus,
           labStatus,
+          labStatusText,
           labResultLabel,
           remarks,
           warnings,
@@ -889,6 +960,7 @@ export async function parsePositiveReleaseWorkbooks(params: {
           qcCheckText: mergeUniqueStrings(group.map((x) => x.qcCheckText)),
           labResultLabel: mergedLabResult,
           labStatus: mergedLabStatus,
+          labStatusText: mergeUniqueStrings(group.map((x) => x.labStatusText), " / "),
           remarks: mergeUniqueStrings(group.map((x) => x.remarks), " • "),
           warnings: Array.from(new Set(mergedWarnings)),
           sourceRowNumbers: group.map((x) => x.sourceRowNumber),
@@ -990,6 +1062,7 @@ export async function parsePositiveReleaseWorkbooks(params: {
         decisionLabel: r.decisionLabel,
         qcCheckText: r.qcCheckText,
         labStatus: r.labStatus,
+        labStatusText: r.labStatusText,
         labResultLabel: r.labResultLabel,
         remarks: r.remarks,
         allocationType: targetAllocation,
@@ -1027,6 +1100,7 @@ export async function parsePositiveReleaseWorkbooks(params: {
       decisionLabel: r.decisionLabel,
       qcCheckText: r.qcCheckText,
       labStatus: r.labStatus,
+      labStatusText: r.labStatusText,
       labResultLabel: r.labResultLabel,
       remarks: r.remarks,
       source: targetSource,

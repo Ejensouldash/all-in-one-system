@@ -162,6 +162,56 @@ export async function getMaintenanceSummaryRecords(
       case "rmir-w":
         data = await prisma.maintenanceRMIRW.findMany({ where, orderBy: { date: "desc" } })
         break
+      case "material-transfer": {
+        const mtfWhere: Prisma.MaintenanceMTFWhereInput = {}
+        if (startDate && endDate) {
+          mtfWhere.transferDate = {
+            gte: new Date(startDate),
+            lte: new Date(endDate + "T23:59:59"),
+          }
+        }
+        const mtfRows = await prisma.maintenanceMTF.findMany({
+          where: mtfWhere,
+          orderBy: { transferDate: "desc" },
+        })
+        data = mtfRows.map((r) => {
+          const dt = new Date(r.transferDate)
+          const transferTime = dt.toLocaleTimeString("en-US", {
+            timeZone: "Asia/Kuala_Lumpur",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          })
+          const parts: string[] = []
+          const bottles = Array.isArray(r.bottles) ? (r.bottles as Array<{ size?: string; totalBag?: number; totalPieces?: number; entries?: unknown[] }>) : []
+          for (const b of bottles) {
+            if ((b.totalBag ?? 0) > 0 || (Array.isArray(b.entries) && b.entries.length > 0)) {
+              parts.push(`Bottle ${b.size}: ${b.totalBag ?? 0} bag (${b.totalPieces ?? 0} pcs)`)
+            }
+          }
+          const labels = Array.isArray(r.labels) ? (r.labels as Array<{ size?: string; quantityRoll?: string }>) : []
+          if (labels.length > 0) {
+            parts.push(`Label: ${labels.map((l) => `${l.size} (${l.quantityRoll || "0"} roll)`).join(", ")}`)
+          }
+          const cartons = Array.isArray(r.cartonBoxes) ? (r.cartonBoxes as Array<{ size?: string; quantityPcs?: string }>) : []
+          if (cartons.length > 0) {
+            parts.push(`Carton: ${cartons.map((c) => `${c.size} (${c.quantityPcs || "0"} pcs)`).join(", ")}`)
+          }
+          const caps = Array.isArray(r.caps) ? (r.caps as Array<{ type?: string; quantityBox?: string }>) : []
+          if (caps.length > 0) {
+            parts.push(`Cap: ${caps.map((c) => `${c.type} (${c.quantityBox || "0"} box)`).join(", ")}`)
+          }
+          return {
+            ...r,
+            date: r.transferDate,
+            transferTime,
+            preparedByText: (r.preparedBy || []).join(" / "),
+            receivedByText: (r.receivedBy || []).join(" / "),
+            materialSummary: parts.join(" · ") || "-",
+          }
+        })
+        break
+      }
       case "cclr":
         data = await prisma.productionChemicalControlList.findMany({ where, orderBy: [{ no: "asc" }, { createdAt: "asc" }] })
         break
@@ -588,6 +638,18 @@ const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
     ],
     staffFields: ["preparedBy"],
     revalidatePaths: ["/forms/maintenance/rmir-w", "/forms/maintenance/reports/rmir-w"],
+  },
+  "material-transfer": {
+    delegate: () =>
+      (prisma as unknown as {
+        maintenanceMTF: ReturnType<SummaryModelUpdateConfig["delegate"]>
+      }).maintenanceMTF,
+    stringFields: ["transferInLocation"],
+    nullableStringFields: ["remarks"],
+    revalidatePaths: [
+      "/forms/maintenance/material-transfer",
+      "/forms/maintenance/reports/material-transfer",
+    ],
   },
   cclr: {
     delegate: () =>
@@ -1051,6 +1113,11 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
         revalidatePath("/forms/maintenance/rmir-w")
         revalidatePath("/forms/maintenance/reports/rmir-w")
         break
+      case "material-transfer":
+        await prisma.maintenanceMTF.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/material-transfer")
+        revalidatePath("/forms/maintenance/reports/material-transfer")
+        break
       case "cclr":
         await prisma.productionChemicalControlList.delete({ where: { id } })
         revalidatePath("/forms/maintenance/cclr")
@@ -1286,6 +1353,10 @@ export async function verifyMaintenanceRecord(
       case "rmir-w":
         await prisma.maintenanceRMIRW.update({ where: { id }, data: { ...data, verifiedAt: new Date() } })
         revalidatePath("/forms/maintenance/reports/rmir-w")
+        break
+      case "material-transfer":
+        await prisma.maintenanceMTF.update({ where: { id }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/material-transfer")
         break
       case "cclr": {
         const verifiedAt = new Date()
@@ -1561,6 +1632,10 @@ export async function batchVerifyMaintenanceRecords(
       case "rmir-w":
         await prisma.maintenanceRMIRW.updateMany({ where: { id: { in: ids } }, data: { ...data, verifiedAt: new Date() } })
         revalidatePath("/forms/maintenance/reports/rmir-w")
+        break
+      case "material-transfer":
+        await prisma.maintenanceMTF.updateMany({ where: { id: { in: ids } }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/material-transfer")
         break
       case "cclr": {
         const verifiedAt = new Date()

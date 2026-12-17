@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
-import { buildAll37GmpWorkbook } from "@/lib/excel/gmp/registry"
+import { buildAllGmpWorkbook } from "@/lib/excel/gmp/registry"
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const month = monthParam ? Number(monthParam) : undefined
     const year = yearParam ? Number(yearParam) : undefined
 
-    const { buffer, filename } = await buildAll37GmpWorkbook({
+    const { buffer, filename } = await buildAllGmpWorkbook({
       month: month && Number.isFinite(month) && month >= 1 && month <= 12 ? month : undefined,
       year: year && Number.isFinite(year) && year >= 2000 && year <= 2100 ? year : undefined,
     })
@@ -32,8 +32,9 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "no-store",
       },
     })
-  } catch (err: any) {
-    console.error("GMP bulk 37-form Excel export error:", err)
-    return NextResponse.json({ error: err?.message || "Failed to generate bulk Excel file." }, { status: 500 })
+  } catch (err: unknown) {
+    console.error("GMP bulk Excel export error:", err)
+    const message = err instanceof Error ? err.message : "Failed to generate bulk Excel file."
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

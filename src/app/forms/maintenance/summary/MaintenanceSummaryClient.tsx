@@ -28,51 +28,86 @@ type FieldConfig = {
   type: FieldType
 }
 
-const FORM_TYPES: { value: string; label: string }[] = [
-  { value: "lighting", label: "SGMP/02/LIR - Lighting Inspection" },
-  { value: "maintenance-record", label: "SGMP/04/MR - Maintenance Record" },
-  { value: "cleaning", label: "SGMP/05 - Cleaning & Sanitization" },
-  { value: "cip", label: "SGMP/05/CIP - CIP Cleaning Record" },
-  { value: "pcs", label: "SGMP-06 PCS - Pest Control Schedule" },
-  { value: "pcdm", label: "SGMP-06 PCDM - Pest Control Daily Monitoring" },
-  { value: "ftdm", label: "SGMP-06 FTDM - Fly Trap Daily Monitoring" },
-  { value: "waste-management", label: "SGMP/07/WMDR - Waste Management" },
-  { value: "waste-disposal", label: "SGMP/07/WDIR - Waste Disposal" },
-  { value: "lfcr", label: "SGMP-08 LFCR - Lighting Fixtures Cleaning" },
-  { value: "food-handler", label: "SGMP/09/FHDIR - Food Handler" },
-  { value: "ieml", label: "SGMP/10/IEML - Instrument Master List" },
-  { value: "excs", label: "SGMP/10/ExCS - External Calibration Schedule" },
-  { value: "mgl", label: "SGMP-12 MGL - Glass Log" },
-  { value: "mgb", label: "SGMP-12 MGB - Glass Breakage" },
-  { value: "mwl", label: "SGMP-13 MWL - Wood Log" },
-  { value: "mwb", label: "SGMP-13 MWB - Wood Breakage" },
-  { value: "mpl", label: "SGMP-13 MPL - Plastic Log" },
-  { value: "mpb", label: "SGMP-13 MPB - Plastic Breakage" },
-  { value: "ivvi", label: "SGMP-14 IVVI - Incoming Vehicle" },
-  { value: "vchif", label: "SGMP-14 VCHIF - Vehicle Cleaning" },
-  { value: "chemical-control", label: "SGMP/17/CCR - Chemical Control" },
-  { value: "cclr", label: "SGMP/17/CCLR - Chemical Control List Record" },
-  { value: "pmir", label: "SGMP/03/PMIR - Preventive Maintenance Inspection" },
-  { value: "pmr", label: "SGMP/03/PMR - Preventive Maintenance Record" },
-  { value: "mer", label: "SGMP/11/MER - Monitoring of Equipment Records" },
-  { value: "fbsr", label: "SGMP/19/FBSR - Filtration Backwash" },
-  { value: "dqip", label: "SGMP-18 DQIP - Daily Quality In-Process" },
-  { value: "qcdr", label: "SGMP-18 QCDR - QC Daily Report" },
-  { value: "fpir", label: "SGMP-18 FPIR - Finished Product Inspection" },
-  { value: "wqtr", label: "SGMP-18 WQTR - Water Quality Testing" },
-  { value: "fuv", label: "SGMP-19 FUV (Hazard & Process Control)" },
-  { value: "finished-goods", label: "SGMP/21/FIR - Finished Goods" },
-  { value: "retention-sample", label: "SGMP-21 RSR (Retention Sample)" },
-  { value: "product-recall", label: "SGMP/22/PR - Product Recall" },
-  { value: "stf", label: "SGMP/22/STF - Stock Transfer Form" },
-  { value: "dfgdr", label: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records" },
-  { value: "uv-machine-3-in-1", label: "UV Machine 3 In 1 Checklist" },
-  { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
-  { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
-  { value: "sef", label: "SGMP-06 SEF - Sensory Evaluation Form" },
-  { value: "rmir-w", label: "SGMP/15/RMIR(W) - Raw Material Inspection Report (Warehouse)" },
-  { value: "pallet-transfer", label: "Pallet Transfer Ledger" },
+const FORM_TYPE_GROUPS: { label: string; items: { value: string; label: string }[] }[] = [
+  {
+    label: "Logistics & Warehouse",
+    items: [
+      { value: "rmir-w", label: "SGMP/15/RMIR(W) - Raw Material Inspection Report (Warehouse)" },
+      { value: "material-transfer", label: "SGMP/15/MTF - Material Transfer Form" },
+      { value: "dfgdr", label: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records" },
+      { value: "stf", label: "SGMP/22/STF - Stock Transfer Form" },
+    ],
+  },
+  {
+    label: "Quality Control (QC)",
+    items: [
+      { value: "pcs", label: "SGMP/06/PCS - Pest Control Schedule" },
+      { value: "pcdm", label: "SGMP/06/PCDM - Pest Control Daily Monitoring" },
+      { value: "ftdm", label: "SGMP/06/FTDM - Fly Trap Daily Monitoring" },
+      { value: "sef", label: "SGMP/06/SEF - Sensory Evaluation Form" },
+      { value: "dqip", label: "SGMP/18/DQIP - Daily Quality In-Process" },
+      { value: "qcdr", label: "SGMP/18/QCDR - QC Daily Report" },
+      { value: "fpir", label: "SGMP/18/FPIR - Finished Product Inspection" },
+      { value: "wqtr", label: "SGMP/18/WQTR - Water Quality Testing" },
+      { value: "finished-goods", label: "SGMP/21/FIR - Finished Goods Product Inspection" },
+      { value: "product-recall", label: "SGMP/22/PR - Product Recall" },
+      { value: "retention-sample", label: "SGMP/21/RSR - Retention Sample Record" },
+    ],
+  },
+  {
+    label: "Production",
+    items: [
+      { value: "lighting", label: "SGMP/02/LIR - Lighting Inspection" },
+      { value: "cleaning", label: "SGMP/05 - Cleaning & Sanitization" },
+      { value: "cip", label: "SGMP/05/CIP - CIP Cleaning Record" },
+      { value: "waste-disposal", label: "SGMP/07/WDIR - Waste Disposal Inspection" },
+      { value: "waste-management", label: "SGMP/07/WMDR - Waste Management Disposal" },
+      { value: "lfcr", label: "SGMP/08/LFCR - Lighting Fixtures Cleaning" },
+      { value: "food-handler", label: "SGMP/09/FHDIR - Food Handler Daily Inspection" },
+      { value: "ieml", label: "SGMP/10/IEML - Instrument Master List" },
+      { value: "excs", label: "SGMP/10/ExCS - External Calibration Schedule" },
+      { value: "mer", label: "SGMP/11/MER - Monitoring of Equipment Records" },
+      { value: "mgl", label: "SGMP/12/MGL - Monthly Glass Log" },
+      { value: "mgb", label: "SGMP/12/MGB - Monthly Glass Breakage" },
+      { value: "mwl", label: "SGMP/13/MWL - Monthly Wood Log" },
+      { value: "mwb", label: "SGMP/13/MWB - Monthly Wood Breakage" },
+      { value: "mpl", label: "SGMP/13/MPL - Monthly Plastic Log" },
+      { value: "mpb", label: "SGMP/13/MPB - Monthly Plastic Breakage" },
+      { value: "chemical-control", label: "SGMP/17/CCR - Chemical Control" },
+      { value: "cclr", label: "SGMP/17/CCLR - Chemical Control List Record" },
+      { value: "fuv", label: "SGMP/19/FUV - Hazard & Process Control" },
+      { value: "fbsr", label: "SGMP/19/FBSR - Filtration Backwash" },
+      { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
+      { value: "uv-machine-3-in-1", label: "UV Machine 3 In 1 Checklist" },
+      { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
+    ],
+  },
+  {
+    label: "Maintenance",
+    items: [
+      { value: "pmr", label: "SGMP/03/PMR - Preventive Maintenance Record" },
+      { value: "pmir", label: "SGMP/03/PMIR - Preventive Maintenance Inspection" },
+      { value: "maintenance-record", label: "SGMP/04/MR - Maintenance Record" },
+    ],
+  },
+  {
+    label: "Security",
+    items: [
+      { value: "ivvi", label: "SGMP/14/IVVI - Incoming Vehicle Visual Inspection" },
+      { value: "vchif", label: "SGMP/14/VCHIF - Vehicle Cleaning & Hygiene" },
+    ],
+  },
 ]
+
+const FORM_TYPES = FORM_TYPE_GROUPS.flatMap((g) => g.items)
+
+const MTF_READONLY_FIELDS = new Set([
+  "transferTime",
+  "requestDate",
+  "preparedByText",
+  "receivedByText",
+  "materialSummary",
+])
 
 const FIELD_CONFIG: Record<string, FieldConfig[]> = {
   lighting: [
@@ -282,6 +317,15 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "supplierName", label: "Supplier Name", type: "text" },
     { key: "preparedBy", label: "Prepared By", type: "staff" },
   ],
+  "material-transfer": [
+    { key: "transferTime", label: "Transfer Time", type: "text" },
+    { key: "requestDate", label: "Request Date", type: "date" },
+    { key: "transferInLocation", label: "Location", type: "text" },
+    { key: "preparedByText", label: "Prepared By", type: "text" },
+    { key: "receivedByText", label: "Received By", type: "text" },
+    { key: "materialSummary", label: "Materials", type: "text" },
+    { key: "remarks", label: "Remarks", type: "text" },
+  ],
   cclr: [
     { key: "no", label: "No.", type: "number" },
     { key: "chemicalName", label: "Chemical Name", type: "text" },
@@ -461,6 +505,7 @@ export function MaintenanceSummaryClient({
     const initial: Record<string, any> = {}
     for (const f of fields) {
       if (formType === "mer" && f.key === "conditionSummary") continue
+      if (formType === "material-transfer" && MTF_READONLY_FIELDS.has(f.key)) continue
       if (f.type === "date" && record[f.key]) {
         const dt = new Date(record[f.key])
         initial[f.key] = Number.isNaN(dt.getTime()) ? "" : dt.toISOString().split("T")[0]
@@ -483,6 +528,7 @@ export function MaintenanceSummaryClient({
     const data: Record<string, any> = {}
     for (const f of fields) {
       if (formType === "mer" && f.key === "conditionSummary") continue
+      if (formType === "material-transfer" && MTF_READONLY_FIELDS.has(f.key)) continue
       if (f.type === "staff") {
         const val = String(editForm[f.key] ?? "").trim()
         const isUvOptionalLine =
@@ -589,8 +635,12 @@ export function MaintenanceSummaryClient({
               onChange={(e) => handleFormTypeChange(e.target.value)}
               className="px-4 py-2.5 border border-gray-300 rounded-xl text-sm bg-white font-bold outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {FORM_TYPES.map((f) => (
-                <option key={f.value} value={f.value}>{f.label}</option>
+              {FORM_TYPE_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.items.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -735,6 +785,9 @@ export function MaintenanceSummaryClient({
             <div className="space-y-4">
               {fields.map((f) => {
                 if (formType === "mer" && f.key === "conditionSummary") {
+                  return null
+                }
+                if (formType === "material-transfer" && MTF_READONLY_FIELDS.has(f.key)) {
                   return null
                 }
                 if (formType === "mer" && f.key === "line") {

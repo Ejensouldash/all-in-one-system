@@ -2760,6 +2760,29 @@ model MaintenanceRMIRW {
   @@index([date])
 }
 
+// SGMP/15/MTF - Material Transfer Form (Warehouse)
+model MaintenanceMTF {
+  id                 String    @id @default(uuid())
+  transferDate       DateTime
+  requestDate        DateTime
+  transferInLocation String
+  preparedBy         String[]  @default([])
+  receivedBy         String[]  @default([])
+  bottles            Json      // 425 ML & 800 ML bottle batch entries, bag quantities, total bags & total pieces
+  labels             Json      // 425 ML & 800 ML label batch entries, roll quantities, standard label Y/N, custom design
+  cartonBoxes        Json      // 425 X 6, 425 X 24, 800 X 12, 800 X 20 carton box entries with batch & qty (pcs)
+  caps               Json      // CAP 1881 entries with batch & qty (box)
+  remarks            String?   @db.Text
+  verifiedBy         String?
+  verifiedSignature  String?   @db.Text
+  verifiedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([transferDate])
+  @@index([requestDate])
+}
+
 // SGMP/17/CCLR - Chemical Control List Document (Production)
 model ProductionChemicalControlListDoc {
   id                 String                          @id @default(uuid())

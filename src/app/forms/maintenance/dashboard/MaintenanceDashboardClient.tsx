@@ -218,11 +218,16 @@ export function MaintenanceDashboardClient({
       return
     }
 
-    const priceNum = parseFloat(addTotalPrice)
-    if (isNaN(priceNum) || priceNum <= 0) {
-      setErrorMsg("Total price is mandatory and must be greater than RM 0.00.")
-      setSubmitting(false)
-      return
+    const trimmedPrice = addTotalPrice.trim()
+    let priceNum: number | null = null
+    if (trimmedPrice !== "") {
+      const parsedPrice = parseFloat(trimmedPrice)
+      if (isNaN(parsedPrice) || parsedPrice < 0) {
+        setErrorMsg("Total price must be RM 0.00 or greater.")
+        setSubmitting(false)
+        return
+      }
+      priceNum = parsedPrice
     }
 
     const qtyNum = Number(addQty)
@@ -697,6 +702,7 @@ export function MaintenanceDashboardClient({
                 setSelectedAddItemId("")
                 setNewItemName("")
                 setAddQty(1)
+                setAddTotalPrice("")
                 setAddLocation("Pedas")
                 setAddDepartment("BOS")
                 setAddRemarks("")
@@ -1287,16 +1293,15 @@ export function MaintenanceDashboardClient({
 
                 <div className="grid grid-cols-2 gap-4 items-start">
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Total Price (RM)</label>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Total Price (RM) (optional)</label>
                     <input
                       type="number"
                       step="0.01"
-                      min="0.01"
+                      min="0"
                       placeholder="e.g. 150.00"
                       value={addTotalPrice}
                       onChange={(e) => setAddTotalPrice(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white font-bold outline-none focus:border-blue-500"
-                      required
                     />
                     {parseFloat(addTotalPrice) > 0 && addQty > 0 && (
                       <div className="mt-1.5 space-y-1">

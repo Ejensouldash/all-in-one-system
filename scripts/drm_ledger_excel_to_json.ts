@@ -2,7 +2,9 @@
  * Filled box/label supplier DO template (scripts/drm_ledger_template.ts) -> validated import JSON.
  *
  * Usage:
- *   npx tsx scripts/drm_ledger_excel_to_json.ts --in "<filled>.xlsx" --end YYYY-MM-DD [--from 2026-08-01] [--out <file>.json]
+ *   npx tsx scripts/drm_ledger_excel_to_json.ts --in "<filled>.xlsx" --end YYYY-MM-DD [--from 2026-08-01] [--skus box|label|<SKU,SKU>] [--out <file>.json]
+ *
+ * --skus limits the import to box or label (or listed SKUs); left out, it covers both.
  *
  * --end is the last day the import covers. Every Transfer In up to and including that day is counted
  * by the import, and the daily DRM form takes over from the day after.
@@ -18,6 +20,7 @@ import path from "path"
 import ExcelJS from "exceljs"
 import { RAW_MATERIAL_SKUS } from "../src/lib/warehouse/rawMaterialSkus"
 import { validateLedgerJson, type LedgerJson } from "../src/lib/warehouse/drmLedgerImport"
+import { TRANSFER_IN_STOCK_OUT_SKUS } from "../src/lib/warehouse/transferInStockOut"
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(name)
@@ -91,6 +94,11 @@ async function main() {
   if (!openingWs || !dosWs) throw new Error("Sheet 'Baki Awal' atau 'DO Supplier' tiada. Fail ini bukan template, tukar ke JSON secara manual.")
 
   const json: LedgerJson = { source: path.basename(input), openingDate, endDate, opening: [], receipts: [] }
+  const skusArg = arg("--skus")
+  if (skusArg) {
+    const prefix = skusArg.toLowerCase() === "box" ? "BOX " : skusArg.toLowerCase() === "label" ? "LABEL " : null
+    json.skus = prefix ? TRANSFER_IN_STOCK_OUT_SKUS.filter(s => s.startsWith(prefix)) : skusArg.split(",").map(s => s.trim())
+  }
 
   openingWs.eachRow((row, r) => {
     if (r === 1) return

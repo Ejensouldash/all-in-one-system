@@ -7,7 +7,9 @@ import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
+import { PmcLinkedSchedulePanel } from "@/components/forms/PmcLinkedSchedulePanel"
 import { getPmrMachinesForPeriod } from "@/lib/gmp/pmrMachines"
+import type { LinkedPmcScheduleItem } from "@/lib/reminders/pm-pmr-sync"
 import { getPreventiveMaintenanceRecords } from "../../pmr/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -20,6 +22,7 @@ export function MaintenancePMRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
   const [records, setRecords] = useState<any[]>([])
+  const [pmcSchedule, setPmcSchedule] = useState<LinkedPmcScheduleItem[]>([])
   const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
@@ -38,6 +41,7 @@ export function MaintenancePMRReportClient() {
       const res = await getPreventiveMaintenanceRecords(month, year)
       if (res.success) {
         setRecords(res.data || [])
+        setPmcSchedule((res as { pmcSchedule?: LinkedPmcScheduleItem[] }).pmcSchedule || [])
       }
       setLoading(false)
     }
@@ -88,7 +92,7 @@ export function MaintenancePMRReportClient() {
               onChange={(e) => setYear(Number(e.target.value))}
               className="bg-transparent font-bold text-sm outline-none cursor-pointer pr-2"
             >
-              {[year - 1, year, year + 1].map(y => (
+              {Array.from(new Set([2026, 2027, year - 1, year, year + 1])).sort().map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
@@ -111,7 +115,7 @@ export function MaintenancePMRReportClient() {
           Loading Records...
         </div>
       ) : records.length === 0 ? (
-        <div className="bg-white rounded-2xl p-12 text-center border border-gray-100 shadow-sm print:hidden">
+          <div className="bg-white rounded-2xl p-12 text-center border border-gray-100 shadow-sm print:hidden">
           <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <FileSpreadsheet className="w-8 h-8 text-gray-300" />
           </div>
@@ -251,6 +255,14 @@ export function MaintenancePMRReportClient() {
             </table>
           </div>
         </div>
+      )}
+      {!loading && (
+        <PmcLinkedSchedulePanel
+          items={pmcSchedule}
+          monthLabel={monthNames[month - 1]}
+          year={year}
+          mode="pmr"
+        />
       )}
     </div>
   )

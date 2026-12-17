@@ -6,6 +6,36 @@ export type PMGroup = PMInput & { sourceKey: string; sourceRows: PMSourceRow[]; 
 export type PMUser = { id: string; name: string; email: string; eligible: boolean }
 
 export function mytDate(now = new Date()) { return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10) }
+
+/**
+ * Overdue alert & email cutoff date: uncompleted historical schedule occurrences
+ * prior to this date remain visible/completable for audit parity without flooding
+ * live dashboards or email digests with false historical overdues.
+ */
+export const PM_OVERDUE_CUTOFF_DATE = "2026-12-17"
+
+/**
+ * Timezone-safe Malaysia (`Asia/Kuala_Lumpur`) calendar date extractor.
+ * Works identically for both Prisma `timestamp without time zone` Dates (UTC midnight
+ * = 08:00 MYT) and `+08:00` midnight Dates (16:00Z previous UTC day = 00:00 MYT).
+ */
+export function toMalaysiaDateStr(d: Date | string): string {
+  if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return d.trim()
+  const date = d instanceof Date ? d : new Date(d)
+  if (Number.isNaN(date.getTime())) return ""
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kuala_Lumpur",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date)
+}
+
+export function isMalaysiaSunday(d: Date | string): boolean {
+  const ymd = toMalaysiaDateStr(d)
+  if (!validDate(ymd)) return false
+  return new Date(`${ymd}T00:00:00Z`).getUTCDay() === 0
+}
 export function validDate(value: string): boolean {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number(value.slice(0, 4)) >= 1900 && Number(value.slice(0, 4)) <= 2199 && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 }
@@ -207,8 +237,16 @@ export function normalizeEquipment(raw: string) {
   if (/^autoscrambler(?: machine)?$/i.test(text)) return "Autoscrambler Machine"
   return text
 }
-export function pmStatus(task: { completedAt: unknown; dueDate: string }, today: string) {
-  return task.completedAt ? "DONE" : task.dueDate < today ? "OVERDUE" : task.dueDate === today ? "TODAY" : "UPCOMING"
+export function pmStatus(
+  task: { completedAt: unknown; dueDate: string },
+  today: string,
+  overdueCutoff: string = PM_OVERDUE_CUTOFF_DATE
+) {
+  if (task.completedAt) return "DONE"
+  if (task.dueDate < today) {
+    return task.dueDate >= overdueCutoff ? "OVERDUE" : "HISTORICAL"
+  }
+  return task.dueDate === today ? "TODAY" : "UPCOMING"
 }
 export function canCompletePM(
   access: { userId: string; isSuperAdmin: boolean },

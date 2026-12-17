@@ -14,6 +14,8 @@ import {
   sameValue,
   toPlain,
 } from "@/lib/gmp/reportEditCoerce"
+import { PMIR_MACHINE_FIELDS, PMR_MACHINE_FIELDS } from "@/lib/reminders/pm-pmr-map"
+import { syncPmcFromPmirRecord, syncPmcFromPmrRecord } from "@/lib/reminders/pm-pmr-sync"
 
 /**
  * Edits made from the GMP Reports pages ("Edit Mode").
@@ -124,6 +126,28 @@ export async function updateGmpReportRecord(
     if (diff.length === 0) return { success: true as const, changed: 0 }
 
     await delegate.update({ where: { id }, data })
+
+    // Bidirectional PMR/PMIR -> PMC sync with strict false -> true diff check so editing
+    // a shared-column record never accidentally auto-completes sibling uncompleted tasks.
+    if (formType === "pmr") {
+      const newlyTicked = PMR_MACHINE_FIELDS.filter(f => existing[f] === false && data[f] === true)
+      if (newlyTicked.length > 0) {
+        await syncPmcFromPmrRecord(id, {
+          actorUserId: access.userId,
+          newlyTickedFields: newlyTicked,
+          isEdit: true,
+        }).catch((err: unknown) => console.error("PMR edit -> PMC sync failed:", err))
+      }
+    } else if (formType === "pmir") {
+      const newlyTicked = PMIR_MACHINE_FIELDS.filter(f => existing[f] === false && data[f] === true)
+      if (newlyTicked.length > 0) {
+        await syncPmcFromPmirRecord(id, {
+          actorUserId: access.userId,
+          newlyTickedFields: newlyTicked,
+          isEdit: true,
+        }).catch((err: unknown) => console.error("PMIR edit -> PMC sync failed:", err))
+      }
+    }
 
     await prisma.auditLog.create({
       data: {

@@ -1,7 +1,17 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { datesBetween, needsMaterialization, ruleLabel, validRule } from "../pm-core"
-import { isPMDailyRoutine, pmrFieldsForTask } from "../pm-pmr-map"
+import {
+  datesBetween,
+  isMalaysiaSunday,
+  needsMaterialization,
+  PM_OVERDUE_CUTOFF_DATE,
+  pmStatus,
+  ruleLabel,
+  toMalaysiaDateStr,
+  validRule,
+} from "../pm-core"
+import { computeExcelRemarks, EXCEL_PM_CATALOG } from "../pm-excel-catalog"
+import { isPMDailyRoutine, pmirFieldsForTask, pmrFieldsForTask } from "../pm-pmr-map"
 import { getPmrMachinesForDate, getPmrMachinesForPeriod, hasPmrUvRinsingFilling } from "../../gmp/pmrMachines"
 
 test("MONTH rules shift Sunday occurrences +1 day to Monday without drifting the anchor date", () => {
@@ -40,25 +50,29 @@ test("CONDITION schedules validate, label cleanly, never auto-materialize, and s
   )
 })
 
-test("Excel Tab 2 equipment names map accurately to SGMP/03/PMR columns and isolate daily routines", () => {
+test("Excel Tab 2 equipment names follow strict ZONE X - Equipment Name format and map accurately to SGMP/03/PMR & PMIR columns", () => {
+  for (const item of EXCEL_PM_CATALOG) {
+    assert.match(item.equipment, /^ZONE [A-G] - /, `Equipment must start with 'ZONE X - ': ${item.equipment}`)
+    assert.equal(item.equipment.includes("–"), false, `Equipment must not embed task description with en-dash: ${item.equipment}`)
+  }
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE E – 3-in-1 machine – full cleaning and sanitisation", intervalUnit: "DAY", srs: "24-24-8" }),
+    pmrFieldsForTask({ equipment: "ZONE E - 3-in-1 Machine", intervalUnit: "DAY", srs: "24-24-8" }),
     ["threeInOne"]
   )
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE A – Raw water tank – cleaning and sanitisation", intervalUnit: "MONTH", srs: null }),
+    pmrFieldsForTask({ equipment: "ZONE A - Raw Water Tank", intervalUnit: "MONTH", srs: null }),
     ["rawTank"]
   )
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE C – Filtered water tank – cleaning and sanitisation", intervalUnit: "MONTH", srs: null }),
+    pmrFieldsForTask({ equipment: "ZONE C - Filtered Water Tank", intervalUnit: "MONTH", srs: null }),
     ["filteredTank"]
   )
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE B – Activated carbon – annual replacement (confirm interval)", intervalUnit: "MONTH", srs: "8613 2551 36362" }),
+    pmrFieldsForTask({ equipment: "ZONE B - Activated Carbon Filter", intervalUnit: "MONTH", srs: "8613 2551 36362" }),
     ["carbonFilter"]
   )
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE B – Hollow filter membrane – annual replacement (confirm interval)", intervalUnit: "MONTH", srs: "8613 2551 36362" }),
+    pmrFieldsForTask({ equipment: "ZONE B - Hollow Membrane", intervalUnit: "MONTH", srs: "8613 2551 36362" }),
     ["hollowMembrane"]
   )
   assert.equal(
@@ -70,7 +84,7 @@ test("Excel Tab 2 equipment names map accurately to SGMP/03/PMR columns and isol
     []
   )
   assert.deepEqual(
-    pmrFieldsForTask({ equipment: "ZONE B – UV unit – check lamp condition and indicator", intervalUnit: "MONTH", srs: null }),
+    pmrFieldsForTask({ equipment: "ZONE B - UV Unit", intervalUnit: "MONTH", srs: null }),
     ["uvMachine"]
   )
   assert.deepEqual(
@@ -81,9 +95,29 @@ test("Excel Tab 2 equipment names map accurately to SGMP/03/PMR columns and isol
     pmrFieldsForTask({ equipment: "UV Machine Filling", intervalUnit: "MONTH", srs: null }),
     ["uvMachineFilling"]
   )
+  assert.deepEqual(
+    pmrFieldsForTask({ equipment: "ZONE A - Well (Well 3, 4, 7 & 8)", intervalUnit: "MONTH", srs: null }),
+    ["well"]
+  )
+  assert.deepEqual(
+    pmirFieldsForTask({ equipment: "ZONE A - Well (Well 3, 4, 7 & 8)", intervalUnit: "MONTH", srs: null }),
+    ["well"]
+  )
+  assert.deepEqual(
+    pmrFieldsForTask({ equipment: "ZONE A - Well Pump", intervalUnit: "MONTH", srs: null }),
+    ["rawWaterPump"]
+  )
+  assert.deepEqual(
+    pmrFieldsForTask({ equipment: "ZONE B - Transfer Pump", intervalUnit: "MONTH", srs: null }),
+    ["rawWaterPump"]
+  )
+  assert.deepEqual(
+    pmirFieldsForTask({ equipment: "ZONE B - Transfer Pump", intervalUnit: "MONTH", srs: null }),
+    ["rawWaterPump"]
+  )
 })
 
-test("SGMP/03/PMR shows old 17-machine layout before Oct 2026 and adds UV Machine Rinsing & Filling from Oct 2026 onward", () => {
+test("SGMP/03/PMR includes Well column across all periods and adds UV Rinsing & Filling from Oct 2026 onward", () => {
   assert.equal(hasPmrUvRinsingFilling(2025, 12), false)
   assert.equal(hasPmrUvRinsingFilling(2026, 9), false)
   assert.equal(hasPmrUvRinsingFilling(2026, 10), true)
@@ -91,16 +125,57 @@ test("SGMP/03/PMR shows old 17-machine layout before Oct 2026 and adds UV Machin
   assert.equal(hasPmrUvRinsingFilling(2027, 1), true)
 
   const sep2026 = getPmrMachinesForPeriod(2026, 9)
-  assert.equal(sep2026.length, 17)
+  assert.equal(sep2026.length, 18)
+  assert.equal(sep2026.some((m) => m.key === "well"), true)
   assert.equal(sep2026.some((m) => m.key === "uvMachineRinsing" || m.key === "uvMachineFilling"), false)
 
   const oct2026 = getPmrMachinesForPeriod(2026, 10)
-  assert.equal(oct2026.length, 19)
+  assert.equal(oct2026.length, 20)
+  assert.equal(oct2026.some((m) => m.key === "well"), true)
   assert.equal(oct2026.some((m) => m.key === "uvMachineRinsing"), true)
   assert.equal(oct2026.some((m) => m.key === "uvMachineFilling"), true)
 
-  assert.equal(getPmrMachinesForDate("2026-09-30").length, 17)
-  assert.equal(getPmrMachinesForDate("2026-10-01").length, 19)
-  assert.equal(getPmrMachinesForDate(new Date("2026-09-15T00:00:00Z")).length, 17)
-  assert.equal(getPmrMachinesForDate(new Date("2026-12-17T00:00:00Z")).length, 19)
+  assert.equal(getPmrMachinesForDate("2026-09-30").length, 18)
+  assert.equal(getPmrMachinesForDate("2026-10-01").length, 20)
+  assert.equal(getPmrMachinesForDate(new Date("2026-09-15T00:00:00Z")).length, 18)
+  assert.equal(getPmrMachinesForDate(new Date("2026-12-17T00:00:00Z")).length, 20)
+})
+
+test("Timezone-safe Malaysia date detection handles both UTC midnight and +08:00 midnight without misclassifying Monday as Sunday", () => {
+  // Malaysia Monday 2026-09-21 stored as UTC midnight vs +08 midnight (2026-09-20T16:00:00Z)
+  assert.equal(toMalaysiaDateStr(new Date("2026-09-21T00:00:00.000Z")), "2026-09-21")
+  assert.equal(toMalaysiaDateStr(new Date("2026-09-20T16:00:00.000Z")), "2026-09-21")
+  assert.equal(isMalaysiaSunday(new Date("2026-09-21T00:00:00.000Z")), false)
+  assert.equal(isMalaysiaSunday(new Date("2026-09-20T16:00:00.000Z")), false)
+
+  // Malaysia Sunday 2026-12-13 stored as UTC midnight vs +08 midnight (2026-12-12T16:00:00Z)
+  assert.equal(toMalaysiaDateStr(new Date("2026-12-13T00:00:00.000Z")), "2026-12-13")
+  assert.equal(toMalaysiaDateStr(new Date("2026-12-12T16:00:00.000Z")), "2026-12-13")
+  assert.equal(isMalaysiaSunday(new Date("2026-12-13T00:00:00.000Z")), true)
+  assert.equal(isMalaysiaSunday(new Date("2026-12-12T16:00:00.000Z")), true)
+})
+
+test("Overdue cutoff prevents pre-2026-12-17 historical dates from flagging OVERDUE while post-cutoff dates trigger OVERDUE", () => {
+  assert.equal(PM_OVERDUE_CUTOFF_DATE, "2026-12-17")
+  assert.equal(pmStatus({ completedAt: null, dueDate: "2026-02-16" }, "2026-12-18"), "HISTORICAL")
+  assert.equal(pmStatus({ completedAt: null, dueDate: "2026-12-15" }, "2026-12-18"), "HISTORICAL")
+  assert.equal(pmStatus({ completedAt: null, dueDate: "2026-12-17" }, "2026-12-18"), "OVERDUE")
+  assert.equal(pmStatus({ completedAt: new Date(), dueDate: "2026-02-16" }, "2026-12-18"), "DONE")
+})
+
+test("Excel catalog generates verbatim Sunday shift remarks and Zone B yearly remarks", () => {
+  const wellPump = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-a:well-pump-flow")!
+  assert.equal(computeExcelRemarks(wellPump, "2026-02-16"), "Shifted from Sun 15/02/2026 (+1 day)")
+  assert.equal(computeExcelRemarks(wellPump, "2026-03-16"), "Shifted from Sun 15/03/2026 (+1 day)")
+  assert.equal(computeExcelRemarks(wellPump, "2026-04-15"), "")
+
+  const rawTank = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-a:raw-water-tank")!
+  assert.equal(computeExcelRemarks(rawTank, "2026-05-11"), "Shifted from Sun 10/05/2026 (+1 day)")
+  assert.equal(computeExcelRemarks(rawTank, "2027-01-11"), "Shifted from Sun 10/01/2027 (+1 day)")
+
+  const acInlet = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-g:air-compressor-inlet-valve")!
+  assert.equal(computeExcelRemarks(acInlet, "2027-02-22"), "Shifted from Sun 21/02/2027 (+1 day)")
+
+  const quartz = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-b:quartz-filter-yearly")!
+  assert.equal(computeExcelRemarks(quartz, "2026-06-16"), "Verify Zone B interval (6-monthly vs yearly)")
 })

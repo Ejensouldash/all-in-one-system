@@ -45,22 +45,31 @@ export function ExportPMModal({
   const [mode, setMode] = useState<"INTERNAL" | "AUDITOR">("AUDITOR")
 
   // Date Range state
-  const [rangePreset, setRangePreset] = useState<"month" | "year" | "custom">("month")
-  const [fromDate, setFromDate] = useState(defaultFrom)
-  const [toDate, setToDate] = useState(defaultTo)
+  const [rangePreset, setRangePreset] = useState<"full" | "month" | "year" | "custom">(
+    initialFormat === "excel" && scope === "PM" ? "full" : "month"
+  )
+  const [fromDate, setFromDate] = useState(
+    initialFormat === "excel" && scope === "PM" ? "2026-01-01" : defaultFrom
+  )
+  const [toDate, setToDate] = useState(
+    initialFormat === "excel" && scope === "PM" ? "2027-03-31" : defaultTo
+  )
 
   // Auditor Mode Toggles
   const [hideInternalNotes, setHideInternalNotes] = useState(true)
   const [hideOverduePending, setHideOverduePending] = useState(false)
-  const [hidePersonalContact, setHidePersonalContact] = useState(true)
+  const [hidePersonalContact, setHidePersonalContact] = useState(false)
   const [hideSignatures, setHideSignatures] = useState(false)
 
   const [downloading, setDownloading] = useState(false)
 
   // Handle Range Preset changes
-  const applyPreset = (preset: "month" | "year" | "custom") => {
+  const applyPreset = (preset: "full" | "month" | "year" | "custom") => {
     setRangePreset(preset)
-    if (preset === "month") {
+    if (preset === "full") {
+      setFromDate("2026-01-01")
+      setToDate("2027-03-31")
+    } else if (preset === "month") {
       const m = String(currentMonth + 1).padStart(2, "0")
       const start = `${currentYear}-${m}-01`
       const lastDay = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).getUTCDate()
@@ -292,7 +301,20 @@ export function ExportPMModal({
           <label className="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">
             Report Date Range
           </label>
-          <div className="flex gap-1.5 mb-2">
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {scope === "PM" && (
+              <button
+                type="button"
+                onClick={() => applyPreset("full")}
+                className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
+                  rangePreset === "full"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                }`}
+              >
+                Full Schedule (Jan 2026 – Mar 2027)
+              </button>
+            )}
             <button
               type="button"
               onClick={() => applyPreset("month")}

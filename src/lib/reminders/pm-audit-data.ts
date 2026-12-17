@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
-import { mytDate, ruleLabel, pmStatus, validDate } from "./pm-core"
+import { mytDate, PM_OVERDUE_CUTOFF_DATE, ruleLabel, validDate } from "./pm-core"
+import { getExcelDisplayMetadata } from "./pm-excel-catalog"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere } from "./pm-store"
 import { generatePMExecutiveSummaryAI } from "./pm-ai-summary"
 import { isPMDailyRoutine } from "./pm-pmr-map"
@@ -29,9 +30,10 @@ export async function fetchPMAuditData(
   const scope: "PM" | "DAILY" =
     filter.scope === "DAILY" && (access.isSuperAdmin || access.canAccessDaily) ? "DAILY" : "PM"
 
-  // 1. Fetch schedules
+  // 1. Fetch active schedules only (archived legacy records excluded from active PMC exports)
   const scheduleWhere: any = {
     ...pmVisibleWhere(access),
+    archivedAt: null,
     ...(filter.equipment && filter.equipment !== "ALL"
       ? { equipment: { equals: filter.equipment, mode: "insensitive" } }
       : {}),
@@ -71,7 +73,7 @@ export async function fetchPMAuditData(
       occurrenceWhere.result = "ISSUE"
     } else if (filter.status === "OVERDUE") {
       occurrenceWhere.completedAt = null
-      occurrenceWhere.dueDate = { lt: today, gte: from }
+      occurrenceWhere.dueDate = { lt: today, gte: from > PM_OVERDUE_CUTOFF_DATE ? from : PM_OVERDUE_CUTOFF_DATE }
     } else if (filter.status === "TODAY") {
       occurrenceWhere.dueDate = today
     } else if (filter.status === "UPCOMING") {
@@ -91,11 +93,13 @@ export async function fetchPMAuditData(
       schedule: {
         select: {
           id: true,
+          sourceKey: true,
           equipment: true,
           srs: true,
           intervalUnit: true,
           intervalCount: true,
           startDate: true,
+          checklist: true,
         },
       },
     },
@@ -135,7 +139,7 @@ export async function fetchPMAuditData(
       } else {
         completedTasks++
       }
-    } else if (occ.dueDate < today) {
+    } else if (occ.dueDate < today && occ.dueDate >= PM_OVERDUE_CUTOFF_DATE) {
       overdueTasks++
     } else {
       pendingTasks++
@@ -186,7 +190,7 @@ export async function fetchPMAuditData(
       let status: "DONE" | "ISSUE" | "OVERDUE" | "PENDING" = "PENDING"
       if (occ.completedAt) {
         status = occ.result === "ISSUE" ? "ISSUE" : "DONE"
-      } else if (occ.dueDate < today) {
+      } else if (occ.dueDate < today && occ.dueDate >= PM_OVERDUE_CUTOFF_DATE) {
         status = "OVERDUE"
       }
 
@@ -223,11 +227,12 @@ export async function fetchPMAuditData(
   })
 
   // 8. Build Formatted Clean Records with Auditor Filtering
-  const records: PMAuditRecord[] = occurrences.map((occ, idx) => {
+  const records = occurrences.map((occ, idx) => {
+    const excelMeta = getExcelDisplayMetadata(occ.schedule, occ.dueDate)
     let status: "DONE" | "ISSUE" | "OVERDUE" | "PENDING" = "PENDING"
     if (occ.completedAt) {
       status = occ.result === "ISSUE" ? "ISSUE" : "DONE"
-    } else if (occ.dueDate < today) {
+    } else if (occ.dueDate < today && occ.dueDate >= PM_OVERDUE_CUTOFF_DATE) {
       status = "OVERDUE"
     }
 
@@ -252,9 +257,12 @@ export async function fetchPMAuditData(
       index: idx + 1,
       dueDate: occ.dueDate,
       inspectedDate: occ.inspectedDate,
-      equipment: occ.equipment,
-      srs: occ.srs,
-      frequency: ruleLabel(occ.schedule),
+      equipment: excelMeta.equipment,
+      srs: excelMeta.srs,
+      frequency: excelMeta.frequency,
+      excelResponsible: excelMeta.responsible,
+      excelActivity: excelMeta.activity,
+      excelRemarks: excelMeta.remarks,
       intervalUnit: occ.schedule.intervalUnit,
       checklist: occ.checklist,
       completedChecklist: occ.completedChecklist || [],
@@ -271,10 +279,32 @@ export async function fetchPMAuditData(
     }
   })
 
+  // Condition / operating-hour triggered schedules (non-daily PM scope only)
+  const conditionSchedules =
+    scope === "PM"
+      ? schedules
+          .filter((s) => s.intervalUnit === "CONDITION")
+          .map((s) => {
+            const meta = getExcelDisplayMetadata(s, null)
+            return {
+              id: s.id,
+              sourceKey: s.sourceKey,
+              dateLabel: meta.conditionDateLabel || "As required",
+              equipment: meta.equipment,
+              srs: meta.srs,
+              frequency: meta.frequency,
+              responsible: meta.responsible || s.picIds.map((id) => userMap.get(id) || id).join(" / ") || "-",
+              activity: meta.activity,
+              remarks: meta.remarks,
+            }
+          })
+      : []
+
   return {
     today,
     from,
     to,
+    scope,
     mode: (isAuditorMode ? "AUDITOR" : "INTERNAL") as "AUDITOR" | "INTERNAL",
     filterSettings: {
       hideInternalNotes: Boolean(filter.hideInternalNotes),
@@ -294,10 +324,11 @@ export async function fetchPMAuditData(
     },
     calendarMatrix,
     records,
+    conditionSchedules,
     schedules: schedules.map((s) => ({
       equipment: s.equipment,
       srs: s.srs,
-      frequency: ruleLabel(s),
+      frequency: getExcelDisplayMetadata(s, null).frequency,
       startDate: s.startDate,
       checklist: s.checklist,
       picCount: s.picIds.length,

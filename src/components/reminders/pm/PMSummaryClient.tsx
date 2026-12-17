@@ -21,6 +21,7 @@ import {
   FileText,
 } from "lucide-react"
 import { getPMSummaryData, type PMScope, type PMSummaryFilter } from "@/app/actions/reminder-pm"
+import { PM_OVERDUE_CUTOFF_DATE } from "@/lib/reminders/pm-core"
 import {
   PM_SAVE_TIMEOUT_MS,
   postPMJson,
@@ -538,7 +539,10 @@ export function PMSummaryClient() {
                   const isVerified = Boolean(occ.verifiedAt)
                   const totalChecklist = occ.checklist.length
                   const completedChecklistCount = occ.completedChecklist?.length || 0
-                  const isOverdue = !isCompleted && occ.dueDate < (data?.today || "")
+                  const isOverdue =
+                    !isCompleted &&
+                    occ.dueDate < (data?.today || "") &&
+                    occ.dueDate >= PM_OVERDUE_CUTOFF_DATE
                   const isToday = !isCompleted && occ.dueDate === (data?.today || "")
 
                   return (

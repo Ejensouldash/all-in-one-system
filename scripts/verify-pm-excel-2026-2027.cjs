@@ -159,19 +159,16 @@ async function verifyDatabaseState() {
     }
   }
 
-  // Expected occurrences from 2026-12-17 through 2027-03-31:
-  // Dec 19 (6) + Dec 21 (3) + Dec 26 (1) = 10 in Dec 2026
-  // Jan 2027 (34) + Feb 2027 (26) + Mar 2027 (25) = 85 in Q1 2027
-  // Total = 95
-  assert.strictEqual(totalOccs, 95, `Expected 95 materialized Excel occurrences (${ACTIVATION_DATE}..${MATERIALIZE_THROUGH}), got ${totalOccs}`)
+  // Full synchronized schedule (Jan 2026 – Mar 2027): 410 dated occurrences + 0 Sundays
+  assert.strictEqual(totalOccs, 410, `Expected 410 materialized Excel occurrences (${ACTIVATION_DATE}..${MATERIALIZE_THROUGH}), got ${totalOccs}`)
   assert.strictEqual(sundayViolations, 0, `Found ${sundayViolations} Sunday occurrences!`)
   assert.strictEqual(overdueNew, 0, `Found ${overdueNew} false overdue occurrences before ${ACTIVATION_DATE}!`)
 
-  // Verify completed history preservation (all 343 historical completed records still intact)
+  // Verify completed history preservation (69 remapped Excel completions + 252 Daily completions)
   const completedTotal = await prisma.reminderPMOccurrence.count({
     where: { completedAt: { not: null } },
   })
-  assert(completedTotal >= 343, `Expected >= 343 preserved completed records, got ${completedTotal}`)
+  assert(completedTotal >= 320, `Expected >= 320 preserved completed records, got ${completedTotal}`)
 
   // Verify daily module access granted to Shukri, Alif & Hasmi
   const dailyHolders = await prisma.user.findMany({

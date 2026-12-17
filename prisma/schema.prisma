@@ -2115,6 +2115,8 @@ model MaintenancePreventiveInspection {
   performedSignature String?
   verifiedBy         String?
   verifiedSignature  String?
+  /// PMC occurrences linked to this PMIR row (auto-tick or matched on date). Empty = manual only.
+  pmcOccurrenceIds   String[] @default([])
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 }
@@ -2143,6 +2145,7 @@ model MaintenancePreventiveRecord {
   rawWaterPump   Boolean @default(false)
   rawTank        Boolean @default(false)
   filteredTank   Boolean @default(false)
+  well           Boolean @default(false)
 
   checkedBy          String
   performedSignature String?

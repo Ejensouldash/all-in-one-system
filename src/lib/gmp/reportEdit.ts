@@ -62,7 +62,7 @@ export function isGmpReportEditable(formType: string) {
  * verifier / approver / signature field, so an approval stays exactly as it was signed.
  */
 export function isProtectedGmpEditKey(key: string) {
-  if (["id", "date", "createdAt", "updatedAt", "isLocked", "userId"].includes(key)) return true
+  if (["id", "date", "createdAt", "updatedAt", "isLocked", "userId", "steamGenerator"].includes(key)) return true
   if (/^verified/i.test(key) || /^approved/i.test(key)) return true
   if (/signature/i.test(key) || /Sig\d/.test(key) || /^sign/i.test(key)) return true
   if (/Id$/.test(key) || /Ids$/.test(key)) return true
@@ -103,6 +103,7 @@ const LABEL_OVERRIDES: Record<string, string> = {
   uvMachine: "UV Machine",
   uvMachineRinsing: "UV Machine Rinsing",
   uvMachineFilling: "UV Machine Filling",
+  well: "Well",
 }
 
 export function gmpFieldLabel(key: string) {

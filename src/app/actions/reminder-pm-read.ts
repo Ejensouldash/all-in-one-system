@@ -4,7 +4,7 @@
 // exceljs, nodemailer, ics and the Telegram client, and every first load in dev had to compile
 // all of them before the calendar could fetch anything. Only light modules belong here.
 import { prisma } from "@/lib/prisma"
-import { addDays, mytDate, validDate } from "@/lib/reminders/pm-core"
+import { addDays, mytDate, PM_OVERDUE_CUTOFF_DATE, validDate } from "@/lib/reminders/pm-core"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere } from "@/lib/reminders/pm-store"
 import { canAccessPMDaily, canAssignPMPic, canEditPMFrequency, canEditPMWork, requirePMReadAccess } from "@/lib/reminders/pm-mutations"
 import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
@@ -27,7 +27,10 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
   const canAccessDaily = canAccessPMDaily(access)
 
   const allSchedules = await prisma.reminderPMSchedule.findMany({
-    where: pmVisibleWhere(access),
+    where: {
+      ...pmVisibleWhere(access),
+      archivedAt: null,
+    },
     select: {
       id: true,
       sourceKey: true,
@@ -65,7 +68,15 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
     prisma.reminderPMOccurrence.findMany({
       where: {
         scheduleId: { in: schedules.map(s => s.id) },
-        AND: [{ OR: [{ dueDate: { gte: from, lte: to } }, { dueDate: { lt: today }, completedAt: null }, ...(occurrenceId ? [{ id: occurrenceId }] : [])] }],
+        AND: [
+          {
+            OR: [
+              { dueDate: { gte: from, lte: to } },
+              { dueDate: { gte: PM_OVERDUE_CUTOFF_DATE, lt: today }, completedAt: null },
+              ...(occurrenceId ? [{ id: occurrenceId }] : []),
+            ],
+          },
+        ],
       },
       select: {
         id: true,

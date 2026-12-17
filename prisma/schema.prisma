@@ -4421,12 +4421,28 @@ model BdAdvanceRequest {
   requester    User                   @relation("BdAdvanceRequester", fields: [requesterId], references: [id])
   customer     Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
   participants BdAdvanceParticipant[]
+  receipts     BdAdvanceReceipt[]
   approvalLogs BdAdvanceApprovalLog[]
   claims       BdClaimRequest[]
 
   @@index([status, createdAt])
   @@index([requesterId])
   @@index([referenceNo])
+}
+
+model BdAdvanceReceipt {
+  id          String           @id @default(uuid())
+  advanceId   String
+  category    String           @default("SUPPORTING_DOC")
+  fileName    String
+  r2ObjectKey String           @unique
+  mimeType    String
+  fileSize    Int              @default(0)
+  createdAt   DateTime         @default(now())
+
+  advance BdAdvanceRequest @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+
+  @@index([advanceId])
 }
 
 model BdAdvanceParticipant {

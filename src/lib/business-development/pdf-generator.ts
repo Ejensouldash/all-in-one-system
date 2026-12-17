@@ -10,6 +10,7 @@ import { BdAdvancePdfDocument } from "@/lib/pdf/BdAdvancePdfDocument"
 import { BdClaimPdfDocument } from "@/lib/pdf/BdClaimPdfDocument"
 import { BdQuotationPdfDocument } from "@/lib/pdf/BdQuotationPdfDocument"
 import { isoDotDate, isoDotDateRange, isoLongDateRange } from "@/lib/pdf/bdIsoFormat"
+import { appendReceiptsToPdf } from "@/lib/business-development/pdf-receipt-merger"
 
 async function loadLogoDataUrl(): Promise<string | undefined> {
   try {
@@ -41,10 +42,13 @@ function fmtDate(d?: Date | null): string {
   return d.toISOString().slice(0, 10)
 }
 
-export async function renderBdAdvancePdfById(id: string) {
+export async function renderBdAdvancePdfById(id: string, options: { includeReceipts?: boolean } = {}) {
   const adv = await prisma.bdAdvanceRequest.findUnique({
     where: { id },
-    include: { participants: { orderBy: { sortOrder: "asc" } } },
+    include: {
+      participants: { orderBy: { sortOrder: "asc" } },
+      receipts: { orderBy: { createdAt: "asc" } },
+    },
   })
   if (!adv) throw new Error("Advance Request not found")
 
@@ -54,7 +58,7 @@ export async function renderBdAdvancePdfById(id: string) {
     resolveSig(adv.hodSignature, adv.hodApproverId),
   ])
 
-  const buffer = await renderToBuffer(
+  const baseBuffer = await renderToBuffer(
     React.createElement(BdAdvancePdfDocument, {
       data: {
         ...adv,
@@ -68,13 +72,30 @@ export async function renderBdAdvancePdfById(id: string) {
     }) as unknown as React.ReactElement<DocumentProps>,
   )
 
+  const buffer =
+    options.includeReceipts !== false && adv.receipts.length > 0
+      ? await appendReceiptsToPdf(baseBuffer, {
+          referenceNo: adv.referenceNo,
+          documentLabel: "Advance Request Form",
+          receipts: adv.receipts.map((r) => ({
+            id: r.id,
+            fileName: r.fileName,
+            r2ObjectKey: r.r2ObjectKey,
+            mimeType: r.mimeType,
+          })),
+        })
+      : baseBuffer
+
   return { buffer, referenceNo: adv.referenceNo }
 }
 
-export async function renderBdClaimPdfById(id: string) {
+export async function renderBdClaimPdfById(id: string, options: { includeReceipts?: boolean } = {}) {
   const claim = await prisma.bdClaimRequest.findUnique({
     where: { id },
-    include: { items: { orderBy: { sortOrder: "asc" } } },
+    include: {
+      items: { orderBy: { sortOrder: "asc" } },
+      receipts: { orderBy: { createdAt: "asc" } },
+    },
   })
   if (!claim) throw new Error("Claim Request not found")
 
@@ -88,7 +109,7 @@ export async function renderBdClaimPdfById(id: string) {
       resolveSig(claim.mdSignature, claim.mdApproverId),
     ])
 
-  const buffer = await renderToBuffer(
+  const baseBuffer = await renderToBuffer(
     React.createElement(BdClaimPdfDocument, {
       data: {
         ...claim,
@@ -108,6 +129,21 @@ export async function renderBdClaimPdfById(id: string) {
       },
     }) as unknown as React.ReactElement<DocumentProps>,
   )
+
+  const buffer =
+    options.includeReceipts !== false && claim.receipts.length > 0
+      ? await appendReceiptsToPdf(baseBuffer, {
+          referenceNo: claim.referenceNo,
+          documentLabel: "Travel & Expenses Voucher (TEV)",
+          receipts: claim.receipts.map((r) => ({
+            id: r.id,
+            fileName: r.fileName,
+            r2ObjectKey: r.r2ObjectKey,
+            mimeType: r.mimeType,
+            isTngStatement: r.isTngStatement,
+          })),
+        })
+      : baseBuffer
 
   return { buffer, referenceNo: claim.referenceNo }
 }

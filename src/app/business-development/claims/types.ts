@@ -22,6 +22,14 @@ export type ClaimRow = {
   rejectionReason: string | null
   amendmentNotes: string | null
   submittedAt: string
+  hodApproverName: string | null
+  hodApprovedAt: string | null
+  hrReviewerName: string | null
+  hrReviewedAt: string | null
+  accountantName: string | null
+  accountantApprovedAt: string | null
+  mdApproverName: string | null
+  mdApprovedAt: string | null
   items: Array<{
     id: string
     expenseDate: string
@@ -30,7 +38,7 @@ export type ClaimRow = {
     staffName: string
     amount: number
   }>
-  receipts: Array<{ id: string; fileName: string; isTngStatement: boolean }>
+  receipts: Array<{ id: string; fileName: string; mimeType: string; fileSize: number; isTngStatement: boolean }>
   logs: RequestLog[]
 }
 

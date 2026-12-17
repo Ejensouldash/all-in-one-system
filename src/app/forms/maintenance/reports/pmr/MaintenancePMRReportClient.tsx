@@ -2,11 +2,12 @@
 
 import { GmpRowEditButton, useGmpEditVersion } from "@/components/forms/gmp-report-edit/GmpReportEdit"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import { Printer, Calendar, FileSpreadsheet, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { MaintenanceHeader } from "@/components/forms/MaintenanceHeader"
 import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
+import { getPmrMachinesForPeriod } from "@/lib/gmp/pmrMachines"
 import { getPreventiveMaintenanceRecords } from "../../pmr/actions"
 
 function formatSignatureDate(d: string | Date | null) {
@@ -15,26 +16,6 @@ function formatSignatureDate(d: string | Date | null) {
   return date.toLocaleDateString("en-GB")
 }
 
-const MACHINE_KEYS = [
-  { key: "autoScrambler", label: "AUTOSCRAMBLER" },
-  { key: "threeInOne", label: "3 IN 1 MACHINE" },
-  { key: "blower", label: "BLOWER MACHINE" },
-  { key: "label", label: "LABEL MACHINE" },
-  { key: "laserPrinting", label: "LASER PRINTING" },
-  { key: "weighing", label: "WEIGHING MACHINE" },
-  { key: "sealer", label: "SEALER MACHINE" },
-  { key: "roboticArm", label: "ROBOTIC ARM MACHINE" },
-  { key: "wrapping", label: "WRAPPING MACHINE" },
-  { key: "sandFilter", label: "SAND FILTER" },
-  { key: "carbonFilter", label: "ACTIVATED CARBON FILTER" },
-  { key: "hollowMembrane", label: "HOLLOW MEMBRANE FILTER" },
-  { key: "uvMachine", label: "UV MACHINE" },
-  { key: "airCompressor", label: "AIR COMPRESSOR" },
-  { key: "rawWaterPump", label: "RAW WATER TANK PUMP" },
-  { key: "rawTank", label: "RAW TANK" },
-  { key: "filteredTank", label: "FILTERED TANK" },
-]
-
 export function MaintenancePMRReportClient() {
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [year, setYear] = useState(new Date().getFullYear())
@@ -42,6 +23,9 @@ export function MaintenancePMRReportClient() {
   const editVersion = useGmpEditVersion()
   const [loading, setLoading] = useState(false)
   const printRef = useRef<HTMLDivElement>(null)
+
+  const machineColumns = useMemo(() => getPmrMachinesForPeriod(year, month), [year, month])
+  const isExtendedLayout = machineColumns.length > 17
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June", 
@@ -192,14 +176,19 @@ export function MaintenancePMRReportClient() {
                 <tr className="bg-gray-200 print:bg-gray-200">
                   <th rowSpan={2} className="border border-black p-0.5 w-11 align-middle text-[9px] font-bold">DATE</th>
                   <th rowSpan={2} className="border border-black p-0.5 w-9 align-middle text-[9px] font-bold">LINE</th>
-                  <th colSpan={MACHINE_KEYS.length} className="border border-black p-1 text-[10px] font-bold tracking-wider">MAINTENANCE ACTIVITY</th>
+                  <th colSpan={machineColumns.length} className="border border-black p-1 text-[10px] font-bold tracking-wider">MAINTENANCE ACTIVITY</th>
                   <th colSpan={2} className="border border-black p-1 text-[10px] font-bold tracking-wider">VERIFICATION</th>
                 </tr>
                 <tr className="bg-gray-200 print:bg-gray-200 h-36">
-                  {MACHINE_KEYS.map((m, i) => (
-                    <th key={i} className="border border-black p-0.5 font-bold align-bottom">
-                      <div className="mx-auto whitespace-nowrap text-[9px] font-bold tracking-tight leading-none" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
-                        {m.label}
+                  {machineColumns.map((m) => (
+                    <th key={m.key} className="border border-black p-0.5 font-bold align-bottom">
+                      <div
+                        className={`mx-auto whitespace-nowrap font-bold tracking-tight leading-none ${
+                          isExtendedLayout ? "text-[8.5px]" : "text-[9px]"
+                        }`}
+                        style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+                      >
+                        {m.reportLabel}
                       </div>
                     </th>
                   ))}
@@ -221,8 +210,8 @@ export function MaintenancePMRReportClient() {
                     <td className="border border-black p-0.5 font-bold text-[8.5px] whitespace-nowrap"><GmpRowEditButton formType="pmr" id={record.id} className="mr-0.5" />{formatSignatureDate(record.date)}</td>
                     <td className="border border-black p-0.5 font-bold text-[8.5px]">{record.line}</td>
                     
-                    {MACHINE_KEYS.map((m, i) => (
-                      <td key={i} className="border border-black p-0.5 font-black text-black text-[12px] leading-none">
+                    {machineColumns.map((m) => (
+                      <td key={m.key} className="border border-black p-0.5 font-black text-black text-[12px] leading-none">
                         {record[m.key] ? "✓" : "\u00A0"}
                       </td>
                     ))}
@@ -253,7 +242,7 @@ export function MaintenancePMRReportClient() {
                   <tr key={`empty-${idx}`} className="h-8">
                     <td className="border border-black p-0.5">&nbsp;</td>
                     <td className="border border-black p-0.5">&nbsp;</td>
-                    {MACHINE_KEYS.map((_, i) => <td key={i} className="border border-black p-0.5">&nbsp;</td>)}
+                    {machineColumns.map((m) => <td key={m.key} className="border border-black p-0.5">&nbsp;</td>)}
                     <td className="border border-black p-0.5">&nbsp;</td>
                     <td className="border border-black p-0.5">&nbsp;</td>
                   </tr>

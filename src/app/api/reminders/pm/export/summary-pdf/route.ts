@@ -2,8 +2,8 @@ import { NextResponse } from "next/server"
 import { promises as fs } from "fs"
 import path from "path"
 import { renderToBuffer } from "@react-pdf/renderer"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
-import { getPMSummaryData, type PMSummaryFilter } from "@/app/actions/reminder-pm"
+import { canAccessPMDaily, getAccessInfo, hasAnyModule } from "@/lib/access"
+import { getPMSummaryData, type PMScope, type PMSummaryFilter } from "@/app/actions/reminder-pm"
 import { PMVerificationReportDocument } from "@/lib/pdf/PMVerificationReportDocument"
 
 export const runtime = "nodejs"
@@ -25,16 +25,21 @@ async function loadLogo(): Promise<string> {
 export async function GET(request: Request) {
   const access = await getAccessInfo()
   if (!access || (!access.isSuperAdmin && !hasAnyModule(access, ["REMINDERS"]))) {
-    return NextResponse.json({ error: "Access denied. REMINDERS module required." }, { status: 401 })
+    return NextResponse.json({ error: "Access denied. PMC module required." }, { status: 401 })
   }
 
   const { searchParams } = new URL(request.url)
   const from = searchParams.get("from") || undefined
   const to = searchParams.get("to") || undefined
   const rawStatus = (searchParams.get("status") || "ALL") as PMSummaryFilter
+  const rawScope = (searchParams.get("scope") || "PM").toUpperCase()
+  const scope: PMScope = rawScope === "DAILY" ? "DAILY" : "PM"
+  if (scope === "DAILY" && !canAccessPMDaily(access)) {
+    return NextResponse.json({ error: "Access denied. PMC Daily Routines module required." }, { status: 403 })
+  }
 
   try {
-    const data = await getPMSummaryData(from, to, rawStatus)
+    const data = await getPMSummaryData(from, to, rawStatus, scope)
     const logo = await loadLogo()
 
     const generatedAt = new Intl.DateTimeFormat("en-GB", {

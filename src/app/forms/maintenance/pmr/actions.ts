@@ -7,6 +7,7 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
+import { hasPmrUvRinsingFillingForDate } from "@/lib/gmp/pmrMachines"
 
 export async function createPreventiveMaintenanceRecord(data: {
   date: Date
@@ -24,6 +25,8 @@ export async function createPreventiveMaintenanceRecord(data: {
   carbonFilter: boolean
   hollowMembrane: boolean
   uvMachine: boolean
+  uvMachineRinsing?: boolean
+  uvMachineFilling?: boolean
   airCompressor: boolean
   rawWaterPump: boolean
   rawTank: boolean
@@ -46,9 +49,13 @@ export async function createPreventiveMaintenanceRecord(data: {
       return { success: false, error: staffCheck.error }
     }
 
+    const includeUvRinsingFilling = hasPmrUvRinsingFillingForDate(data.date)
+
     const record = await prisma.maintenancePreventiveRecord.create({
       data: {
         ...data,
+        uvMachineRinsing: includeUvRinsingFilling ? Boolean(data.uvMachineRinsing) : false,
+        uvMachineFilling: includeUvRinsingFilling ? Boolean(data.uvMachineFilling) : false,
         checkedBy: staffCheck.trimmedStaffName,
       },
     })

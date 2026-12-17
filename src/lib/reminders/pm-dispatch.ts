@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer"
 import { prisma } from "@/lib/prisma"
 import { addDays, mytDate } from "./pm-core"
+import { isPMDailyRoutine } from "./pm-pmr-map"
 import { ensurePMThrough } from "./pm-store"
 
 export type PMMailOutcome = { status: "SENT" | "FAILED" | "UNCERTAIN"; detail?: string }
@@ -54,11 +55,18 @@ export async function runPMDispatch(now = new Date(), send = sendPMMail) {
         deliveryId = (await prisma.reminderPMDelivery.findUniqueOrThrow({ where: { userId_digestDate: { userId: user.id, digestDate: today } } })).id
       }
       // Refresh after claiming: a completed task must not be sent from a stale snapshot.
-      const current = await prisma.reminderPMOccurrence.findMany({
+      const userCanAccessDaily =
+        user.role === "SUPERADMIN" ||
+        user.unit?.name === "Information Technology" ||
+        user.modules.includes("REMINDERS_DAILY_ROUTINE")
+      const currentRaw = await prisma.reminderPMOccurrence.findMany({
         where: { completedAt: null, picIds: { has: user.id }, dueDate: { lte: addDays(today, 1) }, schedule: { archivedAt: null } },
         orderBy: { dueDate: "asc" },
-        select: { id: true, dueDate: true, equipment: true, srs: true, checklist: true }
+        select: { id: true, dueDate: true, equipment: true, srs: true, checklist: true, schedule: { select: { intervalUnit: true } } }
       })
+      const current = userCanAccessDaily
+        ? currentRaw
+        : currentRaw.filter((t) => !isPMDailyRoutine({ intervalUnit: t.schedule.intervalUnit, srs: t.srs, equipment: t.equipment }))
       if (!current.length) {
         await prisma.reminderPMDelivery.update({ where: { id: deliveryId }, data: { status: "SKIPPED", detail: "Tiada kerja terbuka ketika penghantaran." } }); summary.skipped++; return
       }

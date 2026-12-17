@@ -14,7 +14,7 @@ export function PICPicker({ ids, users, onChange }: { ids: string[]; users: PMUs
   if (eligibleUsers.length === 0) {
     return (
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
-        No staff members currently have access to the Reminders module.
+        No staff members currently have access to the PMC module.
       </div>
     )
   }
@@ -48,12 +48,14 @@ export function PMFields({
   onChange,
   canEditFrequency = true,
   canEditWork = true,
+  canAccessDaily = false,
 }: {
   value: PMInput
   users: PMUser[]
   onChange: (value: PMInput) => void
   canEditFrequency?: boolean
   canEditWork?: boolean
+  canAccessDaily?: boolean
 }) {
   const [showConverter, setShowConverter] = useState(false)
   const [converterAmount, setConverterAmount] = useState<number>(30)
@@ -156,16 +158,19 @@ export function PMFields({
             onChange({ ...value, intervalUnit, intervalCount: Number(count) })
           }}
         >
-          <option value="MON_SAT:1">Daily (Monday - Saturday)</option>
-          {STANDARD_WEEK_INTERVALS.map((item) => (
+          {canAccessDaily && <option value="MON_SAT:1">Daily (Monday - Saturday)</option>}
+          <option value="DAY:14">Every 2 Weeks (Fortnightly)</option>
+          <option value="MONTH:1">Monthly (Sun→Mon Adjusted)</option>
+          <option value="MONTH:3">Every 3 Months (Quarterly)</option>
+          <option value="MONTH:6">Every 6 Months (Half-Year)</option>
+          <option value="MONTH:12">Yearly (Annual)</option>
+          <option value="CONDITION:0">As Required (Corrective)</option>
+          <option value="CONDITION:350">Every 300–400 Operating Hours</option>
+          {STANDARD_WEEK_INTERVALS.filter((item) => item.days !== 14).map((item) => (
             <option key={item.days} value={`DAY:${item.days}`}>
               {item.label}
             </option>
           ))}
-          <option value="MONTH:1">1 Month (Calendar Month)</option>
-          <option value="MONTH:3">3 Months (Calendar Quarter)</option>
-          <option value="MONTH:6">6 Months (Calendar Half-Year)</option>
-          <option value="MONTH:12">12 Months (Calendar Year)</option>
         </select>
 
         {/* Quick Frequency Converter Popover */}

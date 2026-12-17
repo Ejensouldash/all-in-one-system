@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { mytDate, ruleLabel, pmStatus, validDate } from "./pm-core"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere } from "./pm-store"
 import { generatePMExecutiveSummaryAI } from "./pm-ai-summary"
+import { isPMDailyRoutine } from "./pm-pmr-map"
 import type { PMAuditMatrixRow, PMAuditRecord } from "@/lib/pdf/PMAuditReportDocument"
 
 export interface PMAuditFilter {
@@ -9,6 +10,7 @@ export interface PMAuditFilter {
   to: string
   equipment?: string
   status?: string
+  scope?: "PM" | "DAILY"
   mode?: "INTERNAL" | "AUDITOR"
   hideInternalNotes?: boolean
   hideOverduePending?: boolean
@@ -17,13 +19,15 @@ export interface PMAuditFilter {
 }
 
 export async function fetchPMAuditData(
-  access: { userId: string; isSuperAdmin: boolean; name?: string },
+  access: { userId: string; isSuperAdmin: boolean; name?: string; canAccessDaily?: boolean },
   filter: PMAuditFilter
 ) {
   const today = mytDate()
   const from = validDate(filter.from) ? filter.from : `${today.slice(0, 4)}-01-01`
   const to = validDate(filter.to) ? filter.to : `${today.slice(0, 4)}-12-31`
   const isAuditorMode = filter.mode === "AUDITOR"
+  const scope: "PM" | "DAILY" =
+    filter.scope === "DAILY" && (access.isSuperAdmin || access.canAccessDaily) ? "DAILY" : "PM"
 
   // 1. Fetch schedules
   const scheduleWhere: any = {
@@ -33,10 +37,13 @@ export async function fetchPMAuditData(
       : {}),
   }
 
-  const schedules = await prisma.reminderPMSchedule.findMany({
+  const rawSchedules = await prisma.reminderPMSchedule.findMany({
     where: scheduleWhere,
     orderBy: [{ equipment: "asc" }, { srs: "asc" }],
   })
+  const schedules = rawSchedules.filter((s) =>
+    scope === "DAILY" ? isPMDailyRoutine(s) : !isPMDailyRoutine(s)
+  )
 
   // 2. Materialize occurrences only if at least one schedule is behind `to`
   if (schedules.length > 0 && to >= today && needsMaterialization(schedules, to)) {

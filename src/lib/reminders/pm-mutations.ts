@@ -1,8 +1,10 @@
 import { prisma } from "@/lib/prisma"
-import { getAccessInfo, getSession, hasAnyModule, type AccessInfo } from "@/lib/access"
+import { canAccessPMDaily, getAccessInfo, getSession, hasAnyModule, type AccessInfo } from "@/lib/access"
 import { canCompletePM, mytDate, validateCompletion } from "./pm-core"
-import { isPMRLine, pmrFieldsForTask } from "./pm-pmr-map"
+import { isPMDailyRoutine, isPMRLine, pmrFieldsForTask } from "./pm-pmr-map"
 import { syncPmrForOccurrence } from "./pm-pmr-sync"
+
+export { canAccessPMDaily }
 
 export type PMMutationErrorCode =
   | "UNAUTHENTICATED"
@@ -99,7 +101,7 @@ export async function requirePMReadAccess(admin = false): Promise<AccessInfo> {
     throw new PMMutationError(
       403,
       "FORBIDDEN",
-      "Access denied: Reminders module required."
+      "Access denied: PMC module required."
     )
   }
   return access
@@ -134,7 +136,7 @@ export async function requirePMMutationAccess(options?: {
     throw new PMMutationError(
       403,
       "FORBIDDEN",
-      "Access denied: Reminders module required."
+      "Access denied: PMC module required."
     )
   }
   return access
@@ -203,6 +205,21 @@ export async function executeCompletePMOccurrence(
       404,
       "NOT_FOUND",
       "This inspection task could not be found (it may have been rescheduled)."
+    )
+  }
+
+  if (
+    isPMDailyRoutine({
+      intervalUnit: task.schedule.intervalUnit,
+      srs: task.srs,
+      equipment: task.equipment,
+    }) &&
+    !canAccessPMDaily(access)
+  ) {
+    throw new PMMutationError(
+      403,
+      "FORBIDDEN",
+      "Access denied: 'PMC Daily Routines' module is required to record daily routine inspections."
     )
   }
 
@@ -394,14 +411,31 @@ export async function executeVerifyPMOccurrence(
     where: { id },
     select: {
       id: true,
+      equipment: true,
+      srs: true,
       completedAt: true,
       verifiedAt: true,
       verifiedById: true,
+      schedule: { select: { intervalUnit: true } },
     },
   })
 
   if (!task) {
     throw new PMMutationError(404, "NOT_FOUND", "Inspection record not found.")
+  }
+  if (
+    isPMDailyRoutine({
+      intervalUnit: task.schedule.intervalUnit,
+      srs: task.srs,
+      equipment: task.equipment,
+    }) &&
+    !canAccessPMDaily(access)
+  ) {
+    throw new PMMutationError(
+      403,
+      "FORBIDDEN",
+      "Access denied: 'PMC Daily Routines' module is required to verify daily routine records."
+    )
   }
   if (!task.completedAt) {
     throw new PMMutationError(

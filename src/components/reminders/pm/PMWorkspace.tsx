@@ -40,9 +40,10 @@ import "../RemindersCSS.css"
 import { ModalShell } from "../ModalShell"
 import { PMFields, PICPicker, buttonClass, fieldClass } from "./PMFields"
 import { getPMData } from "@/app/actions/reminder-pm-read"
-import { PMR_LINES, PMR_FIELD_LABELS, isPMRLine, pmrFieldsForTask } from "@/lib/reminders/pm-pmr-map"
+import { PMR_LINES, PMR_FIELD_LABELS, isPMDailyRoutine, isPMRLine, pmrFieldsForTask } from "@/lib/reminders/pm-pmr-map"
 import {
   assignPMPic,
+  createConditionPMOccurrence,
   savePMSchedule,
   archivePMSchedule,
   unarchivePMSchedule,
@@ -115,7 +116,15 @@ export function PMWorkspace() {
   const [data, setData] = useState<PMData | null>(null)
   const [loading, setLoading] = useState(true)
   const [banner, setBanner] = useState<Banner>(null)
+  const [section, setSection] = useState<"pm" | "daily">(() => {
+    if (typeof window !== "undefined") {
+      const s = new URLSearchParams(window.location.search).get("section")?.toLowerCase()
+      if (s === "daily") return "daily"
+    }
+    return "pm"
+  })
   const [view, setView] = useState<"calendar" | "list" | "schedules">("list")
+  const [loggingConditionId, setLoggingConditionId] = useState<string | null>(null)
 
   // Month navigation cursor
   const [cursor, setCursor] = useState(() => new Date())
@@ -402,12 +411,25 @@ export function PMWorkspace() {
         )
         if (seq !== loadSeqRef.current) return
         setData(result)
+        if (!result.canAccessDaily) {
+          setSection("pm")
+        }
 
         // Auto-open deep-linked occurrence only on explicit/initial loads so silent
         // background syncs never reset an open inspection modal.
         if (targetId && showFullLoading) {
           const matched = result.occurrences.find((o) => o.id === targetId)
           if (matched) {
+            const isDaily = isPMDailyRoutine({
+              intervalUnit: matched.schedule?.intervalUnit,
+              srs: matched.srs,
+              equipment: matched.equipment,
+            })
+            if (isDaily && result.canAccessDaily) {
+              setSection("daily")
+            } else {
+              setSection("pm")
+            }
             hydrateOccurrenceModal(matched, result.today, result.userId)
           }
         }
@@ -709,12 +731,13 @@ export function PMWorkspace() {
     } else {
       setScheduleModal({ open: true, schedule: null })
       const todayStr = data ? data.today : new Date().toISOString().slice(0, 10)
+      const isDailyMode = section === "daily" && Boolean(data?.canAccessDaily)
       setScheduleForm({
         equipment: "",
-        srs: null,
+        srs: isDailyMode ? "Daily Routine" : null,
         startDate: todayStr,
-        intervalUnit: "DAY",
-        intervalCount: 14,
+        intervalUnit: isDailyMode ? "MON_SAT" : "MONTH",
+        intervalCount: 1,
         checklist: [""],
         picIds: data?.userId ? [data.userId] : [],
       })
@@ -808,6 +831,40 @@ export function PMWorkspace() {
     }
   }
 
+  // Handle on-demand inspection logging for Condition / Operating-Hours schedules
+  const handleLogConditionInspection = async (sched: PMSchedule) => {
+    setLoggingConditionId(sched.id)
+    try {
+      const res = await withPMTimeout(
+        createConditionPMOccurrence(sched.id),
+        PM_SAVE_TIMEOUT_MS,
+        "Creating condition inspection"
+      )
+      setLoggingConditionId(null)
+      await loadData(res.occurrenceId, true)
+    } catch (err) {
+      flash({ kind: "err", text: sanitizePMError(err) })
+      setLoggingConditionId(null)
+    }
+  }
+
+  // Switch between Zone PM Schedule and Daily Routines workspace cleanly
+  const handleSwitchSection = (next: "pm" | "daily") => {
+    if (next === "daily" && !data?.canAccessDaily) return
+    if (next === section) return
+    setSection(next)
+    setEquipmentFilter("ALL")
+    setStatusFilter("ALL")
+    setQuickFilter("ALL")
+    setSearchQuery("")
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href)
+      if (next === "daily") url.searchParams.set("section", "daily")
+      else url.searchParams.delete("section")
+      window.history.replaceState(null, "", url)
+    }
+  }
+
   // Derived user map for fast lookup
   const userMap = useMemo(() => {
     const map = new Map<string, PMUser>()
@@ -817,20 +874,65 @@ export function PMWorkspace() {
     return map
   }, [data?.users])
 
-  // Equipment list for filter
-  const equipmentOptions = useMemo(() => {
+  // Split schedules and occurrences cleanly between regular Zone PM and Daily Routines
+  const effectiveSection: "pm" | "daily" =
+    section === "daily" && data?.canAccessDaily ? "daily" : "pm"
+
+  const scopedSchedules = useMemo(() => {
+    if (!data?.schedules) return []
+    return data.schedules.filter((s) => {
+      const daily = isPMDailyRoutine(s)
+      return effectiveSection === "daily" ? daily : !daily
+    })
+  }, [data?.schedules, effectiveSection])
+
+  const scopedOccurrences = useMemo(() => {
     if (!data?.occurrences) return []
+    return data.occurrences.filter((o) => {
+      const daily = isPMDailyRoutine({
+        intervalUnit: o.schedule?.intervalUnit,
+        srs: o.srs,
+        equipment: o.equipment,
+      })
+      return effectiveSection === "daily" ? daily : !daily
+    })
+  }, [data?.occurrences, effectiveSection])
+
+  // Badge counts for the section switcher (active tasks due today per workspace)
+  const sectionBadgeCounts = useMemo(() => {
+    if (!data?.occurrences) return { pmPending: 0, dailyToday: 0 }
+    const today = data.today
+    let pmPending = 0
+    let dailyToday = 0
+    for (const o of data.occurrences) {
+      if (o.completedAt) continue
+      const daily = isPMDailyRoutine({
+        intervalUnit: o.schedule?.intervalUnit,
+        srs: o.srs,
+        equipment: o.equipment,
+      })
+      if (daily) {
+        if (o.dueDate === today) dailyToday++
+      } else {
+        if (o.dueDate <= today) pmPending++
+      }
+    }
+    return { pmPending, dailyToday }
+  }, [data])
+
+  // Equipment list for filter (scoped to active workspace)
+  const equipmentOptions = useMemo(() => {
     const set = new Set<string>()
-    for (const o of data.occurrences) set.add(o.equipment)
-    for (const s of data.schedules) set.add(s.equipment)
+    for (const o of scopedOccurrences) set.add(o.equipment)
+    for (const s of scopedSchedules) set.add(s.equipment)
     return Array.from(set).sort()
-  }, [data?.occurrences, data?.schedules])
+  }, [scopedOccurrences, scopedSchedules])
 
   // Filtered occurrences
   const filteredOccurrences = useMemo(() => {
     if (!data) return []
     const today = data.today
-    return data.occurrences.filter((occ) => {
+    return scopedOccurrences.filter((occ) => {
       const status = pmStatus(occ, today)
 
       // Quick Filter (Mobile 1-Tap Chips)
@@ -862,7 +964,7 @@ export function PMWorkspace() {
 
       return true
     })
-  }, [data, quickFilter, statusFilter, equipmentFilter, picFilter, searchQuery, userMap])
+  }, [data, scopedOccurrences, quickFilter, statusFilter, equipmentFilter, picFilter, searchQuery, userMap])
 
   // Occurrences for the selected day in mobile agenda
   const selectedDayOccurrences = useMemo(() => {
@@ -893,22 +995,20 @@ export function PMWorkspace() {
     return count
   }, [searchQuery, equipmentFilter, picFilter, statusFilter, quickFilter])
 
-  // Schedule counts for status tabs
+  // Schedule counts for status tabs (scoped to active workspace)
   const scheduleCounts = useMemo(() => {
-    if (!data?.schedules) return { active: 0, archived: 0, all: 0 }
     let active = 0
     let archived = 0
-    for (const s of data.schedules) {
+    for (const s of scopedSchedules) {
       if (s.archivedAt) archived++
       else active++
     }
-    return { active, archived, all: data.schedules.length }
-  }, [data?.schedules])
+    return { active, archived, all: scopedSchedules.length }
+  }, [scopedSchedules])
 
   // Filtered recurring schedules (for Schedules view)
   const filteredSchedules = useMemo(() => {
-    if (!data?.schedules) return []
-    return data.schedules.filter((sched) => {
+    return scopedSchedules.filter((sched) => {
       // Archive tab filter
       if (scheduleArchiveTab === "ACTIVE" && sched.archivedAt) return false
       if (scheduleArchiveTab === "ARCHIVED" && !sched.archivedAt) return false
@@ -934,9 +1034,9 @@ export function PMWorkspace() {
 
       return true
     })
-  }, [data?.schedules, scheduleArchiveTab, equipmentFilter, picFilter, searchQuery, userMap])
+  }, [scopedSchedules, scheduleArchiveTab, equipmentFilter, picFilter, searchQuery, userMap])
 
-  // Summary counts
+  // Summary counts (scoped to active workspace)
   const stats = useMemo(() => {
     if (!data) return { today: 0, upcoming: 0, overdue: 0, done: 0 }
     const today = data.today
@@ -945,7 +1045,7 @@ export function PMWorkspace() {
     let oCount = 0
     let dCount = 0
 
-    for (const occ of data.occurrences) {
+    for (const occ of scopedOccurrences) {
       const st = pmStatus(occ, today)
       if (st === "TODAY") tCount++
       else if (st === "UPCOMING") uCount++
@@ -954,7 +1054,7 @@ export function PMWorkspace() {
     }
 
     return { today: tCount, upcoming: uCount, overdue: oCount, done: dCount }
-  }, [data])
+  }, [data, scopedOccurrences])
 
   // Calendar days calculation
   const calendarDays = useMemo(() => {
@@ -1022,20 +1122,76 @@ export function PMWorkspace() {
   return (
     <div className="space-y-4">
       {/* Module Title Banner */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between rounded-2xl bg-white p-4 border border-gray-100 shadow-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl bg-white p-4 border border-gray-100 shadow-sm">
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 p-2.5 text-white shadow-sm shadow-indigo-200">
+          <span
+            className={`inline-flex items-center justify-center rounded-xl p-2.5 text-white shadow-sm ${
+              effectiveSection === "daily"
+                ? "bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-200"
+                : "bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-indigo-200"
+            }`}
+          >
             <Wrench className="h-5 w-5" />
           </span>
           <div>
             <h1 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
-              PMC — Preventive Maintenance Calendar
+              {effectiveSection === "daily"
+                ? "PMC — Daily Routines"
+                : "PMC — Preventive Maintenance Calendar"}
             </h1>
             <p className="text-xs text-gray-500 font-medium">
-              SOP SGMP-03 &bull; Equipment maintenance schedules, weekend routines &amp; audit sign-offs
+              {effectiveSection === "daily"
+                ? "SOP SGMP-03 • Mon–Sat daily plant routines (separated calendar, task list & schedules)"
+                : "SOP SGMP-03 • Equipment maintenance schedules (Mon–Sat, Sun→Mon adjusted) & audit sign-offs"}
             </p>
           </div>
         </div>
+
+        {/* Dedicated Workspace Switcher — Daily Routines visible ONLY by module access */}
+        {data?.canAccessDaily && (
+          <div className="flex rounded-xl bg-gray-100 p-1 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => handleSwitchSection("pm")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                effectiveSection === "pm"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              <span>PM Schedule (Zone)</span>
+              {sectionBadgeCounts.pmPending > 0 && (
+                <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
+                  {sectionBadgeCounts.pmPending}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchSection("daily")}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                effectiveSection === "daily"
+                  ? "bg-amber-500 text-white shadow-sm"
+                  : "text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              <span>Daily Routines</span>
+              {sectionBadgeCounts.dailyToday > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                    effectiveSection === "daily"
+                      ? "bg-white/25 text-white"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {sectionBadgeCounts.dailyToday}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Feedback banner */}
@@ -1401,7 +1557,8 @@ export function PMWorkspace() {
                       : "text-gray-500 hover:text-gray-700"
                   }`}
                 >
-                  <Wrench className="h-3.5 w-3.5" /> PM Schedules
+                  <Wrench className="h-3.5 w-3.5" />{" "}
+                  {effectiveSection === "daily" ? "Daily Schedules" : "PM Schedules"}
                 </button>
               </div>
 
@@ -1428,7 +1585,7 @@ export function PMWorkspace() {
 
               {/* Summary / Verification Link */}
               <Link
-                href="/reminders/summary"
+                href={effectiveSection === "daily" ? "/reminders/summary?scope=daily" : "/reminders/summary"}
                 className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 shadow-sm"
                 title="View Inspection Summary & Supervisor Verification"
               >
@@ -1628,7 +1785,7 @@ export function PMWorkspace() {
               <label className="block text-xs font-bold text-gray-700">Actions &amp; Reports</label>
               <div className="grid grid-cols-2 gap-2">
                 <a
-                  href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month`}
+                  href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month&scope=${effectiveSection}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
@@ -1656,7 +1813,7 @@ export function PMWorkspace() {
                   <FileSpreadsheet className="h-3.5 w-3.5" /> Export Excel
                 </button>
                 <Link
-                  href="/reminders/summary"
+                  href={effectiveSection === "daily" ? "/reminders/summary?scope=daily" : "/reminders/summary"}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" /> Summary
@@ -1672,7 +1829,7 @@ export function PMWorkspace() {
                   {monthWeeks.map((wk) => (
                     <a
                       key={wk}
-                      href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=week&week=${wk}`}
+                      href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=week&week=${wk}&scope=${effectiveSection}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex-1 min-w-[42px] py-1 text-center rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-700 text-xs hover:bg-indigo-50 hover:text-indigo-700"
@@ -1859,7 +2016,7 @@ export function PMWorkspace() {
                     Today
                   </button>
                   <a
-                    href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month`}
+                    href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month&scope=${effectiveSection}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-100"
@@ -2089,11 +2246,12 @@ export function PMWorkspace() {
             {/* Calendar top bar with Print Wall Calendar buttons */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 bg-white px-4 py-2.5">
               <span className="text-xs font-bold text-gray-700">
-                Monthly Schedule &bull; {MONTH_NAMES[cursor.getMonth()]} {cursor.getFullYear()}
+                {effectiveSection === "daily" ? "Daily Routines Schedule" : "Monthly PM Schedule"} &bull;{" "}
+                {MONTH_NAMES[cursor.getMonth()]} {cursor.getFullYear()}
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month`}
+                  href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=month&scope=${effectiveSection}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 shadow-xs"
@@ -2109,7 +2267,7 @@ export function PMWorkspace() {
                   {monthWeeks.map((wk) => (
                     <a
                       key={wk}
-                      href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=week&week=${wk}`}
+                      href={`/api/reminders/pm/export/calendar-pdf?year=${cursor.getFullYear()}&month=${cursor.getMonth() + 1}&view=week&week=${wk}&scope=${effectiveSection}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-2 py-0.5 rounded-md font-bold text-slate-700 hover:bg-white hover:text-indigo-600 hover:shadow-xs transition text-xs"
@@ -2204,7 +2362,7 @@ export function PMWorkspace() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-gray-900">
-                Recurring Schedules:
+                {effectiveSection === "daily" ? "Daily Routine Schedules:" : "Zone PM Schedules:"}
               </h3>
               <div className="flex items-center rounded-xl bg-gray-100 p-1 text-xs font-semibold">
                 <button
@@ -2284,7 +2442,13 @@ export function PMWorkspace() {
                             SRS: {sched.srs}
                           </span>
                         )}
-                        <span className="rounded-lg bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
+                        <span
+                          className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
+                            sched.intervalUnit === "CONDITION"
+                              ? "bg-amber-50 text-amber-800 border border-amber-200"
+                              : "bg-indigo-50 text-indigo-700"
+                          }`}
+                        >
                           {ruleLabel(sched)}
                         </span>
                         {isArchived && (
@@ -2306,6 +2470,22 @@ export function PMWorkspace() {
                     <div className="flex items-center gap-2 shrink-0">
                       {!isArchived ? (
                         <>
+                          {sched.intervalUnit === "CONDITION" && (
+                            <button
+                              type="button"
+                              disabled={loggingConditionId === sched.id}
+                              onClick={() => handleLogConditionInspection(sched)}
+                              className="flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+                              title="Log an on-demand inspection for today"
+                            >
+                              {loggingConditionId === sched.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Plus className="h-3 w-3" />
+                              )}
+                              Log Inspection
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openScheduleModal(sched)}
@@ -2405,7 +2585,7 @@ export function PMWorkspace() {
                       .map((id) => userMap.get(id)?.name || id)
                       .join(", ") || (
                         <span className="text-amber-700 font-semibold">
-                          No PIC Assigned (All Reminders staff can inspect)
+                          No PIC Assigned (All PMC staff can inspect)
                         </span>
                       )}
                   </p>
@@ -2654,7 +2834,7 @@ export function PMWorkspace() {
                     <div className="flex items-center justify-between rounded-xl bg-amber-50/70 border border-amber-200 p-2.5 text-xs text-amber-800">
                       <span>This inspection has not yet been verified by a supervisor.</span>
                       <Link
-                        href="/reminders/summary"
+                        href={effectiveSection === "daily" ? "/reminders/summary?scope=daily" : "/reminders/summary"}
                         className="font-bold text-indigo-600 hover:text-indigo-800 underline ml-2 shrink-0"
                       >
                         Open Summary Page &rarr;
@@ -3115,6 +3295,7 @@ export function PMWorkspace() {
               onChange={setScheduleForm}
               canEditWork={Boolean(data?.canEditWork || data?.isSuperAdmin)}
               canEditFrequency={Boolean(data?.canEditFrequency || data?.isSuperAdmin)}
+              canAccessDaily={Boolean(data?.canAccessDaily)}
             />
 
             {!scheduleModal.schedule && (
@@ -3160,6 +3341,7 @@ export function PMWorkspace() {
           open={exportModal.open}
           onClose={() => setExportModal((prev) => ({ ...prev, open: false }))}
           initialFormat={exportModal.format}
+          scope={effectiveSection === "daily" ? "DAILY" : "PM"}
           defaultFrom={fromDate}
           defaultTo={toDate}
           currentYear={cursor.getFullYear()}

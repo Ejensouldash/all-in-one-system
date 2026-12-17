@@ -20,7 +20,7 @@ import {
   FileCheck2,
   FileText,
 } from "lucide-react"
-import { getPMSummaryData, type PMSummaryFilter } from "@/app/actions/reminder-pm"
+import { getPMSummaryData, type PMScope, type PMSummaryFilter } from "@/app/actions/reminder-pm"
 import {
   PM_SAVE_TIMEOUT_MS,
   postPMJson,
@@ -43,6 +43,13 @@ export function PMSummaryClient() {
   const [exportingVerificationPdf, setExportingVerificationPdf] = useState(false)
 
   // Filters
+  const [scope, setScope] = useState<PMScope>(() => {
+    if (typeof window !== "undefined") {
+      const s = new URLSearchParams(window.location.search).get("scope")?.toUpperCase()
+      if (s === "DAILY") return "DAILY"
+    }
+    return "PM"
+  })
   const [statusFilter, setStatusFilter] = useState<PMSummaryFilter>("ALL")
   const [searchQuery, setSearchQuery] = useState("")
   const [dateFrom, setDateFrom] = useState("")
@@ -66,9 +73,11 @@ export function PMSummaryClient() {
       const res = await getPMSummaryData(
         dateFrom || undefined,
         dateTo || undefined,
-        statusFilter === "ALL" ? undefined : statusFilter
+        statusFilter === "ALL" ? undefined : statusFilter,
+        scope
       )
       setData(res)
+      if (!res.canAccessDaily && scope === "DAILY") setScope("PM")
       if (!dateFrom) setDateFrom(res.queryFrom)
       if (!dateTo) setDateTo(res.queryTo)
     } catch (err: unknown) {
@@ -79,7 +88,7 @@ export function PMSummaryClient() {
     } finally {
       setLoading(false)
     }
-  }, [dateFrom, dateTo, statusFilter])
+  }, [dateFrom, dateTo, statusFilter, scope])
 
   useEffect(() => {
     loadData()
@@ -138,6 +147,7 @@ export function PMSummaryClient() {
       if (dateFrom) params.set("from", dateFrom)
       if (dateTo) params.set("to", dateTo)
       if (statusFilter !== "ALL") params.set("status", statusFilter)
+      params.set("scope", scope)
 
       const res = await fetch(`/api/reminders/pm/export/summary-pdf?${params.toString()}`)
       if (!res.ok) {
@@ -180,6 +190,7 @@ export function PMSummaryClient() {
       if (dateFrom) params.set("from", dateFrom)
       if (dateTo) params.set("to", dateTo)
       if (statusFilter !== "ALL") params.set("status", statusFilter)
+      params.set("scope", scope)
 
       const res = await fetch(`/api/reminders/pm/export/verification-pdf?${params.toString()}`)
       if (!res.ok) {
@@ -252,13 +263,39 @@ export function PMSummaryClient() {
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-gray-900 sm:text-2xl">
-                Preventive Maintenance Summary & Verification
+                PMC Summary &amp; Verification
               </h1>
               <p className="text-xs text-gray-500">
                 Review all scheduled tasks, completed inspections, checklist compliance, supervisor verifications, and export official GMP reports.
               </p>
             </div>
           </div>
+          {data?.canAccessDaily && (
+            <div className="mt-3 inline-flex rounded-xl bg-gray-100 p-1">
+              <button
+                type="button"
+                onClick={() => setScope("PM")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                  scope === "PM"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                PM Schedule (Zone)
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("DAILY")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                  scope === "DAILY"
+                    ? "bg-amber-500 text-white shadow-sm"
+                    : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                Daily Routines
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

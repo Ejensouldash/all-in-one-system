@@ -493,6 +493,15 @@ export function canAccessEvents(access: AccessInfo | null): boolean {
   return access.isSuperAdmin || access.modules.includes(EVENTS_MODULE)
 }
 
+export const PM_DAILY_MODULE = "REMINDERS_DAILY_ROUTINE"
+
+export function canAccessPMDaily(
+  access: Pick<AccessInfo, "isSuperAdmin" | "modules"> | null
+): boolean {
+  if (!access) return false
+  return access.isSuperAdmin || access.modules.includes(PM_DAILY_MODULE)
+}
+
 export const CORPORATE_MODULES = [
   "CORPORATE_VIEW",
   "CORPORATE_MANAGE",

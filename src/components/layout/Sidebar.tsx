@@ -11,7 +11,6 @@ import {
   FileText, 
   Calendar,
   CalendarClock,
-  BellRing,
   Settings,
   Users,
   Building2,
@@ -219,7 +218,7 @@ const staffLinks: NavLink[] = [
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
-  { name: "PMC (Preventive Maintenance Calendar)", href: "/reminders", icon: CalendarClock, module: "REMINDERS" },
+  { name: "PMC", href: "/reminders", icon: CalendarClock, module: "REMINDERS" },
   { name: "Assets", href: "/dashboard/assets", icon: Package, modules: ["ASSETS", "ASSETS_SETTINGS"] },
   { name: "Settings", href: "/settings", icon: Settings },
 ]
@@ -332,7 +331,7 @@ const adminLinks: NavLink[] = [
     ],
   },
   { name: "Event Calendar", href: "/calendar", icon: Calendar, module: "EVENTS" },
-  { name: "Reminders", href: "/reminders", icon: BellRing, module: "REMINDERS" },
+  { name: "PMC", href: "/reminders", icon: CalendarClock, module: "REMINDERS" },
   { name: "Assets", href: "/dashboard/assets", icon: Package, modules: ["ASSETS", "ASSETS_SETTINGS"] },
   { name: "Users", href: "/users", icon: Users, module: "USERS" },
   { 

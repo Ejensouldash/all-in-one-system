@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs"
 import { prisma } from "@/lib/prisma"
 import { normalizePmirMrVerifier } from "@/lib/maintenanceVerifiers"
+import { getPmrMachinesForPeriod, PMR_MACHINE_DEFS } from "@/lib/gmp/pmrMachines"
 import {
   addOfficialGmpHeader,
   addTableHeaders,
@@ -201,26 +202,6 @@ export async function buildPMIRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilt
   return { sheetName, recordCount: rows.length }
 }
 
-const PMR_MACHINES = [
-  { key: "autoScrambler", label: "Auto Scrambler" },
-  { key: "threeInOne", label: "3 In 1" },
-  { key: "blower", label: "Blower" },
-  { key: "label", label: "Label" },
-  { key: "laserPrinting", label: "Laser Printing" },
-  { key: "weighing", label: "Weighing" },
-  { key: "sealer", label: "Sealer" },
-  { key: "roboticArm", label: "Robotic Arm" },
-  { key: "wrapping", label: "Wrapping" },
-  { key: "sandFilter", label: "Sand Filter" },
-  { key: "carbonFilter", label: "Carbon Filter" },
-  { key: "hollowMembrane", label: "Hollow Memb." },
-  { key: "uvMachine", label: "UV Machine" },
-  { key: "airCompressor", label: "Air Comp." },
-  { key: "rawWaterPump", label: "Raw Pump" },
-  { key: "rawTank", label: "Raw Tank" },
-  { key: "filteredTank", label: "Filt. Tank" },
-]
-
 export async function buildPMRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
   const range = buildMonthDateRange(filter.month, filter.year)
   const records = await prisma.maintenancePreventiveRecord.findMany({
@@ -228,17 +209,24 @@ export async function buildPMRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
     orderBy: { date: "asc" },
   })
 
+  const machines =
+    filter.month && filter.year
+      ? getPmrMachinesForPeriod(filter.year, filter.month)
+      : filter.year && filter.year < 2026
+      ? getPmrMachinesForPeriod(filter.year, 1)
+      : [...PMR_MACHINE_DEFS]
+
   const rows = records.map((r: any) => [
     fmtDate(r.date),
     r.line,
-    ...PMR_MACHINES.map((m) => fmtCheck(r[m.key])),
+    ...machines.map((m) => fmtCheck(r[m.key])),
     r.checkedBy,
     r.verifiedBy || "-",
   ])
 
   const sheetName = sanitizeSheetName("SGMP-03 PMR", wb)
   const ws = wb.addWorksheet(sheetName)
-  const headers = ["Date", "Line", ...PMR_MACHINES.map((m) => m.label), "Checked By", "Verified By"]
+  const headers = ["Date", "Line", ...machines.map((m) => m.excelLabel), "Checked By", "Verified By"]
   const tableStart = addOfficialGmpHeader(
     wb,
     ws,
@@ -256,11 +244,11 @@ export async function buildPMRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
   const dataStart = addTableHeaders(ws, tableStart, headers, [
     { label: "Date", rowSpan: 2 },
     { label: "Line", rowSpan: 2 },
-    { label: "MAINTENANCE ACTIVITY", colSpan: PMR_MACHINES.length },
+    { label: "MAINTENANCE ACTIVITY", colSpan: machines.length },
     { label: "VERIFICATION", colSpan: 2 },
   ])
   addTableRows(ws, dataStart, headers.length, rows)
-  finalizeGmpSheet(ws, [12, 10, ...Array(PMR_MACHINES.length).fill(8.5), 16, 16], dataStart - 1, true)
+  finalizeGmpSheet(ws, [12, 10, ...Array(machines.length).fill(8.5), 16, 16], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
 

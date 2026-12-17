@@ -14,6 +14,7 @@ import {
   buildWQTRSheet,
 } from "./qcBuilders"
 import {
+  buildCCLRSheet,
   buildCIPSheet,
   buildCleaningSheet,
   buildDfgdrSheet,
@@ -44,6 +45,7 @@ import {
 import {
   buildIVVISheet,
   buildPalletTransferSheet,
+  buildRMIRWSheet,
   buildVCHIFSheet,
 } from "./securityAndLogisticsBuilders"
 import {
@@ -69,6 +71,10 @@ export type GmpExcelEntry = {
  * Complete 37-form GMP Excel Export Registry (1-to-1 with GMP Checklists, Summary & Reports).
  */
 export const GMP_EXCEL_REGISTRY: GmpExcelEntry[] = [
+  // Logistics & Warehouse (2)
+  { formType: "rmir-w", code: "SGMP/15/RMIR(W)", title: "Raw Material Inspection Report (Warehouse)", category: "LOGISTICS", filenamePrefix: "SGMP_15_RMIR_W", build: buildRMIRWSheet },
+  { formType: "pallet-transfer", code: "PALLET-LEDGER", title: "Pallet Transfer Ledger", category: "LOGISTICS", filenamePrefix: "PALLET_TRANSFER_LEDGER", build: buildPalletTransferSheet },
+
   // Quality Control (12)
   { formType: "product-recall", code: "SGMP/22/PR", title: "Product Recall", category: "QC", filenamePrefix: "SGMP_22_PR_Product_Recall", build: buildProductRecallSheet },
   { formType: "retention-sample", code: "SGMP/21/RSR", title: "Retention Sample Record", category: "QC", filenamePrefix: "SGMP_21_RSR_Retention_Sample", build: buildRetentionSampleSheet },
@@ -98,6 +104,7 @@ export const GMP_EXCEL_REGISTRY: GmpExcelEntry[] = [
   { formType: "mwb", code: "SGMP/13/MWB", title: "Monthly Wood Breakage Records", category: "PRODUCTION", filenamePrefix: "SGMP_13_MWB", build: buildMWBSheet },
   { formType: "mpl", code: "SGMP/13/MPL", title: "Monthly Plastic Log Records", category: "PRODUCTION", filenamePrefix: "SGMP_13_MPL", build: buildMPLSheet },
   { formType: "mpb", code: "SGMP/13/MPB", title: "Monthly Plastic Breakage Records", category: "PRODUCTION", filenamePrefix: "SGMP_13_MPB", build: buildMPBSheet },
+  { formType: "cclr", code: "SGMP/17/CCLR", title: "Chemical Control List Record", category: "PRODUCTION", filenamePrefix: "SGMP_17_CCLR", build: buildCCLRSheet },
   { formType: "fuv", code: "SGMP/19/FUV", title: "Hazard and Process Control Records", category: "PRODUCTION", filenamePrefix: "SGMP_19_FUV", build: buildFUVSheet },
   { formType: "well-flowrate", code: "WELL-FLOWRATE", title: "Well Flowrate Monitoring Record", category: "PRODUCTION", filenamePrefix: "WELL_FLOWRATE", build: buildWellFlowrateSheet },
   { formType: "uv-machine-3-in-1", code: "UV-3IN1", title: "UV Machine 3 In 1 Daily Checklist", category: "PRODUCTION", filenamePrefix: "UV_MACHINE_3_IN_1", build: buildUVMachineSheet },

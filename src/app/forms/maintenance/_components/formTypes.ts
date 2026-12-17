@@ -6,6 +6,7 @@
  * built as `cleaning:<section>` via `cleaningDraftKey()` below.
  */
 export const MAINTENANCE_FORM_TYPES = [
+  "cclr",
   "chemical-control",
   "cip",
   "cleaning",
@@ -35,6 +36,7 @@ export const MAINTENANCE_FORM_TYPES = [
   "pmr",
   "product-recall",
   "qcdr",
+  "rmir-w",
   "vchif",
   "waste-disposal",
   "waste-management",

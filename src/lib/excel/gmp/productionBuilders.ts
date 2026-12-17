@@ -913,3 +913,62 @@ export async function buildDfgdrSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
   finalizeGmpSheet(ws, [5, 13, 10, 10, 10, 10, 9, 16, 16, 13, 16, 16, 16, 16], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
+
+export async function buildCCLRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const records = await prisma.productionChemicalControlList.findMany({
+    where: range ? { date: range } : undefined,
+    orderBy: [{ no: "asc" }, { createdAt: "asc" }],
+  })
+
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.chemicalName, r.hazardClassification, r.useInstruction, r.storageLocation, r.responsiblePerson, r.preparedBy],
+      filter.search
+    )
+  )
+
+  const rows = filtered.map((r, i) => [
+    r.no ?? i + 1,
+    fmtDate(r.date),
+    r.chemicalName,
+    r.hazardClassification || "-",
+    r.useInstruction || "-",
+    r.storageLocation || "-",
+    r.responsiblePerson || "-",
+    r.preparedBy || "-",
+    r.verifiedBy || "-",
+  ])
+
+  const sheetName = sanitizeSheetName("SGMP-17 CCLR", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "NO.",
+    "DATE",
+    "CHEMICAL NAME",
+    "HAZARD CLASSIFICATION",
+    "USE INSTRUCTION",
+    "STORAGE LOCATION",
+    "RESPONSIBLE PERSON",
+    "PREPARED BY",
+    "VERIFIED BY",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "CHEMICAL CONTROL LIST RECORD",
+      recNo: "SGMP/17/CCLR",
+      issueNo: "1/10/2022",
+      revNo: "1",
+      effectiveDate: "17/4/2023",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL CHEMICALS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, ["center", "center", "left", "left", "left", "left", "left", "left", "left"])
+  finalizeGmpSheet(ws, [8, 13, 24, 24, 38, 22, 20, 18, 18], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}

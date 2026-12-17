@@ -72,6 +72,8 @@ export interface RawComplianceRecords {
   palletTransfer?: any[]
   stf?: any[]
   dfgdr?: any[]
+  rmirW?: any[]
+  cclr?: any[]
   pmOccurrences: any[]
   drafts: Array<{ formType: string; updatedAt: Date | string }>
 }
@@ -169,6 +171,8 @@ export function calculateMonthCompliance(
   recordsByForm.set("pallet-transfer", records.palletTransfer || [])
   recordsByForm.set("stf", records.stf || [])
   recordsByForm.set("dfgdr", records.dfgdr || [])
+  recordsByForm.set("rmir-w", records.rmirW || [])
+  recordsByForm.set("cclr", records.cclr || [])
 
   // Days array
   const days: ComplianceDaySummary[] = []

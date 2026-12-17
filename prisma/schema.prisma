@@ -2727,6 +2727,81 @@ model MaintenanceSEF {
   @@index([date])
 }
 
+// SGMP/15/RMIR(W) - Raw Material Inspection Report (Warehouse)
+model MaintenanceRMIRW {
+  id                   String    @id @default(uuid())
+  date                 DateTime
+  itemName             String
+  batchNo              String
+  purchaseOrderNo      String?
+  invoiceNo            String?
+  dateReceived         DateTime
+  quantityReceived     String
+  labelsOnPackaging    String    // "PRESENT" | "NOT_PRESENT"
+  quantityBalance      String?
+  packagingCleanliness String    // "CLEAN" | "NOT_CLEAN"
+  packagingIntegrity   String[]  @default([]) // ["PROPERLY_SEALED"] or ["SEAL_BROKEN", "SPILLAGE", "DAMAGED"]
+  packagingOthers      String?
+  transporterName      String?
+  coaReceived          Boolean   @default(false)
+  msdsReceived         Boolean   @default(false)
+  supplierName         String
+  supplierAddress      String?   @db.Text
+  toBeStoredAt         String?
+  typeOfPacking        String?
+  preparedBy           String
+  preparedSignature    String?   @db.Text
+  verifiedBy           String?
+  verifiedSignature    String?   @db.Text
+  verifiedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([date])
+}
+
+// SGMP/17/CCLR - Chemical Control List Document (Production)
+model ProductionChemicalControlListDoc {
+  id                 String                          @id @default(uuid())
+  title              String
+  date               DateTime                        @default(now())
+  preparedBy         String?
+  performedSignature String?                         @db.Text
+  verifiedBy         String?
+  verifiedSignature  String?                         @db.Text
+  verifiedAt         DateTime?
+  createdAt          DateTime                        @default(now())
+  updatedAt          DateTime                        @updatedAt
+  items              ProductionChemicalControlList[]
+
+  @@index([date])
+}
+
+// SGMP/17/CCLR - Chemical Control List Record Entry (Production)
+model ProductionChemicalControlList {
+  id                   String                            @id @default(uuid())
+  listId               String?
+  list                 ProductionChemicalControlListDoc? @relation(fields: [listId], references: [id], onDelete: Cascade)
+  date                 DateTime                          @default(now())
+  no                   Int?
+  chemicalName         String
+  hazardClassification String?
+  useInstruction       String?                           @db.Text
+  storageLocation      String?
+  responsiblePerson    String?
+  preparedBy           String?
+  performedSignature   String?                           @db.Text
+  verifiedBy           String?
+  verifiedSignature    String?                           @db.Text
+  verifiedAt           DateTime?
+  createdAt            DateTime                          @default(now())
+  updatedAt            DateTime                          @updatedAt
+
+  @@index([date])
+  @@index([no])
+  @@index([listId])
+}
+
 // SGMP/05/CIP - CIP Cleaning in Place Record (Production)
 model MaintenanceCIP {
   id                  String    @id @default(uuid())

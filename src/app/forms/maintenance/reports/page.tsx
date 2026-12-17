@@ -25,56 +25,43 @@ export default async function MaintenanceReportsDashboard() {
     }
     redirect("/dashboard")
   }
-  const qcReports = [
+  const logisticsReports = [
     {
-      title: "SGMP/22/PR",
-      description: "SGMP/22/PR - Product Recall",
-      icon: <RotateCcw className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/product-recall",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-rose-400"
-    },
-    {
-      title: "SGMP/21/RSR",
-      description: "SGMP/21/RSR - Retention Sample Record",
-      icon: <BookmarkCheck className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/retention-sample",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-blue-400"
-    },
-    {
-      title: "SGMP/21/FIR",
-      description: "SGMP/21/FIR - Finished Goods Product Inspection Record",
-      icon: <ShieldAlert className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/finished-goods",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-red-400"
-    },
-    {
-      title: "SGMP/17/CCR",
-      description: "SGMP/17/CCR - Chemical Control Records",
-      icon: <FlaskConical className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/chemical-control",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-purple-400"
-    },
-    {
-      title: "SGMP/18/DQIP",
-      description: "SGMP/18/DQIP - Daily Quality In-Process Records",
-      icon: <FlaskConical className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/dqip",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-violet-400"
-    },
-    {
-      title: "SGMP/18/QCDR",
-      description: "SGMP/18/QCDR - QC Daily Report",
+      title: "SGMP/15/RMIR(W)",
+      description: "SGMP/15/RMIR(W) - Raw Material Inspection Report (Warehouse)",
       icon: <ClipboardCheck className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/qcdr",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      href: "/forms/maintenance/reports/rmir-w",
+      gradient: "from-amber-950 via-amber-900 to-slate-900",
+      accent: "bg-amber-400"
+    },
+    {
+      title: "SGMP/22/DFGDR",
+      description: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records",
+      icon: <ClipboardList className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/dfgdr",
+      gradient: "from-indigo-950 via-blue-900 to-slate-900",
+      accent: "bg-indigo-400"
+    },
+    {
+      title: "SGMP/22/STF",
+      description: "SGMP/22/STF - Stock Transfer Form (Auto-sync Handover + Digital Stamps)",
+      icon: <Boxes className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/stf",
+      gradient: "from-emerald-950 via-teal-900 to-slate-900",
       accent: "bg-emerald-400"
     },
     {
+      title: "PALLET TRANSFER LEDGER",
+      description: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss & adjustments.",
+      icon: <Boxes className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/pallet-transfer",
+      gradient: "from-amber-950 via-amber-900 to-slate-900",
+      accent: "bg-amber-400"
+    }
+  ]
+
+  const qcReports = [
+      {
       title: "SGMP/06/PCS",
       description: "SGMP/06/PCS - Pest Control Schedule Form",
       icon: <Bug className="h-6 w-6 mr-3" />,
@@ -99,6 +86,30 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-amber-400"
     },
     {
+      title: "SGMP/06/SEF",
+      description: "SGMP/06/SEF - Sensory Evaluation Form",
+      icon: <Sparkles className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/sef",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-teal-400"
+    },
+      {
+      title: "SGMP/18/DQIP",
+      description: "SGMP/18/DQIP - Daily Quality In-Process Records",
+      icon: <FlaskConical className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/dqip",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-violet-400"
+    },
+    {
+      title: "SGMP/18/QCDR",
+      description: "SGMP/18/QCDR - QC Daily Report",
+      icon: <ClipboardCheck className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/qcdr",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-emerald-400"
+    },
+    {
       title: "SGMP/18/FPIR",
       description: "SGMP/18/FPIR - Finished Product Inspection Record",
       icon: <ShieldAlert className="h-6 w-6 mr-3" />,
@@ -115,55 +126,39 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-sky-400"
     },
     {
-      title: "SGMP/06/SEF",
-      description: "SGMP/06/SEF - Sensory Evaluation Form",
-      icon: <Sparkles className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/sef",
+      title: "SGMP/21/FIR",
+      description: "SGMP/21/FIR - Finished Goods Product Inspection Record",
+      icon: <ShieldAlert className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/finished-goods",
       gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-teal-400"
+      accent: "bg-red-400"
+    },
+    {
+      title: "SGMP/22/PR",
+      description: "SGMP/22/PR - Product Recall",
+      icon: <RotateCcw className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/product-recall",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-rose-400"
+    },
+    {
+      title: "SGMP/21/RSR",
+      description: "SGMP/21/RSR - Retention Sample Record",
+      icon: <BookmarkCheck className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/retention-sample",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-blue-400"
     }
   ]
 
   const productionReports = [
     {
-      title: "SGMP/22/STF",
-      description: "SGMP/22/STF - Stock Transfer Form (Auto-sync Handover + Digital Stamps)",
-      icon: <Boxes className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/stf",
-      gradient: "from-emerald-950 via-teal-900 to-slate-900",
-      accent: "bg-emerald-400"
-    },
-    {
-      title: "SGMP/22/DFGDR",
-      description: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records",
-      icon: <ClipboardList className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/dfgdr",
-      gradient: "from-indigo-950 via-blue-900 to-slate-900",
-      accent: "bg-indigo-400"
-    },
-    {
-      title: "SGMP/07/WMDR",
-      description: "SGMP/07/WMDR - Waste Management Disposal Record",
-      icon: <Trash2 className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/waste-management",
+      title: "SGMP/02/LIR",
+      description: "SGMP/02/LIR - Lighting Inspection Records",
+      icon: <Lightbulb className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/lighting",
       gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-green-400"
-    },
-    {
-      title: "SGMP/07/WDIR",
-      description: "SGMP/07/WDIR - Waste Disposal Inspection Record",
-      icon: <ClipboardList className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/waste-disposal",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-teal-400"
-    },
-    {
-      title: "SGMP/09/FHDIR",
-      description: "SGMP/09/FHDIR - Food Handler Daily Inspection Records",
-      icon: <Utensils className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/food-handler",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-orange-400"
+      accent: "bg-yellow-400"
     },
     {
       title: "SGMP/05",
@@ -182,12 +177,36 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-cyan-400"
     },
     {
+      title: "SGMP/07/WDIR",
+      description: "SGMP/07/WDIR - Waste Disposal Inspection Record",
+      icon: <ClipboardList className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/waste-disposal",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-teal-400"
+    },
+    {
+      title: "SGMP/07/WMDR",
+      description: "SGMP/07/WMDR - Waste Management Disposal Record",
+      icon: <Trash2 className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/waste-management",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-green-400"
+    },
+    {
       title: "SGMP/08/LFCR",
       description: "SGMP/08/LFCR - Lighting Fixtures Cleaning Record",
       icon: <ClipboardList className="h-6 w-6 mr-3" />,
       href: "/forms/maintenance/reports/lfcr",
       gradient: "from-cyan-900 via-cyan-800 to-sky-900",
       accent: "bg-cyan-400"
+    },
+    {
+      title: "SGMP/09/FHDIR",
+      description: "SGMP/09/FHDIR - Food Handler Daily Inspection Records",
+      icon: <Utensils className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/food-handler",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-orange-400"
     },
     {
       title: "SGMP/10/IEML",
@@ -204,6 +223,14 @@ export default async function MaintenanceReportsDashboard() {
       href: "/forms/maintenance/reports/excs",
       gradient: "from-sky-950 via-sky-900 to-slate-900",
       accent: "bg-sky-400"
+    },
+    {
+      title: "SGMP/11/MER",
+      description: "SGMP/11/MER - Monitoring of Equipment Records",
+      icon: <Activity className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/mer",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-emerald-400"
     },
     {
       title: "SGMP/12/MGL",
@@ -254,11 +281,35 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-red-400"
     },
     {
+      title: "SGMP/17/CCR",
+      description: "SGMP/17/CCR - Chemical Control Records",
+      icon: <FlaskConical className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/chemical-control",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
+      accent: "bg-purple-400"
+    },
+    {
+      title: "SGMP/17/CCLR",
+      description: "SGMP/17/CCLR - Chemical Control List Record",
+      icon: <FlaskConical className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/cclr",
+      gradient: "from-purple-950 via-purple-900 to-slate-900",
+      accent: "bg-purple-400"
+    },
+    {
       title: "SGMP/19/FUV",
       description: "SGMP/19/FUV - Hazard and Process Control Records",
       icon: <Droplets className="h-6 w-6 mr-3" />,
       href: "/forms/maintenance/reports/fuv",
       gradient: "from-blue-900 via-cyan-800 to-teal-900",
+      accent: "bg-cyan-400"
+    },
+    {
+      title: "SGMP/19/FBSR",
+      description: "SGMP/19/FBSR - Filtration Backwash System Records",
+      icon: <ClipboardList className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/fbsr",
+      gradient: "from-slate-900 via-slate-800 to-zinc-900",
       accent: "bg-cyan-400"
     },
     {
@@ -289,20 +340,12 @@ export default async function MaintenanceReportsDashboard() {
 
   const maintenanceReports = [
     {
-      title: "SGMP/02/LIR",
-      description: "SGMP/02/LIR - Lighting Inspection Records",
-      icon: <Lightbulb className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/lighting",
+      title: "SGMP/03/PMR",
+      description: "SGMP/03/PMR - Preventive Maintenance Records",
+      icon: <ShieldAlert className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/pmr",
       gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-yellow-400"
-    },
-    {
-      title: "SGMP/04/MR",
-      description: "SGMP/04/MR - Maintenance Record",
-      icon: <Wrench className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/maintenance-record",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-blue-400"
+      accent: "bg-violet-400"
     },
     {
       title: "SGMP/03/PMIR",
@@ -313,29 +356,13 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-indigo-400"
     },
     {
-      title: "SGMP/03/PMR",
-      description: "SGMP/03/PMR - Preventive Maintenance Records",
-      icon: <ShieldAlert className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/pmr",
+      title: "SGMP/04/MR",
+      description: "SGMP/04/MR - Maintenance Record",
+      icon: <Wrench className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/maintenance-record",
       gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-violet-400"
+      accent: "bg-blue-400"
     },
-    {
-      title: "SGMP/19/FBSR",
-      description: "SGMP/19/FBSR - Filtration Backwash System Records",
-      icon: <ClipboardList className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/fbsr",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-cyan-400"
-    },
-    {
-      title: "SGMP/11/MER",
-      description: "SGMP/11/MER - Monitoring of Equipment Records",
-      icon: <Activity className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/mer",
-      gradient: "from-slate-900 via-slate-800 to-zinc-900",
-      accent: "bg-emerald-400"
-    }
   ]
 
   const securityReports = [

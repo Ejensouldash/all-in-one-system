@@ -159,6 +159,12 @@ export async function getMaintenanceSummaryRecords(
       case "sef":
         data = await (prisma as any).maintenanceSEF.findMany({ where, orderBy: { date: "desc" } })
         break
+      case "rmir-w":
+        data = await prisma.maintenanceRMIRW.findMany({ where, orderBy: { date: "desc" } })
+        break
+      case "cclr":
+        data = await prisma.productionChemicalControlList.findMany({ where, orderBy: [{ no: "asc" }, { createdAt: "asc" }] })
+        break
       case "pcs":
         data = await prisma.maintenancePestControlSchedule.findMany({ where, orderBy: { date: "desc" } })
         break
@@ -564,6 +570,39 @@ const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
       }).maintenanceSEF,
     nullableStringFields: ["remarks"],
     staffFields: ["checkedBy"],
+  },
+  "rmir-w": {
+    delegate: () =>
+      (prisma as unknown as {
+        maintenanceRMIRW: ReturnType<SummaryModelUpdateConfig["delegate"]>
+      }).maintenanceRMIRW,
+    stringFields: ["itemName", "batchNo", "quantityReceived", "supplierName"],
+    nullableStringFields: [
+      "purchaseOrderNo",
+      "invoiceNo",
+      "quantityBalance",
+      "transporterName",
+      "toBeStoredAt",
+      "typeOfPacking",
+      "packagingOthers",
+    ],
+    staffFields: ["preparedBy"],
+    revalidatePaths: ["/forms/maintenance/rmir-w", "/forms/maintenance/reports/rmir-w"],
+  },
+  cclr: {
+    delegate: () =>
+      (prisma as unknown as {
+        productionChemicalControlList: ReturnType<SummaryModelUpdateConfig["delegate"]>
+      }).productionChemicalControlList,
+    numberFields: ["no"],
+    stringFields: ["chemicalName"],
+    nullableStringFields: [
+      "hazardClassification",
+      "useInstruction",
+      "storageLocation",
+      "responsiblePerson",
+    ],
+    revalidatePaths: ["/forms/maintenance/cclr", "/forms/maintenance/reports/cclr"],
   },
   cip: {
     delegate: () => prisma.maintenanceCIP as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
@@ -1007,6 +1046,16 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
       case "sef":
         await (prisma as any).maintenanceSEF.delete({ where: { id } })
         break
+      case "rmir-w":
+        await prisma.maintenanceRMIRW.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/rmir-w")
+        revalidatePath("/forms/maintenance/reports/rmir-w")
+        break
+      case "cclr":
+        await prisma.productionChemicalControlList.delete({ where: { id } })
+        revalidatePath("/forms/maintenance/cclr")
+        revalidatePath("/forms/maintenance/reports/cclr")
+        break
       case "pcs":
         await prisma.maintenancePestControlSchedule.delete({ where: { id } })
         break
@@ -1234,6 +1283,32 @@ export async function verifyMaintenanceRecord(
       case "sef":
         await (prisma as any).maintenanceSEF.update({ where: { id }, data: { ...data, verifiedAt: new Date() } })
         break
+      case "rmir-w":
+        await prisma.maintenanceRMIRW.update({ where: { id }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/rmir-w")
+        break
+      case "cclr": {
+        const verifiedAt = new Date()
+        const updatedRow = await prisma.productionChemicalControlList.update({
+          where: { id },
+          data: { ...data, verifiedAt },
+          select: { listId: true },
+        })
+        if (updatedRow.listId) {
+          await prisma.$transaction([
+            prisma.productionChemicalControlListDoc.update({
+              where: { id: updatedRow.listId },
+              data: { ...data, verifiedAt },
+            }),
+            prisma.productionChemicalControlList.updateMany({
+              where: { listId: updatedRow.listId },
+              data: { ...data, verifiedAt },
+            }),
+          ])
+        }
+        revalidatePath("/forms/maintenance/reports/cclr")
+        break
+      }
       case "pcs":
         await prisma.maintenancePestControlSchedule.update({ where: { id }, data })
         break
@@ -1483,6 +1558,38 @@ export async function batchVerifyMaintenanceRecords(
       case "sef":
         await (prisma as any).maintenanceSEF.updateMany({ where: { id: { in: ids } }, data: { ...data, verifiedAt: new Date() } })
         break
+      case "rmir-w":
+        await prisma.maintenanceRMIRW.updateMany({ where: { id: { in: ids } }, data: { ...data, verifiedAt: new Date() } })
+        revalidatePath("/forms/maintenance/reports/rmir-w")
+        break
+      case "cclr": {
+        const verifiedAt = new Date()
+        const targetRows = await prisma.productionChemicalControlList.findMany({
+          where: { id: { in: ids } },
+          select: { listId: true },
+        })
+        const listIds = Array.from(
+          new Set(targetRows.map((r) => r.listId).filter((v): v is string => Boolean(v)))
+        )
+        await prisma.productionChemicalControlList.updateMany({
+          where: { id: { in: ids } },
+          data: { ...data, verifiedAt },
+        })
+        if (listIds.length > 0) {
+          await prisma.$transaction([
+            prisma.productionChemicalControlListDoc.updateMany({
+              where: { id: { in: listIds } },
+              data: { ...data, verifiedAt },
+            }),
+            prisma.productionChemicalControlList.updateMany({
+              where: { listId: { in: listIds } },
+              data: { ...data, verifiedAt },
+            }),
+          ])
+        }
+        revalidatePath("/forms/maintenance/reports/cclr")
+        break
+      }
       case "pcs":
         await prisma.maintenancePestControlSchedule.updateMany({ where: { id: { in: ids } }, data })
         break

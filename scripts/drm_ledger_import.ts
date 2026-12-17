@@ -14,6 +14,8 @@
  *   - recomputes balanceIn / qtyOut / carryForward on manual box/label rows in the period (qtyIn kept)
  *   - removes box/label rows of auto-synced in=out reports in the period (pure mirrors)
  *   - writes an AuditLog marker; the script refuses to run twice
+ * The JSON's "skus" limits the import to those SKUs (e.g. box only); every other SKU is left exactly
+ * as it is, and can be imported later in its own run. The same SKU never runs twice.
  * It refuses to apply while TRANSFER_IN_STOCK_OUT_FROM is not the day after --json's endDate (the
  * daily form would count the same Transfer In again), or while any balance goes negative unless
  * --allow-negative is given.
@@ -25,7 +27,7 @@ import path from "path"
 import ExcelJS from "exceljs"
 import { prisma } from "../src/lib/prisma"
 import { findSku, sectionRank, skuRank } from "../src/lib/warehouse/rawMaterialSkus"
-import { TRANSFER_IN_STOCK_OUT_FROM, isTransferInStockOutSku } from "../src/lib/warehouse/transferInStockOut"
+import { TRANSFER_IN_STOCK_OUT_FROM } from "../src/lib/warehouse/transferInStockOut"
 import { getBatchAnchors } from "../src/lib/warehouse/withdrawalService"
 import { loadCarryForwardBefore, loadLedgerTransferOuts, loadManualLedgerRows } from "../src/lib/warehouse/drmLedgerData"
 import {
@@ -33,6 +35,7 @@ import {
   computeLedger,
   ledgerKey,
   ledgerRowRemarks,
+  ledgerSkus,
   looseBatch,
   validateLedgerJson,
   type LedgerJson,
@@ -62,12 +65,20 @@ async function main() {
     return
   }
   const { openingDate: from, endDate: to } = json
-  console.log(`\n=== Import DO supplier kotak & label ${dmy(from)} hingga ${dmy(to)} [${apply ? "APPLY" : "DRY RUN"}] ===\n`)
+  const skus = ledgerSkus(json)
+  const inScope = (sku: string) => skus.includes(sku)
+  console.log(`\n=== Import DO supplier ${dmy(from)} hingga ${dmy(to)} [${apply ? "APPLY" : "DRY RUN"}] ===`)
+  console.log(`SKU: ${skus.join(", ")}\n`)
 
-  const previousRun = await prisma.auditLog.findFirst({ where: { action: AUDIT_ACTION }, select: { createdAt: true, details: true } })
-  if (previousRun) {
-    console.log(`Import ini sudah di-apply pada ${previousRun.createdAt.toISOString()} (${previousRun.details}). Tidak dijalankan lagi.`)
-    return
+  // One run per SKU: a run's SKUs are kept in its marker ("SKUs a,b"); a marker without them covered all.
+  const previousRuns = await prisma.auditLog.findMany({ where: { action: AUDIT_ACTION }, select: { createdAt: true, details: true } })
+  for (const run of previousRuns) {
+    const done = run.details?.match(/SKUs ([^.]+)\./)?.[1].split(",").map(s => s.trim()) ?? [...ledgerSkus({})]
+    const overlap = skus.filter(s => done.includes(s))
+    if (overlap.length > 0) {
+      console.log(`${overlap.join(", ")} sudah di-import pada ${run.createdAt.toISOString()} (${run.details}). Tidak dijalankan lagi.`)
+      return
+    }
   }
 
   const cutoverOk = TRANSFER_IN_STOCK_OUT_FROM === dayAfter(to)
@@ -79,13 +90,13 @@ async function main() {
   }
 
   const [manualRows, transferOuts, syncedReports, cfBefore] = await Promise.all([
-    loadManualLedgerRows(from, to),
-    loadLedgerTransferOuts(from, to),
+    loadManualLedgerRows(from, to, inScope),
+    loadLedgerTransferOuts(from, to, inScope),
     prisma.warehouseRawMaterialReport.findMany({
       where: { sourceTransferInId: { not: null }, date: { gte: toDbDate(from), lte: toDbDate(to) } },
       select: { id: true, date: true, sequence: true, items: { select: { id: true, sku: true, batchNo: true, qtyIn: true, qtyOut: true } } },
     }),
-    loadCarryForwardBefore(from),
+    loadCarryForwardBefore(from, inScope),
   ])
 
   // A batch with a DRM balance before the period that the warehouse left out of the opening sheet
@@ -108,10 +119,10 @@ async function main() {
   console.log(`Baris DRM manual kotak/label dalam tempoh: ${manualRows.length} (berubah: ${result.manualUpdates.length})`)
 
   const syncedBoxItems = syncedReports.flatMap(r =>
-    r.items.filter(i => isTransferInStockOutSku(i.sku)).map(i => ({ reportId: r.id, itemId: i.id }))
+    r.items.filter(i => inScope(i.sku)).map(i => ({ reportId: r.id, itemId: i.id }))
   )
   const emptiedSynced = syncedReports
-    .filter(r => r.items.length > 0 && r.items.every(i => isTransferInStockOutSku(i.sku)))
+    .filter(r => r.items.length > 0 && r.items.every(i => inScope(i.sku)))
     .map(r => r.id)
   console.log(`Baris kotak/label auto-sync (in=out) dibuang: ${syncedBoxItems.length} (borang kosong dipadam: ${emptiedSynced.length})`)
 
@@ -264,7 +275,7 @@ async function main() {
           action: AUDIT_ACTION,
           details:
             `${from}..${to}, ${result.days.length} ledger reports, ${result.manualUpdates.length} manual rows recomputed, ` +
-            `${syncedBoxItems.length} synced rows removed. Source ${json.source}. Backup ${path.basename(backupFile)}`,
+            `${syncedBoxItems.length} synced rows removed. SKUs ${skus.join(",")}. Source ${json.source}. Backup ${path.basename(backupFile)}`,
         },
       })
     },

@@ -36,7 +36,17 @@ export type LedgerJson = {
   endDate: string
   opening: LedgerOpeningRow[]
   receipts: LedgerReceiptRow[]
+  /**
+   * SKUs this import recomputes; left out = every box/label SKU. Other SKUs are not touched at all
+   * (their Transfer In, manual rows and synced rows stay as they are), so labels can be imported
+   * later from their own Excel.
+   */
+  skus?: string[]
 }
+
+/** The SKUs an import covers (validated JSON). */
+export const ledgerSkus = (json: Pick<LedgerJson, "skus">): string[] =>
+  json.skus && json.skus.length > 0 ? json.skus : [...TRANSFER_IN_STOCK_OUT_SKUS]
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -59,10 +69,26 @@ export function validateLedgerJson(raw: unknown): { data: LedgerJson | null; err
   if (!ISO_DATE.test(j.endDate || "")) errors.push(`endDate tidak sah: ${j.endDate}`)
   if (j.openingDate && j.endDate && j.endDate < j.openingDate) errors.push("endDate sebelum openingDate")
 
+  let skus: string[] | undefined
+  if (j.skus !== undefined) {
+    if (!Array.isArray(j.skus) || j.skus.length === 0) errors.push("skus mesti senarai SKU (atau buang untuk semua kotak/label)")
+    else {
+      skus = [...new Set(j.skus.map(s => String(s).trim()))]
+      for (const s of skus) {
+        if (!TRANSFER_IN_STOCK_OUT_SKUS.includes(s)) errors.push(`skus: "${s}" bukan kotak/label`)
+      }
+    }
+  }
+  const scope = skus ?? TRANSFER_IN_STOCK_OUT_SKUS
+
   const normSku = (sku: unknown, at: string) => {
     const key = String(sku || "").trim()
     if (!TRANSFER_IN_STOCK_OUT_SKUS.includes(key)) {
       errors.push(`${at}: SKU "${key}" bukan kotak/label. Guna salah satu: ${TRANSFER_IN_STOCK_OUT_SKUS.join(", ")}`)
+      return null
+    }
+    if (!scope.includes(key)) {
+      errors.push(`${at}: SKU "${key}" bukan dalam skop import ini (${scope.join(", ")})`)
       return null
     }
     return findSku(key)!
@@ -119,6 +145,7 @@ export function validateLedgerJson(raw: unknown): { data: LedgerJson | null; err
       endDate: j.endDate!,
       opening,
       receipts: receipts.sort((a, b) => a.date.localeCompare(b.date)),
+      ...(skus ? { skus } : {}),
     },
     errors,
   }

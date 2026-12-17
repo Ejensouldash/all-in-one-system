@@ -22,7 +22,11 @@ export const malaysiaDay = (d: Date) => new Date(d.getTime() + 8 * 60 * 60 * 100
  * Every box/label Transfer In received in [from, to]: manual staff forms, DO - WH (old DRM stock out)
  * and DO - WD (Ambil Bahan). Finished-goods handovers are left out.
  */
-export async function loadLedgerTransferOuts(from: string, to: string): Promise<LedgerTransferOut[]> {
+export async function loadLedgerTransferOuts(
+  from: string,
+  to: string,
+  inScope: (sku: string) => boolean = isTransferInStockOutSku
+): Promise<LedgerTransferOut[]> {
   const transfers = await prisma.transferIn.findMany({
     // One day of slack each side; the Malaysian-day filter below is the real bound.
     where: {
@@ -51,7 +55,7 @@ export async function loadLedgerTransferOuts(from: string, to: string): Promise<
       const qty = Number(item.bags) || 0
       if (qty <= 0) continue
       const sku = resolveRawMaterialSkuFromTransferItem(item.category, item.mult, item.batchNo)
-      if (!sku || !isTransferInStockOutSku(sku.key)) continue
+      if (!sku || !inScope(sku.key)) continue
       out.push({
         date,
         sku: sku.key,
@@ -66,7 +70,11 @@ export async function loadLedgerTransferOuts(from: string, to: string): Promise<
 }
 
 /** Box/label rows on ACTIVE manual DRM reports dated in [from, to]. Generated ledger reports excluded. */
-export async function loadManualLedgerRows(from: string, to: string): Promise<ManualLedgerRow[]> {
+export async function loadManualLedgerRows(
+  from: string,
+  to: string,
+  inScope: (sku: string) => boolean = isTransferInStockOutSku
+): Promise<ManualLedgerRow[]> {
   const reports = await prisma.warehouseRawMaterialReport.findMany({
     where: {
       status: "ACTIVE",
@@ -89,7 +97,7 @@ export async function loadManualLedgerRows(from: string, to: string): Promise<Ma
   return reports.flatMap(r => {
     const date = r.date.toISOString().split("T")[0]
     return r.items
-      .filter(i => isTransferInStockOutSku(i.sku))
+      .filter(i => inScope(i.sku))
       .map(i => ({
         itemId: i.id,
         reportId: r.id,
@@ -110,7 +118,10 @@ export async function loadManualLedgerRows(from: string, to: string): Promise<Ma
  * Each box/label batch's carry forward on the last ACTIVE manual report dated before `day`, as a
  * suggestion for the opening balance sheet. Auto-synced in=out mirrors are ignored, as everywhere else.
  */
-export async function loadCarryForwardBefore(day: string): Promise<Map<string, number>> {
+export async function loadCarryForwardBefore(
+  day: string,
+  inScope: (sku: string) => boolean = isTransferInStockOutSku
+): Promise<Map<string, number>> {
   const reports = await prisma.warehouseRawMaterialReport.findMany({
     where: { status: "ACTIVE", sourceTransferInId: null, date: { lt: toDbDate(day) } },
     orderBy: { createdAt: "asc" },
@@ -118,7 +129,7 @@ export async function loadCarryForwardBefore(day: string): Promise<Map<string, n
   })
   const cf = new Map<string, number>()
   for (const r of reports) {
-    for (const i of r.items) if (isTransferInStockOutSku(i.sku)) cf.set(`${i.sku}|${i.batchNo}`, i.carryForward)
+    for (const i of r.items) if (inScope(i.sku)) cf.set(`${i.sku}|${i.batchNo}`, i.carryForward)
   }
   return cf
 }

@@ -24,7 +24,6 @@ export default async function BdClaimsPage({
     prisma.bdClaimRequest.findMany({
       orderBy: { createdAt: "desc" },
       take: 150,
-      // Signature images are large and never shown here, so the columns are picked one by one.
       select: {
         id: true,
         referenceNo: true,
@@ -46,6 +45,14 @@ export default async function BdClaimsPage({
         rejectionReason: true,
         amendmentNotes: true,
         submittedAt: true,
+        hodApproverName: true,
+        hodApprovedAt: true,
+        hrReviewerName: true,
+        hrReviewedAt: true,
+        accountantName: true,
+        accountantApprovedAt: true,
+        mdApproverName: true,
+        mdApprovedAt: true,
         advanceRequest: { select: { referenceNo: true } },
         items: {
           orderBy: { sortOrder: "asc" },
@@ -53,7 +60,7 @@ export default async function BdClaimsPage({
         },
         receipts: {
           orderBy: { createdAt: "asc" },
-          select: { id: true, fileName: true, isTngStatement: true },
+          select: { id: true, fileName: true, mimeType: true, fileSize: true, isTngStatement: true },
         },
         approvalLogs: {
           orderBy: { createdAt: "asc" },
@@ -61,8 +68,6 @@ export default async function BdClaimsPage({
         },
       },
     }),
-    // An advance can be settled once. Those already in a claim are left out, except where that claim
-    // came back for editing and still needs its own advance in the list.
     prisma.bdAdvanceRequest.findMany({
       where: {
         status: { in: ["APPROVED", "PENDING_FINANCE"] },
@@ -110,11 +115,10 @@ export default async function BdClaimsPage({
       <header className="mb-5">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Claims &amp; TEV</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Goes to HOD, HR, Accountant, then GM / MD. Attach photos or PDFs of receipts; no hard copy needed.
+          Goes to HOD, HR, Accountant, then GM / MD. Attach photos or PDFs of receipts; no hard copy needed — all uploaded receipts are automatically bundled into the Claim PDF.
         </p>
-        <p className="mt-3 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          <strong className="font-semibold">Self Submission:</strong> each staff member submits their own claim here,
-          with receipts attached.
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <strong className="font-semibold">Digital Receipts &amp; TNG Reminder:</strong> Each staff member submits their own claim with receipts attached. Highlight relevant transactions on Touch &apos;n Go statements before uploading.
         </p>
       </header>
 
@@ -141,6 +145,14 @@ export default async function BdClaimsPage({
           rejectionReason: c.rejectionReason,
           amendmentNotes: c.amendmentNotes,
           submittedAt: formatMalaysiaDate(c.submittedAt),
+          hodApproverName: c.hodApproverName,
+          hodApprovedAt: c.hodApprovedAt ? formatMalaysiaDate(c.hodApprovedAt) : null,
+          hrReviewerName: c.hrReviewerName,
+          hrReviewedAt: c.hrReviewedAt ? formatMalaysiaDate(c.hrReviewedAt) : null,
+          accountantName: c.accountantName,
+          accountantApprovedAt: c.accountantApprovedAt ? formatMalaysiaDate(c.accountantApprovedAt) : null,
+          mdApproverName: c.mdApproverName,
+          mdApprovedAt: c.mdApprovedAt ? formatMalaysiaDate(c.mdApprovedAt) : null,
           items: c.items.map((i) => ({
             ...i,
             expenseDate: toDay(i.expenseDate),
@@ -152,25 +164,38 @@ export default async function BdClaimsPage({
             action: l.action,
             actorName: l.actorName,
             remarks: l.remarks,
-            at: formatMalaysiaDateTime(l.createdAt, false),
+            at: formatMalaysiaDateTime(l.createdAt),
           })),
         }))}
-        advances={advances.map(({ claims: usedIn, ...a }) => ({
-          ...a,
-          eventName: a.eventName || "",
+        advances={advances.map((a) => ({
+          id: a.id,
+          referenceNo: a.referenceNo,
+          companyEntity: a.companyEntity,
+          requesterName: a.requesterName,
+          department: a.department,
           personLabel: a.personLabel || a.requesterName,
-          accommodationNote: a.accommodationNote || "",
-          tollParkingNote: a.tollParkingNote || "",
-          petrolDieselNote: a.petrolDieselNote || "",
+          eventName: a.eventName || "",
+          destination: a.destination,
           activityDateFrom: toDay(a.activityDateFrom),
           activityDateTo: toDay(a.activityDateTo),
-          usedInClaimId: usedIn[0]?.id || null,
+          accommodationAmount: a.accommodationAmount,
+          accommodationNote: a.accommodationNote || "",
+          tollParkingAmount: a.tollParkingAmount,
+          tollParkingNote: a.tollParkingNote || "",
+          petrolDieselAmount: a.petrolDieselAmount,
+          petrolDieselNote: a.petrolDieselNote || "",
+          mealAllowanceTotal: a.mealAllowanceTotal,
+          sampleAllocationAmount: a.sampleAllocationAmount,
+          otherAmount: a.otherAmount,
+          totalAmount: a.totalAmount,
+          participants: a.participants,
+          usedInClaimId: a.claims[0]?.id || null,
         }))}
         startWithAdvanceId={typeof advance === "string" ? advance : null}
         currentUser={{
           id: access.userId,
-          name: access.name || "",
-          department: access.unitName || "BUSINESS DEVELOPMENT & SALES",
+          name: access.name || "BD Staff",
+          department: "BUSINESS DEVELOPMENT",
           hasSignature: Boolean(access.signatureUrl),
           isHod: hasBdRole(access, "approverHod"),
           isHr: hasBdRole(access, "approverHr"),

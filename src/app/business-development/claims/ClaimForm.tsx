@@ -79,6 +79,8 @@ export function ClaimForm({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [receipts, setReceipts] = useState<ReceiptFile[]>([])
+  const [existingReceipts, setExistingReceipts] = useState(editing?.receipts ?? [])
+  const [deletingExistingId, setDeletingExistingId] = useState<string | null>(null)
   const [form, setForm] = useState(() => ({
     advanceRequestId: editing?.advanceRequestId || "",
     companyEntity: editing?.companyEntity || "BOMSB",
@@ -317,9 +319,43 @@ export function ClaimForm({
       <section>
         <h3 className="text-sm font-semibold text-slate-900">Receipts</h3>
         <p className="text-xs text-slate-500">
-          Highlight the relevant lines on a Touch &apos;n Go statement before attaching it.
-          {editing && editing.receipts.length > 0 && ` ${editing.receipts.length} already attached.`}
+          Highlight the relevant lines on a Touch &apos;n Go statement before attaching it. Uploaded receipts are automatically bundled into the Claim PDF.
         </p>
+        {existingReceipts.length > 0 && (
+          <ul className="mt-2 space-y-1.5">
+            {existingReceipts.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                <Paperclip className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+                <a
+                  href={`/api/business-development/claims/receipts/${r.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-w-0 flex-1 truncate font-semibold text-slate-700 hover:underline"
+                >
+                  {r.fileName}
+                </a>
+                {r.isTngStatement && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900">TNG</span>}
+                <button
+                  type="button"
+                  disabled={deletingExistingId === r.id}
+                  aria-label={`Delete ${r.fileName}`}
+                  onClick={async () => {
+                    setDeletingExistingId(r.id)
+                    try {
+                      const res = await fetch(`/api/business-development/claims/receipts/${r.id}`, { method: "DELETE" })
+                      if (res.ok) setExistingReceipts((list) => list.filter((x) => x.id !== r.id))
+                    } finally {
+                      setDeletingExistingId(null)
+                    }
+                  }}
+                  className="text-slate-400 hover:text-rose-600"
+                >
+                  {deletingExistingId === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <ul className="mt-2 space-y-1.5">
           {receipts.map((r, index) => (
             <li key={index} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">

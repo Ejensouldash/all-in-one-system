@@ -4,6 +4,7 @@ import { canAccessBdClaims } from "@/lib/business-development/access"
 import { renderBdClaimPdfById } from "@/lib/business-development/pdf-generator"
 
 export const runtime = "nodejs"
+export const maxDuration = 60
 
 export async function GET(
   request: NextRequest,
@@ -16,7 +17,8 @@ export async function GET(
     }
 
     const { id } = await props.params
-    const { buffer, referenceNo } = await renderBdClaimPdfById(id)
+    const includeReceipts = request.nextUrl.searchParams.get("formOnly") !== "1"
+    const { buffer, referenceNo } = await renderBdClaimPdfById(id, { includeReceipts })
     const isDownload = request.nextUrl.searchParams.get("download") === "1"
 
     const headers = new Headers()

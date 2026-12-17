@@ -22,7 +22,6 @@ export default async function BdAdvancesPage() {
     prisma.bdAdvanceRequest.findMany({
       orderBy: { createdAt: "desc" },
       take: 150,
-      // Signature images are large and never shown here, so the columns are picked one by one.
       select: {
         id: true,
         referenceNo: true,
@@ -53,12 +52,22 @@ export default async function BdAdvancesPage() {
         status: true,
         rejectionReason: true,
         amendmentNotes: true,
+        hodApproverName: true,
+        hodApprovedAt: true,
+        cooApproverName: true,
+        cooApprovedAt: true,
+        financeProcessorName: true,
+        financeProcessedAt: true,
         customerId: true,
         submittedAt: true,
         customer: { select: { legalName: true } },
         participants: {
           orderBy: { sortOrder: "asc" },
           select: { staffName: true, dailyRate: true, daysCount: true, amount: true },
+        },
+        receipts: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, category: true, fileName: true, mimeType: true, fileSize: true },
         },
         approvalLogs: {
           orderBy: { createdAt: "asc" },
@@ -84,7 +93,6 @@ export default async function BdAdvancesPage() {
   ])
 
   const serialized = advances.map((a) => {
-    // IC and phone numbers only go to the person who has to edit them.
     const canEdit = a.requesterId === access.userId || access.isSuperAdmin
     return {
       id: a.id,
@@ -116,48 +124,58 @@ export default async function BdAdvancesPage() {
       status: a.status,
       rejectionReason: a.rejectionReason,
       amendmentNotes: a.amendmentNotes,
+      hodApproverName: a.hodApproverName,
+      hodApprovedAt: a.hodApprovedAt ? formatMalaysiaDate(a.hodApprovedAt) : null,
+      cooApproverName: a.cooApproverName,
+      cooApprovedAt: a.cooApprovedAt ? formatMalaysiaDate(a.cooApprovedAt) : null,
+      financeProcessorName: a.financeProcessorName,
+      financeProcessedAt: a.financeProcessedAt ? formatMalaysiaDate(a.financeProcessedAt) : null,
       customerId: a.customerId || "",
       customerName: a.customer?.legalName || null,
       claimReferenceNo: a.claims[0]?.referenceNo || null,
       submittedAt: formatMalaysiaDate(a.submittedAt),
       participants: a.participants,
+      receipts: a.receipts,
       logs: a.approvalLogs.map((l) => ({
         id: l.id,
         action: l.action,
         actorName: l.actorName,
         remarks: l.remarks,
-        at: formatMalaysiaDateTime(l.createdAt, false),
+        at: formatMalaysiaDateTime(l.createdAt),
       })),
     }
   })
+
+  const profile = {
+    companyEntity: lastAdvance?.companyEntity || "BOMSB",
+    staffNo: lastAdvance?.staffNo || "",
+    icNo: lastAdvance?.icNo || "",
+    phone: lastAdvance?.phone || "",
+    position: lastAdvance?.position || "BUSINESS DEVELOPMENT",
+    department: lastAdvance?.department || "BUSINESS DEVELOPMENT",
+  }
 
   return (
     <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="mb-5">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Advance Requests</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Goes to HOD, then Finance. Requests that buy samples also go to the COO.
+          Goes to HOD, then Finance. Sample purchases also go to COO. Attach optional quotations or receipts; the generated PDF includes all attachments.
         </p>
       </header>
 
       <BdAdvancesClient
         advances={serialized}
         customers={customers}
-        profile={{
-          companyEntity: lastAdvance?.companyEntity || "BOMSB",
-          staffNo: lastAdvance?.staffNo || "",
-          icNo: lastAdvance?.icNo || "",
-          phone: lastAdvance?.phone || "",
-          position: lastAdvance?.position || "",
-          department: lastAdvance?.department || access.unitName || "BUSINESS DEVELOPMENT",
-        }}
+        profile={profile}
         currentUser={{
           id: access.userId,
-          name: access.name || "",
+          name: access.name || "BD Staff",
           hasSignature: Boolean(access.signatureUrl),
           isHod: hasBdRole(access, "approverHod"),
           isCoo: hasBdRole(access, "approverCoo"),
           isFinance: hasBdRole(access, "approverFinance"),
+          isAdmin: hasBdRole(access, "adminCheck"),
           isSuperAdmin: access.isSuperAdmin,
           canClaim: canAccessBdClaims(access),
         }}

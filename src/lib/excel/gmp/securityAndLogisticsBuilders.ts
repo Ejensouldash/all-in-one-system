@@ -191,3 +191,85 @@ export async function buildPalletTransferSheet(wb: ExcelJS.Workbook, filter: Gmp
   finalizeGmpSheet(ws, [6, 13, 18, 16, 22, 22, 26, 11, 18, 16, 14, 13, 24], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
+
+export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const records = await prisma.maintenanceRMIRW.findMany({
+    where: range ? { date: range } : undefined,
+    orderBy: { date: "asc" },
+  })
+
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.itemName, r.batchNo, r.purchaseOrderNo, r.invoiceNo, r.supplierName, r.transporterName, r.preparedBy, r.verifiedBy],
+      filter.search
+    )
+  )
+
+  const formatIntegrity = (arr: string[], others?: string | null) => {
+    const labels: Record<string, string> = {
+      PROPERLY_SEALED: "Properly Sealed",
+      SEAL_BROKEN: "Seal Broken",
+      SPILLAGE: "Spillage",
+      DAMAGED: "Damaged",
+    }
+    const parts = (arr || []).map((k) => labels[k] || k)
+    if (others && others.trim()) parts.push(`Others: ${others.trim()}`)
+    return parts.join(", ") || "-"
+  }
+
+  const rows = filtered.map((r, i) => [
+    i + 1,
+    fmtDate(r.date),
+    r.itemName,
+    r.batchNo,
+    r.purchaseOrderNo || "-",
+    r.invoiceNo || "-",
+    fmtDate(r.dateReceived),
+    r.quantityReceived,
+    r.quantityBalance || "-",
+    r.labelsOnPackaging === "PRESENT" ? "Present" : "Not Present",
+    r.packagingCleanliness === "CLEAN" ? "Clean" : "Not Clean",
+    formatIntegrity(r.packagingIntegrity, r.packagingOthers),
+    r.transporterName || "-",
+    r.coaReceived ? "Yes" : "No",
+    r.msdsReceived ? "Yes" : "No",
+    r.supplierName,
+    r.toBeStoredAt || "-",
+    r.typeOfPacking || "-",
+    r.preparedBy,
+    r.verifiedBy || "-",
+  ])
+
+  const sheetName = sanitizeSheetName("SGMP-15 RMIR(W)", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "No", "Date", "Name of Item", "Batch No.", "PO No.", "Invoice No.",
+    "Date Received", "Qty Received", "Qty Balance", "Labels",
+    "Cleanliness", "Packaging Condition", "Transporter", "COA", "MSDS",
+    "Supplier Name", "To Be Stored At", "Type of Packing", "Prepared By", "Checked By",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "RAW MATERIAL INSPECTION REPORT (WAREHOUSE)",
+      recNo: "SGMP/15/RMIR (W)",
+      issueNo: "1/10/2022",
+      revNo: "1",
+      effectiveDate: "1/4/2023",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL RECORDS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "left", "center", "center", "center",
+    "center", "center", "center", "center",
+    "center", "left", "left", "center", "center",
+    "left", "left", "left", "left", "left",
+  ])
+  finalizeGmpSheet(ws, [6, 12, 22, 16, 15, 15, 13, 14, 13, 12, 12, 24, 18, 8, 8, 22, 18, 16, 16, 16], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}

@@ -51,6 +51,7 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "ivvi", label: "SGMP-14 IVVI - Incoming Vehicle" },
   { value: "vchif", label: "SGMP-14 VCHIF - Vehicle Cleaning" },
   { value: "chemical-control", label: "SGMP/17/CCR - Chemical Control" },
+  { value: "cclr", label: "SGMP/17/CCLR - Chemical Control List Record" },
   { value: "pmir", label: "SGMP/03/PMIR - Preventive Maintenance Inspection" },
   { value: "pmr", label: "SGMP/03/PMR - Preventive Maintenance Record" },
   { value: "mer", label: "SGMP/11/MER - Monitoring of Equipment Records" },
@@ -69,6 +70,8 @@ const FORM_TYPES: { value: string; label: string }[] = [
   { value: "well-flowrate", label: "Well Flowrate Monitoring Record" },
   { value: "water-quality-ro", label: "RO Water Quality Testing Record" },
   { value: "sef", label: "SGMP-06 SEF - Sensory Evaluation Form" },
+  { value: "rmir-w", label: "SGMP/15/RMIR(W) - Raw Material Inspection Report (Warehouse)" },
+  { value: "pallet-transfer", label: "Pallet Transfer Ledger" },
 ]
 
 const FIELD_CONFIG: Record<string, FieldConfig[]> = {
@@ -269,6 +272,23 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
   sef: [
     { key: "checkedBy", label: "Evaluated By (QC)", type: "staff" },
     { key: "remarks", label: "Remarks", type: "text" },
+  ],
+  "rmir-w": [
+    { key: "itemName", label: "Name of Item", type: "text" },
+    { key: "batchNo", label: "Batch No.", type: "text" },
+    { key: "purchaseOrderNo", label: "PO No.", type: "text" },
+    { key: "invoiceNo", label: "Invoice No.", type: "text" },
+    { key: "quantityReceived", label: "Qty Received", type: "text" },
+    { key: "supplierName", label: "Supplier Name", type: "text" },
+    { key: "preparedBy", label: "Prepared By", type: "staff" },
+  ],
+  cclr: [
+    { key: "no", label: "No.", type: "number" },
+    { key: "chemicalName", label: "Chemical Name", type: "text" },
+    { key: "hazardClassification", label: "Hazard Classification", type: "text" },
+    { key: "useInstruction", label: "Use Instruction", type: "text" },
+    { key: "storageLocation", label: "Storage Location", type: "text" },
+    { key: "responsiblePerson", label: "Responsible Person", type: "text" },
   ],
   fuv: [
     { key: "shift", label: "Shift", type: "text" },

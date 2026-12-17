@@ -495,6 +495,28 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     description: "Daily finished goods distribution log derived from Production Handover (Prepared: Ariffin Halim, Verified: Firdaus).",
     notes: "Berasaskan kejadian (Event-based). Dijana mengikut tarikh Handover dengan pengesahan Firdaus.",
   },
+  {
+    formType: "rmir-w",
+    formCode: "SGMP/15/RMIR(W)",
+    formTitle: "Raw Material Inspection Report (Warehouse)",
+    category: "LOGISTICS",
+    frequency: "EVENT_BASED",
+    requiresVerification: true,
+    route: "/forms/maintenance/rmir-w",
+    description: "Incoming raw material warehouse inspection: batch, PO/invoice, packaging condition, COA/MSDS, supplier & storage.",
+    notes: "Event-based incoming raw material inspection. Prepared by Warehouse staff and checked by Supervisor.",
+  },
+  {
+    formType: "cclr",
+    formCode: "SGMP/17/CCLR",
+    formTitle: "Chemical Control List Record",
+    category: "PRODUCTION",
+    frequency: "EVENT_BASED",
+    requiresVerification: true,
+    route: "/forms/maintenance/cclr",
+    description: "Master list of production chemicals, dates, hazard classifications, use instructions, storage locations, and responsible personnel.",
+    notes: "Event-based chemical control list. Prepared by staff and verified by supervisor.",
+  },
 ]
 
 export const GMP_SECTIONS_LIST = [

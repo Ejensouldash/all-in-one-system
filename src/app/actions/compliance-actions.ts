@@ -111,6 +111,8 @@ export async function getComplianceMonthData(
       palletTransfer,
       stfRecords,
       dfgdrDays,
+      rmirW,
+      cclr,
       pmOccurrences,
       draftsRes,
     ] = await Promise.all([
@@ -154,6 +156,8 @@ export async function getComplianceMonthData(
       prisma.palletTransfer.findMany({ where: { occurredAt: dateQuery }, orderBy: { occurredAt: "asc" } }),
       getResolvedStfRecords({ month, year }),
       getResolvedDfgdrDays({ month, year }),
+      prisma.maintenanceRMIRW.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),
+      prisma.productionChemicalControlList.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),
       prisma.reminderPMOccurrence.findMany({
         where: { dueDate: { startsWith: monthKeyPrefix } },
         orderBy: { dueDate: "asc" },
@@ -213,6 +217,8 @@ export async function getComplianceMonthData(
         verifiedSignature: d.verifiedSignature,
         createdAt: `${d.distributionDate}T00:00:00.000Z`,
       })),
+      rmirW,
+      cclr,
       pmOccurrences,
       drafts: draftsRes.data || [],
     }

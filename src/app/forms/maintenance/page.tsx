@@ -120,6 +120,12 @@ const productionForms: GmpFormItem[] = [
     href: "/forms/maintenance/chemical-control",
   },
   {
+    code: "SGMP/17/CCLR",
+    name: "Chemical Control List Record",
+    iconName: "flask-conical",
+    href: "/forms/maintenance/cclr",
+  },
+  {
     code: "SGMP/19/FUV",
     name: "Hazard and Process Control Records",
     iconName: "droplets",
@@ -154,6 +160,12 @@ const productionForms: GmpFormItem[] = [
 
 const logisticsForms: GmpFormItem[] = [
   {
+    code: "SGMP/15/RMIR(W)",
+    name: "Raw Material Inspection Report (Warehouse)",
+    iconName: "clipboard-check",
+    href: "/forms/maintenance/rmir-w",
+  },
+  {
     code: "SGMP/22/DFGDR",
     name: "Daily Finished Goods Distribution Records",
     iconName: "clipboard-list",
@@ -185,6 +197,12 @@ const qcForms: GmpFormItem[] = [
     name: "Fly Trap Daily Monitoring Form",
     iconName: "bug",
     href: "/forms/maintenance/ftdm",
+  },
+  {
+    code: "SGMP/06/SEF",
+    name: "Sensory Evaluation Form",
+    iconName: "sparkles",
+    href: "/forms/maintenance/sef",
   },
   {
     code: "SGMP/18/DQIP",
@@ -227,12 +245,6 @@ const qcForms: GmpFormItem[] = [
     name: "Retention Sample Record",
     iconName: "bookmark-check",
     href: "/forms/maintenance/retention-sample",
-  },
-  {
-    code: "SGMP/06/SEF",
-    name: "Sensory Evaluation Form",
-    iconName: "sparkles",
-    href: "/forms/maintenance/sef",
   },
 ]
 

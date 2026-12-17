@@ -23,6 +23,7 @@ export const MAINTENANCE_FORM_TYPES = [
   "lfcr",
   "lighting",
   "maintenance-record",
+  "material-transfer",
   "mer",
   "mgb",
   "mgl",

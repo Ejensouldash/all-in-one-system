@@ -972,3 +972,139 @@ export async function buildCCLRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilt
   finalizeGmpSheet(ws, [8, 13, 24, 24, 38, 22, 20, 18, 18], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
+
+export async function buildIEMLSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const records = await prisma.productionInstrumentMasterList.findMany({
+    where: range ? { date: range } : undefined,
+    orderBy: [{ srNo: "asc" }, { createdAt: "asc" }],
+  })
+
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.instrumentEquipmentName, r.model, r.location, r.qualificationStatus, r.operationCalibrationSop, r.preparedBy],
+      filter.search
+    )
+  )
+
+  const rows = filtered.map((r, i) => [
+    r.srNo ?? i + 1,
+    fmtDate(r.date),
+    r.instrumentEquipmentName,
+    r.model || "-",
+    r.location || "-",
+    r.qualificationStatus || "-",
+    r.operationCalibrationSop || "-",
+    r.historyCard || "-",
+    r.updateExternalCalibrationSchedule || "-",
+    r.preparedBy || "-",
+    r.verifiedBy || "-",
+  ])
+
+  const sheetName = sanitizeSheetName("SGMP-10 IEML", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "Sr No",
+    "Date",
+    "Instrument/Equipment Name",
+    "Model",
+    "Location",
+    "Qualification Status",
+    "Operation & Calibration SOP",
+    "History Card",
+    "Update in External Cal. Schedule",
+    "Prepared By",
+    "Verified By",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "INSTRUMENT MASTER LIST",
+      recNo: "SGMP/10/IEML",
+      issueNo: "6/2/2023",
+      revNo: "0",
+      effectiveDate: "15/2/2023",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL INSTRUMENTS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "left", "left", "left", "center", "left", "center", "center", "left", "left",
+  ])
+  finalizeGmpSheet(ws, [8, 13, 28, 18, 18, 18, 26, 16, 22, 18, 18], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}
+
+export async function buildExCSSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const records = await prisma.productionExternalCalibrationSchedule.findMany({
+    where: range
+      ? {
+          OR: [
+            { calibrationDueDate: range },
+            { AND: [{ calibrationDueDate: null }, { date: range }] },
+            { date: range },
+          ],
+        }
+      : undefined,
+    orderBy: [{ srNo: "asc" }, { createdAt: "asc" }],
+  })
+
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.instrumentEquipment, r.thirdParty, r.frequency, r.tolerance, r.calibrationDueSign, r.preparedBy],
+      filter.search
+    )
+  )
+
+  const rows = filtered.map((r, i) => [
+    r.srNo ?? i + 1,
+    fmtDate(r.date),
+    r.instrumentEquipment,
+    r.thirdParty,
+    r.frequency,
+    r.tolerance || "-",
+    r.calibrationDueSign || "-",
+    r.calibrationDueDate ? fmtDate(r.calibrationDueDate) : "-",
+    r.preparedBy || "-",
+    r.verifiedBy || "-",
+  ])
+
+  const sheetName = sanitizeSheetName("SGMP-10 ExCS", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "Sr No",
+    "Record Date",
+    "Instrument/Equipment",
+    "Third Party",
+    "Frequency",
+    "Tolerance",
+    "Calibration Due Sign",
+    "Calibration Due Date",
+    "Prepared By",
+    "Verified By",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "EXTERNAL CALIBRATION SCHEDULE",
+      recNo: "SGMP/10/ExCS",
+      issueNo: "6/2/2023",
+      revNo: "0",
+      effectiveDate: "15/2/2023",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL RECORDS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "left", "left", "center", "center", "center", "center", "left", "left",
+  ])
+  finalizeGmpSheet(ws, [8, 13, 28, 22, 18, 16, 18, 16, 18, 18], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}

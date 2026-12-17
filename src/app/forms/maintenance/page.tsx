@@ -166,6 +166,12 @@ const logisticsForms: GmpFormItem[] = [
     href: "/forms/maintenance/rmir-w",
   },
   {
+    code: "SGMP/15/MTF",
+    name: "Material Transfer Form",
+    iconName: "boxes",
+    href: "/forms/maintenance/material-transfer",
+  },
+  {
     code: "SGMP/22/DFGDR",
     name: "Daily Finished Goods Distribution Records",
     iconName: "clipboard-list",

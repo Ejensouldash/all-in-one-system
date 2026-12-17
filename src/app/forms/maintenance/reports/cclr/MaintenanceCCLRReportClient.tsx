@@ -289,11 +289,11 @@ export function MaintenanceCCLRReportClient({
         </div>
       </div>
 
-      {/* Print Styles — Standard A4 Landscape */}
+      {/* Print Styles — Standard A4 Portrait with margin: 0 to hide browser print headers/footers */}
       <style>{`
         @media print {
           @page {
-            size: A4 landscape;
+            size: A4 portrait;
             margin: 0;
           }
           body {
@@ -330,6 +330,12 @@ export function MaintenanceCCLRReportClient({
           table.cclr-table {
             width: 100% !important;
             border-collapse: collapse !important;
+          }
+          table.cclr-table th,
+          table.cclr-table td {
+            font-size: 9px !important;
+            padding: 4px 5px !important;
+            line-height: 1.3 !important;
           }
           table.cclr-table thead {
             display: table-header-group;
@@ -381,7 +387,7 @@ export function MaintenanceCCLRReportClient({
                     : isSingleTarget
                       ? "cclr-single-print-page"
                       : "cclr-print-page"
-                } bg-white p-8 sm:p-10 rounded-2xl shadow-sm border border-slate-200 max-w-[297mm] mx-auto text-black font-sans overflow-x-auto print:overflow-visible`}
+                } bg-white p-8 sm:p-10 rounded-2xl shadow-sm border border-slate-200 max-w-[210mm] mx-auto text-black font-sans overflow-x-auto print:overflow-visible`}
               >
                 {/* Screen-only Status & Action Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200 print:hidden">
@@ -482,10 +488,10 @@ export function MaintenanceCCLRReportClient({
                   <thead>
                     <tr className="text-left font-bold uppercase text-[10.5px] bg-white">
                       <th className="border border-black px-2 py-2 w-[5%] text-center align-top">NO.</th>
-                      <th className="border border-black px-2 py-2 w-[10%] text-center align-top">DATE</th>
+                      <th className="border border-black px-2 py-2 w-[11%] text-center align-top">DATE</th>
                       <th className="border border-black px-2.5 py-2 w-[17%] align-top">CHEMICAL NAME</th>
                       <th className="border border-black px-2.5 py-2 w-[16%] align-top">HAZARD CLASSIFICATION</th>
-                      <th className="border border-black px-2.5 py-2 w-[24%] align-top">USE INSTRUCTION</th>
+                      <th className="border border-black px-2.5 py-2 w-[23%] align-top">USE INSTRUCTION</th>
                       <th className="border border-black px-2.5 py-2 w-[15%] align-top">STORAGE LOCATION</th>
                       <th className="border border-black px-2.5 py-2 w-[13%] align-top">RESPONSIBLE PERSON</th>
                     </tr>

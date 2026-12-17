@@ -245,17 +245,25 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
             @media print {
               @page {
                 size: A4 portrait;
-                margin: 10mm 12mm;
+                margin: 0;
+              }
+              body {
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
               }
               .rmirw-print-page {
                 break-after: page !important;
                 page-break-after: always !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
+                width: 100% !important;
+                max-width: none !important;
                 margin: 0 !important;
-                padding: 0 !important;
+                padding: 10mm 12mm !important;
                 box-shadow: none !important;
                 border: none !important;
+                border-radius: 0 !important;
               }
               .rmirw-print-page:last-of-type {
                 break-after: auto !important;
@@ -264,10 +272,15 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
               .rmirw-single-print-page {
                 break-after: auto !important;
                 page-break-after: auto !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                width: 100% !important;
+                max-width: none !important;
                 margin: 0 !important;
-                padding: 0 !important;
+                padding: 10mm 12mm !important;
                 box-shadow: none !important;
                 border: none !important;
+                border-radius: 0 !important;
               }
             }
           `}</style>

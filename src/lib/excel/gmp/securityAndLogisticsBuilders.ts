@@ -273,3 +273,147 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
   finalizeGmpSheet(ws, [6, 12, 22, 16, 15, 15, 13, 14, 13, 12, 12, 24, 18, 8, 8, 22, 18, 16, 16, 16], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
+
+export async function buildMTFSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const records = await prisma.maintenanceMTF.findMany({
+    where: range ? { transferDate: range } : undefined,
+    orderBy: { transferDate: "asc" },
+  })
+
+  const filtered = records.filter((r) =>
+    matchesSearch(
+      [r.transferInLocation, ...(r.preparedBy || []), ...(r.receivedBy || []), r.remarks, r.verifiedBy],
+      filter.search
+    )
+  )
+
+  const fmtDateTime = (d: Date | string) => {
+    const dt = new Date(d)
+    if (Number.isNaN(dt.getTime())) return "-"
+    const datePart = dt.toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })
+    const timePart = dt.toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kuala_Lumpur",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
+    return `${datePart} ${timePart}`
+  }
+
+  type BottleSec = {
+    size?: string
+    entries?: Array<{ batchNumber?: string; quantityBag?: string }>
+    totalBag?: number
+    totalPieces?: number
+  }
+  type LabelRow = {
+    size?: string
+    batchNumber?: string
+    quantityRoll?: string
+    standardLabel?: string
+    customDesign?: string
+  }
+  type CartonRow = { size?: string; batchNumber?: string; quantityPcs?: string }
+  type CapRow = { type?: string; batchNumber?: string; quantityBox?: string }
+
+  const fmtBottle = (bottles: BottleSec[], size: string) => {
+    const sec = bottles.find((b) => b.size === size)
+    if (!sec || (!sec.totalBag && (!sec.entries || sec.entries.length === 0))) return "-"
+    const batches = (sec.entries || [])
+      .map((e) => `${e.batchNumber || "-"} (${e.quantityBag || "0"} bag)`)
+      .join("; ")
+    return `${batches ? `${batches} | ` : ""}Total: ${sec.totalBag ?? 0} bag (${sec.totalPieces ?? 0} pcs)`
+  }
+
+  const fmtLabel = (labels: LabelRow[], size: string) => {
+    const matching = labels.filter((l) => l.size === size)
+    if (matching.length === 0) return "-"
+    return matching
+      .map((l) => {
+        const parts = [`Batch: ${l.batchNumber || "-"}`, `Qty: ${l.quantityRoll || "0"} roll`]
+        if (l.standardLabel) parts.push(`Std: ${l.standardLabel}`)
+        if (l.customDesign) parts.push(`Design: ${l.customDesign}`)
+        return parts.join(", ")
+      })
+      .join(" ; ")
+  }
+
+  const rows = filtered.map((r, i) => {
+    const bottles = Array.isArray(r.bottles) ? (r.bottles as BottleSec[]) : []
+    const labels = Array.isArray(r.labels) ? (r.labels as LabelRow[]) : []
+    const cartons = Array.isArray(r.cartonBoxes) ? (r.cartonBoxes as CartonRow[]) : []
+    const caps = Array.isArray(r.caps) ? (r.caps as CapRow[]) : []
+
+    const cartonText =
+      cartons.length > 0
+        ? cartons
+            .map((c) => `${c.size}: Batch ${c.batchNumber || "-"} (${c.quantityPcs || "0"} pcs)`)
+            .join(" ; ")
+        : "-"
+
+    const capText =
+      caps.length > 0
+        ? caps
+            .map((c) => `${c.type}: Batch ${c.batchNumber || "-"} (${c.quantityBox || "0"} box)`)
+            .join(" ; ")
+        : "-"
+
+    return [
+      i + 1,
+      fmtDateTime(r.transferDate),
+      fmtDate(r.requestDate),
+      r.transferInLocation,
+      (r.preparedBy || []).join(" / ") || "-",
+      (r.receivedBy || []).join(" / ") || "-",
+      fmtBottle(bottles, "425 ML"),
+      fmtBottle(bottles, "800 ML"),
+      fmtLabel(labels, "425 ML"),
+      fmtLabel(labels, "800 ML"),
+      cartonText,
+      capText,
+      r.remarks || "-",
+      r.verifiedBy || "-",
+    ]
+  })
+
+  const sheetName = sanitizeSheetName("SGMP-15 MTF", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "No",
+    "Transfer Date & Time",
+    "Request Date",
+    "Transfer In Location",
+    "Prepared By",
+    "Received By",
+    "Bottle 425 ML (1 Bag=190 Pcs)",
+    "Bottle 800 ML (1 Bag=112 Pcs)",
+    "Label 425 ML",
+    "Label 800 ML",
+    "Carton Box",
+    "Cap (CAP 1881)",
+    "Remarks",
+    "Verified By",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "MATERIAL TRANSFER FORM",
+      recNo: "SGMP/15/MTF",
+      issueNo: "1/10/22",
+      revNo: "1",
+      effectiveDate: "01/04/2023",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `TOTAL RECORDS: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "center", "center", "left", "left",
+    "left", "left", "left", "left", "left", "left", "left", "left",
+  ])
+  finalizeGmpSheet(ws, [6, 18, 13, 18, 20, 20, 28, 28, 26, 26, 28, 24, 20, 16], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}

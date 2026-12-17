@@ -8,7 +8,7 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ]
 
-export function BulkGmpExcelExportBar() {
+export function BulkGmpExcelExportBar({ totalForms = 43 }: { totalForms?: number }) {
   const now = new Date()
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
@@ -34,7 +34,7 @@ export function BulkGmpExcelExportBar() {
       const blob = await res.blob()
       const disposition = res.headers.get("Content-Disposition") || ""
       const match = disposition.match(/filename="?([^";]+)"?/i)
-      const filename = match?.[1] || `GMP_All_37_Forms_${year}-${String(month).padStart(2, "0")}.xlsx`
+      const filename = match?.[1] || `GMP_All_${totalForms}_Forms_${year}-${String(month).padStart(2, "0")}.xlsx`
 
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement("a")
@@ -44,8 +44,8 @@ export function BulkGmpExcelExportBar() {
       a.click()
       a.remove()
       window.URL.revokeObjectURL(url)
-    } catch (err: any) {
-      setError(err?.message || "Gagal memuat turun Excel.")
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Gagal memuat turun Excel.")
     } finally {
       setExporting(false)
     }
@@ -60,10 +60,10 @@ export function BulkGmpExcelExportBar() {
           </div>
           <div>
             <h2 className="text-sm font-black uppercase tracking-wider text-gray-900">
-              Export Semua 37 Borang GMP ke Excel
+              Export Semua {totalForms} Borang GMP ke Excel
             </h2>
             <p className="text-xs text-gray-500 font-medium mt-0.5">
-              Jana 1 fail Excel multi-sheet lengkap dengan header rasmi (BubblesO2, Rec. No, Issue No, Rev No, Effective Date &amp; jadual) bagi semua 37 borang mengikut bulan/tahun dipilih.
+              Jana 1 fail Excel multi-sheet lengkap dengan header rasmi (BubblesO2, Rec. No, Issue No, Rev No, Effective Date &amp; jadual) bagi semua {totalForms} borang mengikut bulan/tahun dipilih.
             </p>
           </div>
         </div>
@@ -107,7 +107,7 @@ export function BulkGmpExcelExportBar() {
             ) : (
               <Download className="w-4 h-4 mr-2" />
             )}
-            {exporting ? "Menjana 37 Sheet..." : "Export All 37 (Excel)"}
+            {exporting ? `Menjana ${totalForms} Sheet...` : `Export All ${totalForms} (Excel)`}
           </button>
         </div>
       </div>

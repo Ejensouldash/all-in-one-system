@@ -3,8 +3,42 @@ import Link from "next/link"
 import { Wrench, Sparkles, Lightbulb, Trash2, ShieldAlert, Utensils, FlaskConical, ClipboardList, FileSpreadsheet, Brush, ClipboardCheck, Bug, Droplets, BookmarkCheck, RotateCcw, Zap, Activity, CalendarClock, Boxes } from "lucide-react"
 import { MaintenanceTabs } from "@/components/forms/MaintenanceTabs"
 import { BulkGmpExcelExportBar } from "@/components/forms/BulkGmpExcelExportBar"
+import { GMP_EXCEL_REGISTRY } from "@/lib/excel/gmp/registry"
 
 import { getAccessInfo, canAccessFms } from "@/lib/access"
+
+type ReportCardItem = {
+  title: string
+  description: string
+  icon: React.ReactNode
+  href: string
+  gradient: string
+  accent: string
+}
+
+function ReportGrid({ reports }: { reports: ReportCardItem[] }) {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 mb-12">
+      {reports.map((report, index) => (
+        <div key={index} className="bg-white rounded-2xl p-6 sm:p-8 shadow-md border border-gray-100 flex flex-col justify-between hover:shadow-lg transition-shadow">
+          <div className="mb-6">
+            <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-widest mb-4">
+              <span className={`w-2.5 h-2.5 rounded-full ${report.accent} mr-2`}></span>
+              Report Section
+            </div>
+            <h2 className="text-xl font-black text-gray-900 tracking-tight mb-2">{report.title}</h2>
+            <p className="text-gray-500 text-sm font-medium">
+              {report.description}
+            </p>
+          </div>
+          <Link href={report.href} className="group flex items-center justify-center w-full bg-slate-900 text-white px-6 py-3 rounded-xl font-black text-sm hover:bg-slate-800 transition-colors shadow-md uppercase tracking-wider">
+            <FileSpreadsheet className="w-4 h-4 mr-2" /> View Reports
+          </Link>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export const metadata = {
   title: "Maintenance Reports",
@@ -35,6 +69,14 @@ export default async function MaintenanceReportsDashboard() {
       accent: "bg-amber-400"
     },
     {
+      title: "SGMP/15/MTF",
+      description: "SGMP/15/MTF - Material Transfer Form",
+      icon: <Boxes className="h-6 w-6 mr-3" />,
+      href: "/forms/maintenance/reports/material-transfer",
+      gradient: "from-amber-950 via-amber-900 to-slate-900",
+      accent: "bg-amber-400"
+    },
+    {
       title: "SGMP/22/DFGDR",
       description: "SGMP/22/DFGDR - Daily Finished Goods Distribution Records",
       icon: <ClipboardList className="h-6 w-6 mr-3" />,
@@ -49,14 +91,6 @@ export default async function MaintenanceReportsDashboard() {
       href: "/forms/maintenance/reports/stf",
       gradient: "from-emerald-950 via-teal-900 to-slate-900",
       accent: "bg-emerald-400"
-    },
-    {
-      title: "PALLET TRANSFER LEDGER",
-      description: "Full movement ledger for returnable wooden pallets: issue, return, damage, loss & adjustments.",
-      icon: <Boxes className="h-6 w-6 mr-3" />,
-      href: "/forms/maintenance/reports/pallet-transfer",
-      gradient: "from-amber-950 via-amber-900 to-slate-900",
-      accent: "bg-amber-400"
     }
   ]
 
@@ -384,28 +418,6 @@ export default async function MaintenanceReportsDashboard() {
     }
   ]
 
-  const ReportGrid = ({ reports }: { reports: any[] }) => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 mb-12">
-      {reports.map((report, index) => (
-        <div key={index} className="bg-white rounded-2xl p-6 sm:p-8 shadow-md border border-gray-100 flex flex-col justify-between hover:shadow-lg transition-shadow">
-          <div className="mb-6">
-            <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-widest mb-4">
-              <span className={`w-2.5 h-2.5 rounded-full ${report.accent} mr-2`}></span>
-              Report Section
-            </div>
-            <h2 className="text-xl font-black text-gray-900 tracking-tight mb-2">{report.title}</h2>
-            <p className="text-gray-500 text-sm font-medium">
-              {report.description}
-            </p>
-          </div>
-          <Link href={report.href} className="group flex items-center justify-center w-full bg-slate-900 text-white px-6 py-3 rounded-xl font-black text-sm hover:bg-slate-800 transition-colors shadow-md uppercase tracking-wider">
-            <FileSpreadsheet className="w-4 h-4 mr-2" /> View Reports
-          </Link>
-        </div>
-      ))}
-    </div>
-  )
-
   return (
     <div className="bg-gray-50 pb-12 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
@@ -425,9 +437,19 @@ export default async function MaintenanceReportsDashboard() {
 
         <MaintenanceTabs userModules={isSuperAdmin ? [] : userModules} />
 
-        <BulkGmpExcelExportBar />
+        <BulkGmpExcelExportBar totalForms={GMP_EXCEL_REGISTRY.length} />
 
         <div className="space-y-12">
+          {/* Logistics & Warehouse Section */}
+          <section>
+            <div className="mb-6 border-b-2 border-gray-200 pb-2 flex items-center justify-between">
+              <h2 className="text-2xl font-black uppercase tracking-widest text-gray-800">
+                Logistics &amp; Warehouse
+              </h2>
+            </div>
+            <ReportGrid reports={logisticsReports} />
+          </section>
+
           {/* QC Section */}
           <section>
             <div className="mb-6 border-b-2 border-gray-200 pb-2 flex items-center justify-between">

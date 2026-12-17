@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import { addDays, mytDate, validDate, validRule, type PMGroup, type PMInput, type PMSourceRow } from "@/lib/reminders/pm-core"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere, type PMTransaction } from "@/lib/reminders/pm-store"
 import {
+  canAccessPMDaily,
   canAssignPMPic,
   canEditPMFrequency,
   canEditPMWork,
@@ -15,6 +16,7 @@ import {
   requirePMMutationAccess,
   requirePMReadAccess,
 } from "@/lib/reminders/pm-mutations"
+import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
 import { listPMUsers } from "@/lib/reminders/pm-users"
 // exceljs, nodemailer, ics and the Telegram client are loaded on demand inside the actions that
 // need them, so loading the calendar does not compile/evaluate them.
@@ -36,7 +38,7 @@ function cleanPM(input: PMInput): PMInput {
 async function validatePics(inputs: PMInput[]) {
   const users = await usersPM()
   const eligible = new Set(users.filter(u => u.eligible && u.email).map(u => u.id))
-  if (inputs.some(i => i.picIds.some(id => !eligible.has(id)))) throw new Error("All PICs must have an active account, email, and Reminders access. Check PIC assignments.")
+  if (inputs.some(i => i.picIds.some(id => !eligible.has(id)))) throw new Error("All PICs must have an active account, email, and PMC access. Check PIC assignments.")
 }
 
 export async function assignPMPic(occurrenceId: string, picIds: string[], applyToFutureSchedules = false) {
@@ -48,8 +50,25 @@ export async function assignPMPic(occurrenceId: string, picIds: string[], applyT
   const today = mytDate()
   const occurrence = await prisma.reminderPMOccurrence.findUniqueOrThrow({
     where: { id: occurrenceId },
-    select: { id: true, scheduleId: true, dueDate: true },
+    select: {
+      id: true,
+      scheduleId: true,
+      dueDate: true,
+      equipment: true,
+      srs: true,
+      schedule: { select: { intervalUnit: true } },
+    },
   })
+  if (
+    isPMDailyRoutine({
+      intervalUnit: occurrence.schedule.intervalUnit,
+      srs: occurrence.srs,
+      equipment: occurrence.equipment,
+    }) &&
+    !canAccessPMDaily(access)
+  ) {
+    throw new Error("Permission denied: 'PMC Daily Routines' module is required.")
+  }
 
   await prisma.$transaction(async (tx) => {
     await lockPM(tx)
@@ -156,6 +175,9 @@ export async function confirmPMImport(importId: string, rawGroups: PMGroup[], ac
 export async function savePMSchedule(id: string | null, raw: PMInput, activationDate: string) {
   const access = await requirePMMutationAccess()
   const input = cleanPM(raw)
+  if (isPMDailyRoutine(input) && !canAccessPMDaily(access)) {
+    throw new Error("Permission denied: 'PMC Daily Routines' module is required to manage daily routine schedules.")
+  }
   await validatePics([input])
   const today = mytDate()
   if (!id && (!validDate(activationDate) || activationDate < today || activationDate > addDays(today, 730))) throw new Error("Invalid activation date.")
@@ -163,6 +185,9 @@ export async function savePMSchedule(id: string | null, raw: PMInput, activation
     await lockPM(tx)
     if (id) {
       const schedule = await tx.reminderPMSchedule.findUniqueOrThrow({ where: { id } })
+      if (isPMDailyRoutine(schedule) && !canAccessPMDaily(access)) {
+        throw new Error("Permission denied: 'PMC Daily Routines' module is required to modify daily routine schedules.")
+      }
       if (!access.isSuperAdmin && schedule.createdById !== access.userId && !canAssignPMPic(access)) {
         throw new Error("Only the creator, Superadmin, or authorized officers can modify schedules.")
       }
@@ -204,6 +229,9 @@ export async function updatePMOccurrenceWork(
       where: { id: occurrenceId },
       include: { schedule: true },
     })
+    if (isPMDailyRoutine({ intervalUnit: occ.schedule.intervalUnit, srs: occ.srs, equipment: occ.equipment }) && !canAccessPMDaily(access)) {
+      throw new Error("Permission denied: 'PMC Daily Routines' module is required.")
+    }
 
     await tx.reminderPMOccurrence.update({
       where: { id: occurrenceId },
@@ -236,6 +264,9 @@ export async function archivePMSchedule(id: string) {
   await prisma.$transaction(async tx => {
     await lockPM(tx)
     const schedule = await tx.reminderPMSchedule.findUniqueOrThrow({ where: { id } })
+    if (isPMDailyRoutine(schedule) && !canAccessPMDaily(access)) {
+      throw new Error("Permission denied: 'PMC Daily Routines' module is required.")
+    }
     if (!access.isSuperAdmin && schedule.createdById !== access.userId && !canAssignPMPic(access)) {
       throw new Error("Permission denied to archive schedule.")
     }
@@ -251,6 +282,9 @@ export async function unarchivePMSchedule(id: string) {
   await prisma.$transaction(async tx => {
     await lockPM(tx)
     const schedule = await tx.reminderPMSchedule.findUniqueOrThrow({ where: { id } })
+    if (isPMDailyRoutine(schedule) && !canAccessPMDaily(access)) {
+      throw new Error("Permission denied: 'PMC Daily Routines' module is required.")
+    }
     if (!access.isSuperAdmin && schedule.createdById !== access.userId && !canAssignPMPic(access)) {
       throw new Error("Permission denied to restore schedule.")
     }
@@ -297,14 +331,61 @@ export async function verifyPMOccurrence(id: string, signature: string) {
   return { success: res.success, alreadyVerifiedBySelf: res.alreadyVerifiedBySelf }
 }
 
+export async function createConditionPMOccurrence(scheduleId: string, rawDueDate?: string) {
+  const access = await requirePMMutationAccess()
+  const today = mytDate()
+  const dueDate = rawDueDate && validDate(rawDueDate) ? rawDueDate : today
+
+  const schedule = await prisma.reminderPMSchedule.findUniqueOrThrow({
+    where: { id: scheduleId },
+    select: {
+      id: true,
+      equipment: true,
+      srs: true,
+      checklist: true,
+      picIds: true,
+      intervalUnit: true,
+      archivedAt: true,
+    },
+  })
+
+  if (schedule.archivedAt) {
+    throw new Error("This schedule has been archived.")
+  }
+  if (schedule.intervalUnit !== "CONDITION") {
+    throw new Error("Only condition or operating-hours schedules can log on-demand occurrences.")
+  }
+
+  const occurrence = await prisma.reminderPMOccurrence.upsert({
+    where: { scheduleId_dueDate: { scheduleId: schedule.id, dueDate } },
+    update: {},
+    create: {
+      scheduleId: schedule.id,
+      dueDate,
+      equipment: schedule.equipment,
+      srs: schedule.srs,
+      checklist: schedule.checklist,
+      picIds: schedule.picIds,
+    },
+    select: { id: true, dueDate: true },
+  })
+
+  revalidatePath("/reminders")
+  return { success: true, occurrenceId: occurrence.id, dueDate: occurrence.dueDate }
+}
+
 export type PMSummaryFilter = "ALL" | "COMPLETED" | "PENDING_VERIFICATION" | "VERIFIED" | "NOT_COMPLETED"
+export type PMScope = "PM" | "DAILY"
 
 export async function getPMSummaryData(
   from?: string,
   to?: string,
-  statusFilter?: PMSummaryFilter | "PENDING"
+  statusFilter?: PMSummaryFilter | "PENDING",
+  rawScope?: PMScope
 ) {
   const access = await accessPM()
+  const canAccessDaily = canAccessPMDaily(access)
+  const scope: PMScope = rawScope === "DAILY" && canAccessDaily ? "DAILY" : "PM"
   const today = mytDate()
   const currentYear = today.slice(0, 4)
   const queryFrom = from && validDate(from) ? from : `${currentYear}-01-01`
@@ -337,7 +418,7 @@ export async function getPMSummaryData(
     whereCondition.completedAt = null
   }
 
-  const occurrences = await prisma.reminderPMOccurrence.findMany({
+  const rawOccurrences = await prisma.reminderPMOccurrence.findMany({
     where: whereCondition,
     include: {
       schedule: {
@@ -355,6 +436,17 @@ export async function getPMSummaryData(
     ],
   })
 
+  const matchesScope = (o: { equipment: string; srs: string | null; schedule: { intervalUnit: string } }) => {
+    const daily = isPMDailyRoutine({
+      intervalUnit: o.schedule.intervalUnit,
+      srs: o.srs,
+      equipment: o.equipment,
+    })
+    return scope === "DAILY" ? daily : !daily
+  }
+
+  const occurrences = rawOccurrences.filter(matchesScope)
+
   // Get user details for completedById, verifiedById, and picIds
   const userIds = new Set<string>()
   occurrences.forEach((o) => {
@@ -370,16 +462,20 @@ export async function getPMSummaryData(
 
   const userMap = new Map(users.map((u) => [u.id, u]))
 
-  // Calculate KPIs across all tasks in date range
-  const allInRange = await prisma.reminderPMOccurrence.findMany({
+  // Calculate KPIs across all tasks in date range for the active scope
+  const allInRangeRaw = await prisma.reminderPMOccurrence.findMany({
     where: baseRangeCondition,
     select: {
       id: true,
+      equipment: true,
+      srs: true,
       result: true,
       completedAt: true,
       verifiedAt: true,
+      schedule: { select: { intervalUnit: true } },
     },
   })
+  const allInRange = allInRangeRaw.filter(matchesScope)
 
   const kpis = {
     totalScheduled: allInRange.length,
@@ -396,6 +492,8 @@ export async function getPMSummaryData(
     userName: access.name || "User",
     isSuperAdmin: access.isSuperAdmin,
     canVerify: canVerifyPM(access),
+    canAccessDaily,
+    scope,
     occurrences: occurrences.map((o) => ({
       ...o,
       completedByName: o.completedById ? userMap.get(o.completedById)?.name || o.completedById : "-",
@@ -416,6 +514,9 @@ export async function assignPMOccurrence(id: string, picIds: string[]) {
   await prisma.$transaction(async tx => {
     await lockPM(tx)
     const task = await tx.reminderPMOccurrence.findUniqueOrThrow({ where: { id }, include: { schedule: true } })
+    if (isPMDailyRoutine({ intervalUnit: task.schedule.intervalUnit, srs: task.srs, equipment: task.equipment }) && !canAccessPMDaily(access)) {
+      throw new Error("Permission denied: 'PMC Daily Routines' module is required.")
+    }
     if (!access.isSuperAdmin && task.schedule.createdById !== access.userId) throw new Error("Permission denied to change PIC.")
     if (task.completedAt || task.dueDate < mytDate()) throw new Error("Historical PIC cannot be changed.")
     await tx.reminderPMOccurrence.update({ where: { id }, data: { picIds: [...new Set(picIds)] } })

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { promises as fs } from "fs"
 import path from "path"
 import { renderToBuffer } from "@react-pdf/renderer"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { canAccessPMDaily, getAccessInfo, hasAnyModule } from "@/lib/access"
 import { fetchPMAuditData } from "@/lib/reminders/pm-audit-data"
 import { PMAuditReportDocument } from "@/lib/pdf/PMAuditReportDocument"
 
@@ -25,7 +25,7 @@ async function loadLogo(): Promise<string> {
 export async function GET(request: Request) {
   const access = await getAccessInfo()
   if (!access || (!access.isSuperAdmin && !hasAnyModule(access, ["REMINDERS"]))) {
-    return NextResponse.json({ error: "Tiada akses ke modul Reminders." }, { status: 401 })
+    return NextResponse.json({ error: "Tiada akses ke modul PMC." }, { status: 401 })
   }
 
   const { searchParams } = new URL(request.url)
@@ -33,6 +33,11 @@ export async function GET(request: Request) {
   const to = searchParams.get("to") || ""
   const equipment = searchParams.get("equipment") || ""
   const status = searchParams.get("status") || ""
+  const rawScope = (searchParams.get("scope") || "PM").toUpperCase()
+  const scope = rawScope === "DAILY" ? "DAILY" : "PM"
+  if (scope === "DAILY" && !canAccessPMDaily(access)) {
+    return NextResponse.json({ error: "Tiada akses ke modul PMC Daily Routines." }, { status: 403 })
+  }
   const mode = searchParams.get("mode") === "AUDITOR" ? "AUDITOR" : "INTERNAL"
   const hideInternalNotes = searchParams.get("hideInternalNotes") === "true"
   const hideOverduePending = searchParams.get("hideOverduePending") === "true"
@@ -41,12 +46,18 @@ export async function GET(request: Request) {
 
   try {
     const data = await fetchPMAuditData(
-      { userId: access.userId, isSuperAdmin: access.isSuperAdmin, name: access.name || undefined },
+      {
+        userId: access.userId,
+        isSuperAdmin: access.isSuperAdmin,
+        name: access.name || undefined,
+        canAccessDaily: canAccessPMDaily(access),
+      },
       {
         from,
         to,
         equipment,
         status,
+        scope,
         mode,
         hideInternalNotes,
         hideOverduePending,

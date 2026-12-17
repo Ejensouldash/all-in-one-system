@@ -37,6 +37,7 @@ export async function materializePM(tx: PMTransaction, through: string, schedule
   const advancedScheduleIds: string[] = []
 
   for (const schedule of schedules) {
+    if (schedule.intervalUnit === "CONDITION") continue
     const from = schedule.generationFrom > schedule.activationDate ? schedule.generationFrom : schedule.activationDate
     if (from > through) continue
     advancedScheduleIds.push(schedule.id)

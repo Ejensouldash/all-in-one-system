@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { PMMutationError, requirePMReadAccess } from "@/lib/reminders/pm-mutations"
+import { canAccessPMDaily, PMMutationError, requirePMReadAccess } from "@/lib/reminders/pm-mutations"
+import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
 
 export const dynamic = "force-dynamic"
 
@@ -16,7 +17,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await requirePMReadAccess()
+    const access = await requirePMReadAccess()
     const { id } = await context.params
 
     if (!id || typeof id !== "string") {
@@ -30,8 +31,11 @@ export async function GET(
       where: { id },
       select: {
         id: true,
+        equipment: true,
+        srs: true,
         performedSignature: true,
         verifiedSignature: true,
+        schedule: { select: { intervalUnit: true } },
       },
     })
 
@@ -39,6 +43,20 @@ export async function GET(
       return NextResponse.json(
         { success: false, code: "NOT_FOUND", error: "Inspection record not found." },
         { status: 404, headers: NO_STORE_HEADERS }
+      )
+    }
+
+    if (
+      isPMDailyRoutine({
+        intervalUnit: occurrence.schedule.intervalUnit,
+        srs: occurrence.srs,
+        equipment: occurrence.equipment,
+      }) &&
+      !canAccessPMDaily(access)
+    ) {
+      return NextResponse.json(
+        { success: false, code: "FORBIDDEN", error: "Access denied: 'PMC Daily Routines' module required." },
+        { status: 403, headers: NO_STORE_HEADERS }
       )
     }
 

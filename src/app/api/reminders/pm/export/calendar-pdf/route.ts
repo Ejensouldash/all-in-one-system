@@ -2,9 +2,10 @@ import { NextResponse } from "next/server"
 import { promises as fs } from "fs"
 import path from "path"
 import { renderToBuffer } from "@react-pdf/renderer"
-import { getAccessInfo, hasAnyModule } from "@/lib/access"
+import { canAccessPMDaily, getAccessInfo, hasAnyModule } from "@/lib/access"
 import { getPMData } from "@/app/actions/reminder-pm-read"
 import { addDays, pmStatus, ruleLabel } from "@/lib/reminders/pm-core"
+import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
 import {
   PMCalendarWallPdfDocument,
   type PMCalendarWallDay,
@@ -50,7 +51,7 @@ const MONTH_NAMES = [
 export async function GET(request: Request) {
   const access = await getAccessInfo()
   if (!access || (!access.isSuperAdmin && !hasAnyModule(access, ["REMINDERS"]))) {
-    return NextResponse.json({ error: "Access denied. REMINDERS module required." }, { status: 401 })
+    return NextResponse.json({ error: "Access denied. PMC module required." }, { status: 401 })
   }
 
   const { searchParams } = new URL(request.url)
@@ -58,6 +59,12 @@ export async function GET(request: Request) {
   const year = parseInt(searchParams.get("year") || String(now.getFullYear()), 10)
   const month = parseInt(searchParams.get("month") || String(now.getMonth() + 1), 10) // 1-indexed
   const view = (searchParams.get("view") || "month").toLowerCase()
+  const rawScope = (searchParams.get("scope") || "pm").toLowerCase()
+  const isDailyScope = rawScope === "daily"
+
+  if (isDailyScope && !canAccessPMDaily(access)) {
+    return NextResponse.json({ error: "Access denied. PMC Daily Routines module required." }, { status: 403 })
+  }
 
   if (isNaN(year) || isNaN(month) || month < 1 || month > 12) {
     return NextResponse.json({ error: "Invalid year or month parameter." }, { status: 400 })
@@ -79,9 +86,18 @@ export async function GET(request: Request) {
     const data = await getPMData(fetchFromDate, fetchToDate)
     const logo = await loadLogo()
 
+    const scopedOccurrences = data.occurrences.filter((occ) => {
+      const daily = isPMDailyRoutine({
+        intervalUnit: occ.schedule?.intervalUnit,
+        srs: occ.srs,
+        equipment: occ.equipment,
+      })
+      return isDailyScope ? daily : !daily
+    })
+
     // Map occurrences by dueDate
-    const occByDate = new Map<string, typeof data.occurrences>()
-    for (const occ of data.occurrences) {
+    const occByDate = new Map<string, typeof scopedOccurrences>()
+    for (const occ of scopedOccurrences) {
       const list = occByDate.get(occ.dueDate) || []
       list.push(occ)
       occByDate.set(occ.dueDate, list)
@@ -240,7 +256,7 @@ export async function GET(request: Request) {
         })
       )
 
-      const safeFilename = `PM_Weekly_Schedule_${monthName}_Week${weekIdx + 1}_${year}.pdf`
+      const safeFilename = `${isDailyScope ? "PM_Daily_Weekly_Schedule" : "PM_Weekly_Schedule"}_${monthName}_Week${weekIdx + 1}_${year}.pdf`
 
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
@@ -255,7 +271,7 @@ export async function GET(request: Request) {
 
     let totalCompleted = 0
     let totalOverdue = 0
-    for (const occ of data.occurrences) {
+    for (const occ of scopedOccurrences) {
       const st = pmStatus(occ, data.today)
       if (st === "DONE") totalCompleted++
       else if (st === "OVERDUE") totalOverdue++
@@ -269,13 +285,13 @@ export async function GET(request: Request) {
         monthName,
         days,
         generatedAt,
-        totalScheduled: data.occurrences.length,
+        totalScheduled: scopedOccurrences.length,
         totalCompleted,
         totalOverdue,
       })
     )
 
-    const safeFilename = `PM_Wall_Calendar_${monthName}_${year}.pdf`
+    const safeFilename = `${isDailyScope ? "PM_Daily_Wall_Calendar" : "PM_Wall_Calendar"}_${monthName}_${year}.pdf`
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,

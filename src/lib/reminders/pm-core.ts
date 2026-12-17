@@ -12,6 +12,7 @@ export function validDate(value: string): boolean {
 export function addDays(date: string, days: number) { return new Date(Date.parse(date + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10) }
 export const VALID_DAY_INTERVALS = [1, 7, 14, 28, 42, 84, 168, 336]
 export const VALID_MONTH_INTERVALS = [1, 2, 3, 6, 12]
+export const VALID_CONDITION_INTERVALS = [0, 350]
 
 export const STANDARD_WEEK_INTERVALS = [
   { weeks: 1, days: 7, label: "1 Week" },
@@ -69,23 +70,40 @@ export function frequencyRule(raw: string) {
   if (key === "2 weeks" || key === "every 2 weeks" || key === "2 minggu") {
     return { intervalUnit: "DAY", intervalCount: 14 }
   }
-  if (key === "4 weeks" || key === "every 4 weeks" || key === "1 month" || key === "every 1 month" || key === "monthly" || key === "4 minggu" || key === "sebulan") {
+  if (key === "as required" || key === "as required (corrective)") {
+    return { intervalUnit: "CONDITION", intervalCount: 0 }
+  }
+  if (key === "every 300–400 operating hours" || key === "every 300-400 operating hours" || key === "300-400 operating hours" || key === "based on operating hours") {
+    return { intervalUnit: "CONDITION", intervalCount: 350 }
+  }
+  if (key === "4 weeks" || key === "every 4 weeks" || key === "4 minggu") {
     return { intervalUnit: "DAY", intervalCount: 28 }
   }
-  if (key === "6 weeks" || key === "every 6 weeks" || key === "every 300-400 operating hours" || key === "300-400 operating hours" || key === "6 minggu") {
+  if (key === "1 month" || key === "every 1 month" || key === "monthly" || key === "sebulan" || key === "calendar-monthly") {
+    return { intervalUnit: "MONTH", intervalCount: 1 }
+  }
+  if (key === "6 weeks" || key === "every 6 weeks" || key === "6 minggu") {
     return { intervalUnit: "DAY", intervalCount: 42 }
   }
-  if (key === "12 weeks" || key === "every 12 weeks" || key === "3 months" || key === "every 3 months" || key === "12 minggu" || key === "3 bulan") {
+  if (key === "12 weeks" || key === "every 12 weeks" || key === "12 minggu") {
     return { intervalUnit: "DAY", intervalCount: 84 }
   }
-  if (key === "24 weeks" || key === "every 24 weeks" || key === "6 months" || key === "every 6 months" || key === "24 minggu" || key === "6 bulan") {
+  if (key === "3 months" || key === "every 3 months" || key === "3 bulan" || key === "calendar-3 months") {
+    return { intervalUnit: "MONTH", intervalCount: 3 }
+  }
+  if (key === "24 weeks" || key === "every 24 weeks" || key === "24 minggu") {
     return { intervalUnit: "DAY", intervalCount: 168 }
   }
-  if (key === "48 weeks" || key === "every 48 weeks" || key === "yearly" || key === "1 year" || key === "every 1 year" || key === "setahun") {
+  if (key === "6 months" || key === "every 6 months" || key === "6 bulan" || key === "calendar-6 months") {
+    return { intervalUnit: "MONTH", intervalCount: 6 }
+  }
+  if (key === "48 weeks" || key === "every 48 weeks") {
     return { intervalUnit: "DAY", intervalCount: 336 }
   }
-  const months: Record<string, number> = { "calendar-monthly": 1, "2 months": 2, "calendar-3 months": 3, "calendar-6 months": 6, "calendar-yearly": 12 }
-  if (months[key]) return { intervalUnit: "MONTH", intervalCount: months[key] }
+  if (key === "yearly" || key === "yearly (existing 2026 record)" || key === "1 year" || key === "every 1 year" || key === "setahun" || key === "calendar-yearly") {
+    return { intervalUnit: "MONTH", intervalCount: 12 }
+  }
+  if (key === "2 months") return { intervalUnit: "MONTH", intervalCount: 2 }
   throw new Error(`Frequency not supported: ${raw}`)
 }
 
@@ -94,20 +112,25 @@ export function validRule(rule: PMRule) {
     validDate(rule.startDate) &&
     ((rule.intervalUnit === "DAY" && VALID_DAY_INTERVALS.includes(rule.intervalCount)) ||
       (rule.intervalUnit === "MON_SAT" && rule.intervalCount === 1) ||
-      (rule.intervalUnit === "MONTH" && VALID_MONTH_INTERVALS.includes(rule.intervalCount)))
+      (rule.intervalUnit === "MONTH" && VALID_MONTH_INTERVALS.includes(rule.intervalCount)) ||
+      (rule.intervalUnit === "CONDITION" && VALID_CONDITION_INTERVALS.includes(rule.intervalCount)))
   )
 }
 
 export function ruleLabel(rule: Pick<PMRule, "intervalUnit" | "intervalCount">) {
+  if (rule.intervalUnit === "CONDITION") {
+    if (rule.intervalCount === 350) return "Every 300–400 Operating Hours"
+    return "As Required (Corrective)"
+  }
   if (rule.intervalUnit === "MON_SAT" || (rule.intervalUnit === "DAY" && rule.intervalCount === 1)) {
     return "Daily (Mon - Sat)"
   }
   if (rule.intervalUnit === "DAY") {
     switch (rule.intervalCount) {
       case 7:
-        return "1 Week"
+        return "Weekly"
       case 14:
-        return "2 Weeks"
+        return "Every 2 Weeks"
       case 28:
         return "4 Weeks (1 Month)"
       case 42:
@@ -123,9 +146,9 @@ export function ruleLabel(rule: Pick<PMRule, "intervalUnit" | "intervalCount">) 
     }
   }
   if (rule.intervalUnit === "MONTH") {
-    if (rule.intervalCount === 1) return "Monthly (Calendar)"
-    if (rule.intervalCount === 12) return "Yearly (Calendar)"
-    return `${rule.intervalCount} Months (Calendar)`
+    if (rule.intervalCount === 1) return "Monthly"
+    if (rule.intervalCount === 12) return "Yearly"
+    return `Every ${rule.intervalCount} Months`
   }
   return `${rule.intervalCount} ${rule.intervalUnit}`
 }
@@ -141,12 +164,19 @@ export function occurrenceDate(rule: PMRule, index: number): string {
   const first = new Date(Date.UTC(year, month - 1 + index * rule.intervalCount, 1))
   const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
   first.setUTCDate(Math.min(day, last))
+  // Operating week is Mon–Sat: shift any Sunday date +1 day to Monday without drifting the anchor date.
+  if (first.getUTCDay() === 0) {
+    first.setUTCDate(first.getUTCDate() + 1)
+  }
   return first.toISOString().slice(0, 10)
 }
 
 export function datesBetween(rule: PMRule, from: string, to: string): string[] {
   if (!validRule(rule) || !validDate(from) || !validDate(to) || from > to) {
     throw new Error("Invalid date range or frequency rule.")
+  }
+  if (rule.intervalUnit === "CONDITION") {
+    return []
   }
   if (rule.intervalUnit === "MON_SAT") {
     const result: string[] = []
@@ -217,6 +247,7 @@ export type MaterializableSchedule = {
   archivedAt?: Date | string | null
   activationDate: string
   generationFrom: string
+  intervalUnit?: string | null
 }
 
 /**
@@ -230,6 +261,7 @@ export function needsMaterialization(
 ): boolean {
   for (const schedule of schedules) {
     if (schedule.archivedAt) continue
+    if (schedule.intervalUnit === "CONDITION") continue
     const from =
       schedule.generationFrom > schedule.activationDate
         ? schedule.generationFrom

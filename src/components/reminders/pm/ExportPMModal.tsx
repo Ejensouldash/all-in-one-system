@@ -20,6 +20,7 @@ interface ExportPMModalProps {
   open: boolean
   onClose: () => void
   initialFormat?: "pdf" | "excel"
+  scope?: "PM" | "DAILY"
   defaultFrom: string
   defaultTo: string
   currentYear: number
@@ -32,6 +33,7 @@ export function ExportPMModal({
   open,
   onClose,
   initialFormat = "pdf",
+  scope = "PM",
   defaultFrom,
   defaultTo,
   currentYear,
@@ -80,6 +82,7 @@ export function ExportPMModal({
       params.set("from", fromDate)
       params.set("to", toDate)
       params.set("mode", mode)
+      params.set("scope", scope)
 
       if (mode === "AUDITOR") {
         if (hideInternalNotes) params.set("hideInternalNotes", "true")
@@ -139,7 +142,7 @@ export function ExportPMModal({
             </div>
             <div>
               <h3 className="text-lg font-black text-gray-900">
-                Export SGMP-03 Report ({format.toUpperCase()})
+                Export SGMP-03 {scope === "DAILY" ? "Daily Routines" : "PM Schedule"} ({format.toUpperCase()})
               </h3>
               <p className="text-xs text-gray-500">
                 Select report target, date range, and auditor privacy filters.

@@ -1,39 +1,22 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { ShieldAlert, CheckCircle2, ChevronLeft } from "lucide-react"
 import Link from "next/link"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
 import { isSelectedStaffCurrentUser } from "@/lib/gmpStaff"
+import { getPmrMachinesForDate, PMR_MACHINE_DEFS } from "@/lib/gmp/pmrMachines"
 import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createPreventiveMaintenanceRecord } from "./actions"
-
-const MACHINE_KEYS = [
-  { key: "autoScrambler", label: "Auto Scrambler" },
-  { key: "threeInOne", label: "3 In 1 Machine" },
-  { key: "blower", label: "Blower Machine" },
-  { key: "label", label: "Label Machine" },
-  { key: "laserPrinting", label: "Laser Printing" },
-  { key: "weighing", label: "Weighing Machine" },
-  { key: "sealer", label: "Sealer Machine" },
-  { key: "roboticArm", label: "Robotic Arm Machine" },
-  { key: "wrapping", label: "Wrapping Machine" },
-  { key: "sandFilter", label: "Sand Filter" },
-  { key: "carbonFilter", label: "Activated Carbon Filter" },
-  { key: "hollowMembrane", label: "Hollow Membrane Filter" },
-  { key: "uvMachine", label: "UV Machine" },
-  { key: "airCompressor", label: "Air Compressor" },
-  { key: "rawWaterPump", label: "Raw Water Tank Pump" },
-  { key: "rawTank", label: "Raw Tank" },
-  { key: "filteredTank", label: "Filtered Tank" },
-]
 
 export function PMRForm({ userName }: { userName: string }) {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0])
   const [line, setLine] = useState("800ML")
   const [checks, setChecks] = useState<Record<string, boolean>>({})
+
+  const visibleMachines = useMemo(() => getPmrMachinesForDate(date), [date])
   
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -75,8 +58,9 @@ export function PMRForm({ userName }: { userName: string }) {
       performedSignature: signature,
     }
 
-    MACHINE_KEYS.forEach(m => {
-      data[m.key] = !!checks[m.key]
+    const visibleKeys = new Set<string>(visibleMachines.map((m) => m.key))
+    PMR_MACHINE_DEFS.forEach((m) => {
+      data[m.key] = visibleKeys.has(m.key) ? !!checks[m.key] : false
     })
 
     const res = await createPreventiveMaintenanceRecord(data as any)
@@ -173,15 +157,15 @@ export function PMRForm({ userName }: { userName: string }) {
             <p className="text-sm text-gray-500 font-medium pb-4">Check the boxes for machines that have been maintained.</p>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {MACHINE_KEYS.map((machine, index) => (
-                <label key={index} className="flex items-center p-4 rounded-xl border border-gray-200 hover:bg-violet-50/50 cursor-pointer transition-colors group">
+              {visibleMachines.map((machine) => (
+                <label key={machine.key} className="flex items-center p-4 rounded-xl border border-gray-200 hover:bg-violet-50/50 cursor-pointer transition-colors group">
                   <input
                     type="checkbox"
                     checked={!!checks[machine.key]}
                     onChange={(e) => handleCheckChange(machine.key, e.target.checked)}
                     className="w-5 h-5 rounded border-gray-300 text-violet-600 focus:ring-violet-500 mr-3 cursor-pointer"
                   />
-                  <span className="text-sm font-bold text-gray-700 group-hover:text-violet-900 transition-colors uppercase">{machine.label}</span>
+                  <span className="text-sm font-bold text-gray-700 group-hover:text-violet-900 transition-colors uppercase">{machine.formLabel}</span>
                 </label>
               ))}
             </div>

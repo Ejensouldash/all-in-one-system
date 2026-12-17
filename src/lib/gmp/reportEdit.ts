@@ -100,6 +100,9 @@ const LABEL_OVERRIDES: Record<string, string> = {
   sampleNo: "Sample No",
   batchNo: "Batch No",
   remarks: "Remarks",
+  uvMachine: "UV Machine",
+  uvMachineRinsing: "UV Machine Rinsing",
+  uvMachineFilling: "UV Machine Filling",
 }
 
 export function gmpFieldLabel(key: string) {

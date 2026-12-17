@@ -6,7 +6,8 @@
 import { prisma } from "@/lib/prisma"
 import { addDays, mytDate, validDate } from "@/lib/reminders/pm-core"
 import { lockPM, materializePM, needsMaterialization, pmVisibleWhere } from "@/lib/reminders/pm-store"
-import { canAssignPMPic, canEditPMFrequency, canEditPMWork, requirePMReadAccess } from "@/lib/reminders/pm-mutations"
+import { canAccessPMDaily, canAssignPMPic, canEditPMFrequency, canEditPMWork, requirePMReadAccess } from "@/lib/reminders/pm-mutations"
+import { isPMDailyRoutine } from "@/lib/reminders/pm-pmr-map"
 import { listPMUsers } from "@/lib/reminders/pm-users"
 
 export async function getPMData(from: string, to: string, occurrenceId?: string) {
@@ -23,7 +24,9 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
   // Avoid unhandled rejections while the schedule/materialize steps are still running.
   for (const p of [deliveriesP, importsP, usersP]) p.catch(() => {})
 
-  const schedules = await prisma.reminderPMSchedule.findMany({
+  const canAccessDaily = canAccessPMDaily(access)
+
+  const allSchedules = await prisma.reminderPMSchedule.findMany({
     where: pmVisibleWhere(access),
     select: {
       id: true,
@@ -45,6 +48,9 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
     },
     orderBy: { equipment: "asc" },
   })
+  const schedules = canAccessDaily
+    ? allSchedules
+    : allSchedules.filter((s) => !isPMDailyRoutine(s))
   const materializeThrough = to > today ? to : today
   if (schedules.length > 0 && needsMaterialization(schedules, materializeThrough)) {
     await prisma.$transaction(
@@ -93,6 +99,7 @@ export async function getPMData(from: string, to: string, occurrenceId?: string)
     canAssignPic: canAssignPMPic(access),
     canEditWork: canEditPMWork(access),
     canEditFrequency: canEditPMFrequency(access),
+    canAccessDaily,
     schedules,
     occurrences,
     users,

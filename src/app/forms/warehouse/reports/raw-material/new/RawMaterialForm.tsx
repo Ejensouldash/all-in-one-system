@@ -262,7 +262,7 @@ export function RawMaterialForm({
                 onChange={e => setReferenceDoNumber(e.target.value.toUpperCase())}
                 maxLength={50}
                 placeholder="Cth: 261201 (pilihan)"
-                title="Nombor DO supplier (rujukan) untuk Quantity Stock In. Transfer In carton box oleh staf production masuk sebagai Quantity Stock Out secara automatik."
+                title="Nombor DO supplier (rujukan) untuk Quantity Stock In. Transfer In kotak & label oleh staf production masuk sebagai Quantity Stock Out secara automatik."
                 className={`${inputCls} font-mono uppercase`}
               />
             </Field>

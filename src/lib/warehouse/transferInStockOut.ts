@@ -4,12 +4,13 @@ import { resolveRawMaterialSkuFromTransferItem } from "./rawMaterialSkus"
 import { normaliseBatchNo } from "./batchFormat"
 
 /**
- * Transfer In (carton box) as the warehouse's QUANTITY STOCK OUT.
+ * Transfer In (carton box and label) as the warehouse's QUANTITY STOCK OUT.
  *
- * Carton boxes reach production by production staff filling in the Transfer In form. Until this
+ * Boxes and labels arrive from the supplier in bulk, are received into the warehouse against the
+ * supplier DO, and reach production by production staff filling in the Transfer In form. Until this
  * module existed, each such Transfer In was mirrored into Daily Raw Material (Warehouse) with
  * qtyIn = qtyOut, so the warehouse balance never went down. Warehouse now keys in the supplier DO as
- * QUANTITY STOCK IN, and every manual box Transfer In becomes QUANTITY STOCK OUT, in the same way an
+ * QUANTITY STOCK IN, and every manual box/label Transfer In becomes QUANTITY STOCK OUT, in the same way an
  * Ambil Bahan withdrawal already does:
  *
  *   carryForward = balanceIn + qtyIn (supplier DO) − qtyOut (Ambil Bahan + Transfer In)
@@ -19,18 +20,25 @@ import { normaliseBatchNo } from "./batchFormat"
  */
 
 /** SKUs whose Transfer In is a stock out from the warehouse. Add a key here to extend it. */
-export const BOX_STOCK_OUT_SKUS: readonly string[] = ["BOX 425x6", "BOX 425x24", "BOX 800x12", "BOX 800x20"]
+export const TRANSFER_IN_STOCK_OUT_SKUS: readonly string[] = [
+  "BOX 425x6",
+  "BOX 425x24",
+  "BOX 800x12",
+  "BOX 800x20",
+  "LABEL 425ml",
+  "LABEL 800ml",
+]
 
 /**
  * Go-live: Transfer Ins received before this day stay as they were (no stock out). The warehouse
  * takes a box stock count on its first DRM form from this day. Recomputing from August was tried in
- * a dry run and rejected: months of box Transfer In for batches never stocked in on DRM, plus August
+ * a dry run and rejected: months of box/label Transfer In for batches never stocked in on DRM, plus August
  * reports that already typed the same stock out by hand, would have double counted.
  */
 export const TRANSFER_IN_STOCK_OUT_FROM = "2026-12-17"
 
-export function isBoxStockOutSku(sku: string): boolean {
-  return BOX_STOCK_OUT_SKUS.includes(sku)
+export function isTransferInStockOutSku(sku: string): boolean {
+  return TRANSFER_IN_STOCK_OUT_SKUS.includes(sku)
 }
 
 /** Whether a Transfer In received on this day falls inside the stock-out rule. */
@@ -101,7 +109,7 @@ export function boxStockOutLinesOf(transfer: TransferForLines): TransferInOutLin
     const qty = Number(item.bags) || 0
     if (qty <= 0) continue
     const sku = resolveRawMaterialSkuFromTransferItem(item.category, item.mult, item.batchNo)
-    if (!sku || !isBoxStockOutSku(sku.key)) continue
+    if (!sku || !isTransferInStockOutSku(sku.key)) continue
     const batchNo = drmBatchNoForTransferItem(item.batchNo, sku.category)
     const key = `${sku.key}|${batchNo}`
     const existing = byKey.get(key)

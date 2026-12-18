@@ -10,7 +10,8 @@ import {
   toMalaysiaDateStr,
   validRule,
 } from "../pm-core"
-import { computeExcelRemarks, EXCEL_PM_CATALOG } from "../pm-excel-catalog"
+import { computeExcelRemarks, EXCEL_PM_CATALOG, getExcelDisplayMetadata, PM_NEW_FORMAT_CUTOFF_DATE } from "../pm-excel-catalog"
+import { LEGACY_2026_ROWS } from "../pm-legacy-2026-catalog"
 import { isPMDailyRoutine, pmirFieldsForTask, pmrFieldsForTask } from "../pm-pmr-map"
 import { getPmrMachinesForDate, getPmrMachinesForPeriod, hasPmrUvRinsingFilling } from "../../gmp/pmrMachines"
 
@@ -178,4 +179,44 @@ test("Excel catalog generates verbatim Sunday shift remarks and Zone B yearly re
 
   const quartz = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-b:quartz-filter-yearly")!
   assert.equal(computeExcelRemarks(quartz, "2026-06-16"), "Verify Zone B interval (6-monthly vs yearly)")
+
+  const ac6m = EXCEL_PM_CATALOG.find((s) => s.sourceKey === "excel2026:zone-b:activated-carbon-6m")!
+  assert.equal(computeExcelRemarks(ac6m, "2026-10-03"), "Completed 03/10/2026 (original legacy record)")
+})
+
+test("Split-era legacy Jan–Jul 2026 catalog has exact 96 rows with no ZONE prefix and unique (sourceKey, date) keys", () => {
+  assert.equal(PM_NEW_FORMAT_CUTOFF_DATE, "2026-08-01")
+  assert.equal(LEGACY_2026_ROWS.length, 96)
+  const seen = new Set<string>()
+  const byMonth: Record<string, number> = {}
+  for (const r of LEGACY_2026_ROWS) {
+    assert.ok(r.date <= "2026-07-31", `Legacy row must be <= 2026-07-31: ${r.date}`)
+    assert.equal(/^ZONE\s/i.test(r.equipment), false, `Legacy row must not have ZONE prefix: ${r.equipment}`)
+    const key = `${r.sourceKey}|${r.date}`
+    assert.equal(seen.has(key), false, `Duplicate legacy (sourceKey, date): ${key}`)
+    seen.add(key)
+    const ym = r.date.slice(0, 7)
+    byMonth[ym] = (byMonth[ym] || 0) + 1
+  }
+  assert.deepEqual(byMonth, {
+    "2026-01": 12,
+    "2026-02": 14,
+    "2026-03": 18,
+    "2026-04": 11,
+    "2026-05": 14,
+    "2026-06": 15,
+    "2026-07": 12,
+  })
+  // Cleaning Stainless Steel Tank maps to rawTank for Jul 2026 PMR sync
+  assert.deepEqual(pmrFieldsForTask({ equipment: "Cleaning Stainless Steel Tank", intervalUnit: "MONTH", srs: null }), ["rawTank"])
+  assert.deepEqual(pmirFieldsForTask({ equipment: "Cleaning Stainless Steel Tank", intervalUnit: "MONTH", srs: null }), ["rawTank"])
+
+  const meta = getExcelDisplayMetadata(
+    { sourceKey: "legacy2026:air-compressor:2w", equipment: "Air Compressor", srs: null, startDate: "2026-01-03", intervalUnit: "DAY", intervalCount: 14 },
+    "2026-01-03"
+  )
+  assert.equal(meta.equipment, "Air Compressor")
+  assert.equal(meta.responsible, "Alif/Syukri")
+  assert.equal(meta.frequency, "2 Weeks")
+  assert.equal(meta.remarks, "")
 })

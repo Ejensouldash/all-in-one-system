@@ -166,7 +166,7 @@ const PMR_RULES: { field: PMRMachineField; test: (name: string) => boolean }[] =
       /\bwell\s*pump\b/.test(n) ||
       (/^zone\s*[ab]\b/.test(n) && /\btransfer\s*pump\b/.test(n)),
   },
-  { field: "rawTank", test: n => /\braw\s*(water\s*)?tank\b/.test(n) },
+  { field: "rawTank", test: n => /\braw\s*(water\s*)?tank\b|\bcleaning\s+stainless\s+steel\s+tank\b/.test(n) },
   { field: "filteredTank", test: n => /\bfiltered\s*(water\s*)?tank\b/.test(n) },
   // ZONE A – Well (Well 3, 4, 7 & 8) – flushing (excludes Well pump & Crystal Ball)
   {
@@ -201,7 +201,7 @@ const PMIR_RULES: { field: PMIRMachineField; test: (name: string) => boolean }[]
       /\bwell\s*pump\b/.test(n) ||
       (/^zone\s*[ab]\b/.test(n) && /\btransfer\s*pump\b/.test(n)),
   },
-  { field: "rawTank", test: n => /\braw\s*(water\s*)?tank\b/.test(n) },
+  { field: "rawTank", test: n => /\braw\s*(water\s*)?tank\b|\bcleaning\s+stainless\s+steel\s+tank\b/.test(n) },
   { field: "filteredTank", test: n => /\bfiltered\s*(water\s*)?tank\b/.test(n) },
   {
     field: "well",

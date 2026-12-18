@@ -1,4 +1,8 @@
 import { addDays, ruleLabel, type PMRule } from "./pm-core"
+import { getLegacy2026Metadata, isLegacy2026SourceKey } from "./pm-legacy-2026-catalog"
+
+/** Cutoff date separating legacy format (Jan–Jul 2026, no ZONE) from new format (Aug 2026+, ZONE X - Name). */
+export const PM_NEW_FORMAT_CUTOFF_DATE = "2026-08-01"
 
 export type ExcelScheduleDef = {
   sourceKey: string
@@ -548,6 +552,17 @@ export function computeExcelRemarks(
   },
   dueDate?: string | null
 ): string {
+  if (isLegacy2026SourceKey(schedule.sourceKey)) {
+    return ""
+  }
+  if (
+    dueDate === "2026-10-03" &&
+    (schedule.sourceKey === "excel2026:zone-b:activated-carbon-6m" ||
+      schedule.sourceKey === "excel2026:zone-b:precision-filter-6m" ||
+      schedule.sourceKey === "excel2026:zone-b:sand-filter-6m")
+  ) {
+    return "Completed 03/10/2026 (original legacy record)"
+  }
   const catalog = getExcelCatalogEntry(schedule)
   if (schedule.intervalUnit === "CONDITION") {
     return catalog?.baseRemarks || "Condition / Operating-hour triggered"
@@ -586,6 +601,10 @@ export function getExcelDisplayMetadata(
   },
   dueDate?: string | null
 ) {
+  if (isLegacy2026SourceKey(schedule.sourceKey)) {
+    const legacy = getLegacy2026Metadata(schedule.sourceKey!, dueDate)
+    if (legacy) return legacy
+  }
   const catalog = getExcelCatalogEntry(schedule)
   return {
     equipment: catalog?.equipment || schedule.equipment,

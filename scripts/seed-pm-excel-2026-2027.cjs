@@ -28,8 +28,8 @@ const pool = new Pool({ connectionString, connectionTimeoutMillis: 15000 })
 const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({ adapter })
 
-const SCHEDULE_START = "2026-01-01"
-const ACTIVATION_DATE = "2026-01-01"
+const SCHEDULE_START = "2026-08-01"
+const ACTIVATION_DATE = "2026-08-01"
 const OVERDUE_CUTOFF_DATE = "2026-12-17"
 const MATERIALIZE_THROUGH = "2027-03-31"
 const DAILY_MODULE_ID = "REMINDERS_DAILY_ROUTINE"
@@ -882,7 +882,10 @@ async function main() {
 
       const activeSchedules = await tx.reminderPMSchedule.findMany({ where: { archivedAt: null } })
       const oldNonDailyToArchive = activeSchedules.filter(
-        (s) => !isDailySchedule(s) && !excelSourceKeys.has(s.sourceKey || "")
+        (s) =>
+          !isDailySchedule(s) &&
+          !excelSourceKeys.has(s.sourceKey || "") &&
+          !(s.sourceKey || "").startsWith("legacy2026:")
       )
       if (oldNonDailyToArchive.length > 0) {
         const archiveIds = oldNonDailyToArchive.map((s) => s.id)

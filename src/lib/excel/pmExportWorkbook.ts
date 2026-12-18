@@ -173,7 +173,7 @@ export async function buildPMExportWorkbook(
   const titleCell = wsSchedule.getCell("A1")
   titleCell.value = isDailyScope
     ? "DAILY PREVENTIVE MAINTENANCE ROUTINES (MON – SAT)"
-    : "ANNUAL PREVENTIVE MAINTENANCE SCHEDULE – JAN 2026 TO MARCH 2027 (SUN → MON ADJUSTED)"
+    : "ANNUAL PREVENTIVE MAINTENANCE SCHEDULE – JAN 2026 TO MARCH 2027 (JAN–JUL LEGACY • AUG+ NEW FORMAT)"
   titleCell.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FFFFFFFF" } }
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } }
   titleCell.alignment = { vertical: "middle", horizontal: "center" }

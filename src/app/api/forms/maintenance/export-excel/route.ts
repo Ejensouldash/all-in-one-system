@@ -16,10 +16,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: `Invalid GMP formType: ${formType}` }, { status: 400 })
     }
 
+    // Warehouse files the DRM form, so it may export it from its own page.
     const requiredModules =
       formType === "pallet-transfer"
         ? ["GMP_REPORTS", "MAINTENANCE_REPORTS", "PALLET_LEDGER", "WAREHOUSE"]
-        : ["GMP_REPORTS", "MAINTENANCE_REPORTS"]
+        : formType === "drm-w"
+          ? ["GMP_REPORTS", "MAINTENANCE_REPORTS", "WAREHOUSE"]
+          : ["GMP_REPORTS", "MAINTENANCE_REPORTS"]
 
     if (!hasAnyModule(access, requiredModules)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })

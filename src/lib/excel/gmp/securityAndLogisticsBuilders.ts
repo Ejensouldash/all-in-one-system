@@ -14,6 +14,8 @@ import {
   type GmpExportFilter,
   type GmpSheetBuildResult,
 } from "./gmpExcelBase"
+import { findSku, sectionRank, skuRank } from "@/lib/warehouse/rawMaterialSkus"
+import { LEDGER_PREPARED_BY } from "@/lib/warehouse/drmLedgerImport"
 
 export async function buildIVVISheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
   const range = buildMonthDateRange(filter.month, filter.year)
@@ -271,6 +273,110 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
     "left", "left", "left", "left", "left",
   ])
   finalizeGmpSheet(ws, [6, 12, 22, 16, 15, 15, 13, 14, 13, 12, 12, 24, 18, 8, 8, 22, 18, 16, 16, 16], dataStart - 1, true)
+  return { sheetName, recordCount: rows.length }
+}
+
+/**
+ * SGMP/15/DRM (W) Daily Raw Material (Warehouse): one row per batch line, in form order (date, then
+ * the report's sequence, then the paper form's section order). VOID reports are left out, as they
+ * are from every balance. The Source column separates manual forms, the backdated ledger import
+ * and Transfer In mirrors (qty in = qty out, no change to the balance).
+ */
+export async function buildDRMWSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
+  const range = buildMonthDateRange(filter.month, filter.year)
+  const reports = await prisma.warehouseRawMaterialReport.findMany({
+    where: { status: "ACTIVE", ...(range ? { date: range } : {}) },
+    orderBy: [{ date: "asc" }, { sequence: "asc" }],
+    // Signature columns are most of this table's bytes and the sheet does not show them.
+    select: {
+      date: true,
+      shift: true,
+      sequence: true,
+      preparedBy: true,
+      verifiedBy: true,
+      linkedDoNumber: true,
+      referenceDoNumber: true,
+      sourceTransferInId: true,
+      items: {
+        select: { sku: true, batchNo: true, balanceIn: true, qtyIn: true, qtyOut: true, carryForward: true, remarks: true },
+      },
+    },
+  })
+
+  const sourceOf = (r: (typeof reports)[number]) =>
+    r.sourceTransferInId ? "Transfer In" : r.preparedBy === LEDGER_PREPARED_BY ? "Ledger (DO Supplier)" : "Manual"
+
+  const lines = reports.flatMap(r => {
+    const items = [...r.items].sort((a, b) => {
+      const sa = findSku(a.sku)
+      const sb = findSku(b.sku)
+      return (
+        sectionRank(sa?.section || "") - sectionRank(sb?.section || "") ||
+        skuRank(a.sku) - skuRank(b.sku) ||
+        a.batchNo.localeCompare(b.batchNo)
+      )
+    })
+    return items.map(i => ({ r, i, sku: findSku(i.sku) }))
+  })
+
+  const filtered = lines.filter(({ r, i, sku }) =>
+    matchesSearch(
+      [i.sku, sku?.label, i.batchNo, r.linkedDoNumber, r.referenceDoNumber, r.preparedBy, r.verifiedBy, i.remarks, sourceOf(r)],
+      filter.search
+    )
+  )
+
+  const rows = filtered.map(({ r, i, sku }, idx) => [
+    idx + 1,
+    fmtDate(r.date),
+    r.shift,
+    `#${r.sequence}`,
+    sku?.label || i.sku,
+    i.batchNo,
+    sku?.unit || "-",
+    i.balanceIn,
+    i.qtyIn || "",
+    i.qtyOut || "",
+    i.carryForward,
+    r.linkedDoNumber || r.referenceDoNumber || "-",
+    sourceOf(r),
+    r.preparedBy,
+    r.verifiedBy || "-",
+    i.remarks || "",
+  ])
+
+  const sheetName = sanitizeSheetName("SGMP-15 DRM(W)", wb)
+  const ws = wb.addWorksheet(sheetName)
+  const headers = [
+    "No", "Date", "Shift", "Form No", "Item", "Batch Number", "Unit",
+    "Balance In Warehouse", "Quantity Stock In", "Quantity Stock Out", "Balance Carry Forward",
+    "DO Ref", "Source", "Prepared By", "Verified By", "Remarks",
+  ]
+  const tableStart = addOfficialGmpHeader(
+    wb,
+    ws,
+    {
+      title: "DAILY RAW MATERIAL (WAREHOUSE)",
+      recNo: "SGMP/15/DRM (W)",
+      issueNo: "1/10/22",
+      revNo: "3",
+      effectiveDate: "01/07/2026",
+      periodText: periodLabel(filter.month, filter.year),
+      extraMeta: `FORMS: ${new Set(filtered.map(l => l.r)).size} · LINES: ${rows.length}`,
+    },
+    headers.length
+  )
+  const dataStart = addTableHeaders(ws, tableStart, headers)
+  addTableRows(ws, dataStart, headers.length, rows, [
+    "center", "center", "center", "center", "left", "center", "center",
+    "right", "right", "right", "right",
+    "center", "center", "left", "left", "left",
+  ])
+  // Quantities read as quantities, with thousands separators.
+  for (let r = dataStart; r < dataStart + rows.length; r++) {
+    for (const c of [8, 9, 10, 11]) ws.getCell(r, c).numFmt = "#,##0"
+  }
+  finalizeGmpSheet(ws, [6, 12, 7, 9, 18, 18, 7, 14, 13, 13, 14, 18, 18, 24, 18, 24], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
 

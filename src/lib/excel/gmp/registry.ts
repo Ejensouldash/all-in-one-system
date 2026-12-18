@@ -45,6 +45,7 @@ import {
   buildPMRSheet,
 } from "./maintenanceBuilders"
 import {
+  buildDRMWSheet,
   buildIVVISheet,
   buildMTFSheet,
   buildPalletTransferSheet,
@@ -75,6 +76,7 @@ export type GmpExcelEntry = {
  */
 export const GMP_EXCEL_REGISTRY: GmpExcelEntry[] = [
   // Logistics & Warehouse (4)
+  { formType: "drm-w", code: "SGMP/15/DRM(W)", title: "Daily Raw Material (Warehouse)", category: "LOGISTICS", filenamePrefix: "SGMP_15_DRM_W", build: buildDRMWSheet },
   { formType: "rmir-w", code: "SGMP/15/RMIR(W)", title: "Raw Material Inspection Report (Warehouse)", category: "LOGISTICS", filenamePrefix: "SGMP_15_RMIR_W", build: buildRMIRWSheet },
   { formType: "material-transfer", code: "SGMP/15/MTF", title: "Material Transfer Form", category: "LOGISTICS", filenamePrefix: "SGMP_15_MTF_Material_Transfer", build: buildMTFSheet },
   { formType: "dfgdr", code: "SGMP/22/DFGDR", title: "Daily Finished Goods Distribution Records", category: "LOGISTICS", filenamePrefix: "SGMP_22_DFGDR_Finished_Goods_Distribution", build: buildDfgdrSheet },

@@ -3,6 +3,8 @@ import Link from "next/link"
 import { Plus, FileText, ArrowRight, PackageSearch, Ban, PackageOpen, History } from "lucide-react"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { listRawMaterialReports } from "@/app/actions/warehouseRawMaterial"
+import { GmpExcelExportButton } from "@/components/forms/GmpExcelExportButton"
+import { LEDGER_PREPARED_BY } from "@/lib/warehouse/drmLedgerImport"
 
 const dmy = (d: Date) => {
   const iso = new Date(d).toISOString().split("T")[0]
@@ -10,7 +12,16 @@ const dmy = (d: Date) => {
   return `${day}/${m}/${y}`
 }
 
-export default async function RawMaterialListPage() {
+/** This month in Malaysia as YYYY-MM. */
+const malaysiaMonth = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 7)
+
+const MONTH_LABEL = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"]
+
+export default async function RawMaterialListPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
   const access = await getAccessInfo()
   if (!access) redirect("/login")
   if (!hasAnyModule(access, ["WAREHOUSE", "RAW_MATERIAL_WITHDRAWAL"])) redirect("/forms")
@@ -18,8 +29,18 @@ export default async function RawMaterialListPage() {
   // Production staff hold RAW_MATERIAL_WITHDRAWAL only. They take stock and see the record; they
   // do not file the warehouse's own form.
   const canFileReport = hasAnyModule(access, ["WAREHOUSE"])
+  // The same modules the export route accepts for drm-w.
+  const canExport = hasAnyModule(access, ["WAREHOUSE", "GMP_REPORTS", "MAINTENANCE_REPORTS"])
 
-  const res = await listRawMaterialReports()
+  // One month at a time, this month by default: the backdated ledger (Jul–Dec 2026) alone is far
+  // more than the 60 newest reports the list used to stop at.
+  const raw = (await searchParams).bulan
+  const requested = typeof raw === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : ""
+  const month = requested || malaysiaMonth()
+  const [yearNum, monthNum] = month.split("-").map(Number)
+  const monthLabel = `${MONTH_LABEL[monthNum - 1]} ${yearNum}`
+
+  const res = await listRawMaterialReports(60, month)
   const reports = res.success ? res.data! : []
 
   return (
@@ -55,10 +76,41 @@ export default async function RawMaterialListPage() {
         </div>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <form method="get" className="flex flex-wrap items-center gap-2">
+          <label htmlFor="drm-bulan" className="text-xs font-semibold text-gray-600">Bulan</label>
+          <input
+            id="drm-bulan"
+            type="month"
+            name="bulan"
+            defaultValue={month}
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          />
+          <button
+            type="submit"
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50"
+          >
+            Papar
+          </button>
+          <span className="text-xs text-gray-500">
+            {reports.length} borang · {monthLabel}
+          </span>
+        </form>
+        {canExport && (
+          <GmpExcelExportButton
+            formType="drm-w"
+          month={monthNum}
+          year={yearNum}
+          label={`Export Excel · ${monthLabel}`}
+            className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          />
+        )}
+      </div>
+
       {reports.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-12 flex flex-col items-center text-center">
           <PackageSearch className="w-10 h-10 text-gray-300 mb-3" />
-          <p className="text-sm font-bold text-gray-500">Belum ada borang direkodkan.</p>
+          <p className="text-sm font-bold text-gray-500">Tiada borang untuk {monthLabel}.</p>
           <p className="text-xs text-gray-400 mt-1 max-w-md">
             Borang pertama bermula dengan Balance In Warehouse kosong. Selepas itu setiap borang baharu
             akan ambil carry forward daripada borang sebelumnya secara automatik.
@@ -89,6 +141,7 @@ export default async function RawMaterialListPage() {
                   const totalOut = r.items.reduce((s, i) => s + i.qtyOut, 0)
                   const isVoid = r.status === "VOID"
                   const isFromTransferIn = !!r.sourceTransferInId
+                  const isLedger = !isFromTransferIn && r.preparedBy === LEDGER_PREPARED_BY
                   return (
                     <tr key={r.id} className={isVoid ? "bg-gray-50/80 text-gray-400" : "hover:bg-gray-50/60"}>
                       <td className={`px-4 py-3 text-xs font-black ${isVoid ? "text-gray-400 line-through" : "text-gray-900"}`}>
@@ -126,6 +179,13 @@ export default async function RawMaterialListPage() {
                         {isFromTransferIn ? (
                           <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black">
                             Transfer In
+                          </span>
+                        ) : isLedger ? (
+                          <span
+                            className="px-2 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-black"
+                            title="Borang backdated daripada import DO supplier"
+                          >
+                            Ledger DO Supplier
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black">

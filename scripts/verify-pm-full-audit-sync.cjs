@@ -234,6 +234,18 @@ async function main() {
     where: { date: { gte: new Date("2026-07-01T00:00:00.000Z"), lte: new Date("2026-07-31T23:59:59.999Z") }, verifiedBy: { not: null } },
   })
   const julCompletedPmc = legacyOccs.filter((o) => o.dueDate.startsWith("2026-07") && o.completedAt).length
+  const augCompletedPmc = newOccs.filter((o) => o.dueDate.startsWith("2026-08") && o.completedAt).length
+  const aug800mlPmr = await prisma.maintenancePreventiveRecord.findMany({
+    where: { line: "800ML", date: { gte: new Date("2026-08-01T00:00:00.000Z"), lte: new Date("2026-08-31T23:59:59.999Z") } },
+    select: { date: true, pmcOccurrenceIds: true },
+  })
+  const aug800mlDates = aug800mlPmr.map((r) => toMalaysiaDateStr(r.date)).sort()
+  const aug800mlOk =
+    JSON.stringify(aug800mlDates) === JSON.stringify(["2026-08-01", "2026-08-15", "2026-08-20", "2026-08-29"]) &&
+    aug800mlPmr.every((r) => Array.isArray(r.pmcOccurrenceIds) && r.pmcOccurrenceIds.length > 0)
+  const augDec425mlCount = await prisma.maintenancePreventiveRecord.count({
+    where: { line: "425ML", date: { gte: new Date("2026-08-01T00:00:00.000Z"), lte: new Date("2026-12-31T23:59:59.999Z") } },
+  })
   const totalCompletedExcel = newOccs.filter((o) => o.completedAt).length
 
   const gate3Ok =
@@ -244,12 +256,15 @@ async function main() {
     pmrSundayAuto.length === 0 &&
     julManualPmr === 6 &&
     julVerifiedPmir === 24 &&
-    totalCompletedExcel >= 69
+    aug800mlOk &&
+    augCompletedPmc >= 17 &&
+    augDec425mlCount === 8 &&
+    totalCompletedExcel >= 86
 
   recordGate(
     "Gate 3: Spot-Checks, Oct-3 Restore & PMR/PMIR Preservation",
     gate3Ok,
-    `spotFail=${spotFailures}, synthJul15(PMR=${jul15SynthPmr}, PMIR=${jul15SynthPmir}), oct3Restored=${oct3Restored}/3, aug+SunAutoPMR=${pmrSundayAuto.length}, julVerifiedPMR=${julManualPmr}/6, julVerifiedPMIR=${julVerifiedPmir}/24, julSyncedPMC=${julCompletedPmc}/12, aug+DonePMC=${totalCompletedExcel}`
+    `spotFail=${spotFailures}, synthJul15(PMR=${jul15SynthPmr}, PMIR=${jul15SynthPmir}), oct3Restored=${oct3Restored}/3, aug+SunAutoPMR=${pmrSundayAuto.length}, julVerifiedPMR=${julManualPmr}/6, julVerifiedPMIR=${julVerifiedPmir}/24, julSyncedPMC=${julCompletedPmc}/12, aug800ml=[${aug800mlDates.join(",")}], augDonePMC=${augCompletedPmc}, 425mlPreserved=${augDec425mlCount}/8, aug+DonePMC=${totalCompletedExcel}`
   )
 
   // =========================================================================

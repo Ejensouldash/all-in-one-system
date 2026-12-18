@@ -62,14 +62,27 @@ export async function getWithdrawnSplit(reportId: string) {
   }
 }
 
-export async function listRawMaterialReports(limit = 60) {
+/**
+ * The newest `limit` reports, or with `month` (YYYY-MM) every report of that month. A month has
+ * no cap: the backdated ledger alone files several reports a day.
+ */
+export async function listRawMaterialReports(limit = 60, month?: string) {
   const session = await auth()
   if (!session) return { success: false as const, error: "Unauthorized" }
 
+  const m = /^(\d{4})-(\d{2})$/.exec(month || "")
+  const range = m
+    ? {
+        gte: new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)),
+        lt: new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)),
+      }
+    : null
+
   try {
     const reports = await prisma.warehouseRawMaterialReport.findMany({
+      where: range ? { date: range } : undefined,
       orderBy: [{ date: "desc" }, { sequence: "desc" }],
-      take: limit,
+      take: range ? undefined : limit,
       include: { items: true },
     })
     return { success: true as const, data: reports }

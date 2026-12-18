@@ -3,6 +3,7 @@ import { auth } from "@/auth"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { TransferInForm } from "@/components/forms/TransferInForm"
+import { getTransferInBatchOptions } from "@/lib/warehouse/transferInBatchCheck"
 
 export const metadata = {
   title: "Delivery Order (Transfer In)",
@@ -25,6 +26,13 @@ export default async function TransferInPage() {
   const session = await auth()
   if (!session) redirect("/login")
 
+  // Box/label batches in live warehouse stock. A failure leaves the list empty rather than the page
+  // down: the form can reload it, or fall back to a typed batch with a reason.
+  const batchOptions = await getTransferInBatchOptions().catch(err => {
+    console.error("Failed to load Transfer In batch stock:", err)
+    return []
+  })
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-4">
@@ -34,7 +42,7 @@ export default async function TransferInPage() {
           </Link>
         </div>
         <Suspense fallback={<FormSkeleton />}>
-          <TransferInForm userName={session.user?.name || "Unknown"} />
+          <TransferInForm userName={session.user?.name || "Unknown"} batchOptions={batchOptions} />
         </Suspense>
       </div>
     </div>

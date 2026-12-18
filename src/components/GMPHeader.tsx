@@ -4,12 +4,15 @@ export function GMPHeader({
   documentTitle = "STOCK TRANSFER FORM",
   documentNumber = "BOMSB-LNW-850-002-QR01",
   issue = "04",
-  date = "01/07/2026"
+  date = "01/07/2026",
+  page = "1 of 1"
 }: {
   documentTitle?: string
   documentNumber?: string
   issue?: string
   date?: string
+  /** "Page:" box text, e.g. "2 of 5" for multi-page printouts. */
+  page?: string
 } = {}) {
   return (
     <div className="w-full bg-white mb-8 overflow-x-auto">
@@ -41,7 +44,7 @@ export function GMPHeader({
               <table className="w-full h-full border-collapse">
                 <tbody>
                   <tr>
-                    <td className="p-1 pl-2 font-bold border-b-2 border-black">Page: <span className="font-normal ml-1">1 of 1</span></td>
+                    <td className="p-1 pl-2 font-bold border-b-2 border-black">Page: <span className="font-normal ml-1">{page}</span></td>
                   </tr>
                   <tr>
                     <td className="p-1 pl-2 font-bold border-b-2 border-black">Issue: <span className="font-normal ml-1">{issue}</span></td>

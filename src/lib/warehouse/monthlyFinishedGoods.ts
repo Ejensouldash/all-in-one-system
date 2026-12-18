@@ -83,6 +83,46 @@ export function groupMfgRows(rows: MfgReportRow[]): MfgReportGroup[] {
   return groups
 }
 
+export type MfgPageLine = {
+  row: MfgReportRow
+  group: MfgReportGroup
+  /** First batch of its date + product group (gets the thick rule above it). */
+  groupStart: boolean
+  /** Show DATE / PRODUCT TYPE: on a group's first row, and again on the first row of every page. */
+  showLead: boolean
+}
+
+export type MfgPage = { lines: MfgPageLine[]; blankRows: number; isLast: boolean }
+
+/**
+ * Splits the report into printed pages of `perPage` rows. The last page keeps `lastPageReserve`
+ * rows free for the Verified By block; blank hand-entry rows fill what is left, up to MFG_BLANK_ROWS.
+ */
+export function paginateMfg(groups: MfgReportGroup[], perPage: number, lastPageReserve: number): MfgPage[] {
+  const all: Omit<MfgPageLine, "showLead">[] = []
+  for (const group of groups) {
+    group.rows.forEach((row, i) => all.push({ row, group, groupStart: i === 0 }))
+  }
+  const chunks: (typeof all)[] = []
+  for (let i = 0; i < all.length; i += perPage) chunks.push(all.slice(i, i + perPage))
+  if (chunks.length === 0) chunks.push([])
+
+  const lastCap = Math.max(1, perPage - lastPageReserve)
+  const last = chunks[chunks.length - 1]
+  if (last.length > lastCap) {
+    chunks.splice(chunks.length - 1, 1, last.slice(0, lastCap), last.slice(lastCap))
+  }
+
+  return chunks.map((chunk, p) => {
+    const isLast = p === chunks.length - 1
+    return {
+      lines: chunk.map((l, i) => ({ ...l, showLead: l.groupStart || i === 0 })),
+      blankRows: isLast ? Math.max(0, Math.min(MFG_BLANK_ROWS, lastCap - chunk.length)) : 0,
+      isLast,
+    }
+  })
+}
+
 /** Quantity in boxes: "-" for zero, a number of boxes, or "5 + 3 btl" when there are loose bottles. */
 function boxQty(sku: string, bottles: number | undefined, cartons: number): string | number {
   if (bottles === undefined) return cartons === 0 ? "-" : cartons

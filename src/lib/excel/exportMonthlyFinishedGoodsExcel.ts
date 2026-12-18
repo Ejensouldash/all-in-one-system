@@ -1,21 +1,22 @@
 import ExcelJS from "exceljs"
 import {
-  MFG_BLANK_ROWS,
   MFG_DOC,
   MFG_MONTH_NAMES,
   mfgRowQuantities,
   mfgSkuLabel,
+  paginateMfg,
   type MfgReportGroup,
 } from "@/lib/warehouse/monthlyFinishedGoods"
 
 /**
  * Builds the Monthly Finished Good Report (BOMSB-LNW-850-001-QR02) as a ready-to-present Excel file,
  * laid out like the printed GMP form: document header box, title, two-level table header,
- * rows grouped by date + product type, and the verifier's signature on every line.
+ * rows grouped by date + product type (restated at the top of every page), and one Verified By
+ * signature with the verifier's name at the bottom.
  * Runs in the browser (logo and signature are fetched as images).
  */
 
-const COLS = 14
+const COLS = 13
 const FONT = "Arial"
 const BLACK = { argb: "FF000000" }
 const HEAD_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } }
@@ -100,13 +101,20 @@ function frame(ws: ExcelJS.Worksheet, r1: number, c1: number, r2: number, c2: nu
   }
 }
 
+/** Data rows per printed page, and rows kept free on the last page for the Verified By block. */
+const ROWS_PER_PAGE = 20
+const VERIFY_RESERVE = 5
+const HEADER_ROWS = 12 // GMP box (6) + gap + title + month + gap + table header (2)
+const ROW_H = 18 // points
+
 export async function exportMonthlyFinishedGoodsExcel(opts: {
   groups: MfgReportGroup[]
   month: number
   year: number
   signatureSrc: string | null
+  verifierName: string | null
 }) {
-  const { groups, month, year, signatureSrc } = opts
+  const { groups, month, year, signatureSrc, verifierName } = opts
   const monthLabel = `${MFG_MONTH_NAMES[month - 1]} ${year}`.toUpperCase()
 
   const [logo, signature] = await Promise.all([
@@ -117,106 +125,100 @@ export async function exportMonthlyFinishedGoodsExcel(opts: {
   const wb = new ExcelJS.Workbook()
   wb.creator = "BubblesO2 AIO System"
   wb.created = new Date()
-  const ws = wb.addWorksheet("Monthly Finished Good", {
-    views: [{ state: "frozen", ySplit: 12, showGridLines: false }],
-  })
+  const ws = wb.addWorksheet("Monthly Finished Good", { views: [{ showGridLines: false }] })
 
-  // A DATE | B PRODUCT | C BATCH | D PROD DATE | E..L qty/remark pairs | M PREPARED | N VERIFIED
-  const widths = [12, 13, 12, 13, 10, 10, 10, 10, 10, 10, 11, 10, 20, 16]
+  // A DATE | B PRODUCT | C BATCH | D PROD DATE | E..L qty/remark pairs | M PREPARED BY
+  const widths = [12, 13, 12, 13, 10, 10, 10, 10, 10, 10, 11, 10, 24]
   widths.forEach((w, i) => (ws.getColumn(i + 1).width = w))
+  const logoId = logo ? wb.addImage({ base64: logo.base64, extension: logo.extension }) : null
 
-  // ── Document header box (rows 1–6), same blocks as the on-screen GMP header ──
-  for (let r = 1; r <= 6; r++) ws.getRow(r).height = 16
+  /** GMP document header + title + table header for one printed page, starting at row `top`. */
+  const writePageHeader = (top: number, pageNo: number, pageCount: number) => {
+    const R = (n: number) => top + n - 1
+    for (let n = 1; n <= 6; n++) ws.getRow(R(n)).height = 16
 
-  ws.mergeCells(1, 1, 3, 2)
-  ws.mergeCells(1, 3, 3, 6)
-  setCell(ws, 1, 3, "Document Type: Level 4\nSUPPORTING DOCUMENTATION", { bold: true })
-  ws.mergeCells(1, 7, 3, 10)
-  setCell(ws, 1, 7, `DOCUMENT TITLE:\n${MFG_DOC.title}`, { bold: true })
-  ws.mergeCells(1, 11, 3, 14)
-  setCell(ws, 1, 11, `Document Number:\n${MFG_DOC.documentNumber}`, { bold: true })
+    ws.mergeCells(R(1), 1, R(3), 2)
+    ws.mergeCells(R(1), 3, R(3), 6)
+    setCell(ws, R(1), 3, "Document Type: Level 4\nSUPPORTING DOCUMENTATION", { bold: true })
+    ws.mergeCells(R(1), 7, R(3), 10)
+    setCell(ws, R(1), 7, `DOCUMENT TITLE:\n${MFG_DOC.title}`, { bold: true })
+    ws.mergeCells(R(1), 11, R(3), COLS)
+    setCell(ws, R(1), 11, `Document Number:\n${MFG_DOC.documentNumber}`, { bold: true })
 
-  ws.mergeCells(4, 1, 6, 2)
-  setCell(ws, 4, 1, "Co. No. 201401003259\n(1079333-K)")
-  ws.mergeCells(4, 3, 6, 10)
-  setCell(ws, 4, 3, "HEAD OF LOGISTICS AND WAREHOUSE\nBUBBLES O2 MARKETING SDN BHD (BOMSB)", { bold: true })
-  ws.mergeCells(4, 11, 4, 14)
-  ws.getCell(4, 11).value = { richText: [{ text: "Page: ", font: { name: FONT, size: 9, bold: true } }, { text: "1 of 1", font: { name: FONT, size: 9 } }] }
-  ws.mergeCells(5, 11, 5, 14)
-  ws.getCell(5, 11).value = { richText: [{ text: "Issue: ", font: { name: FONT, size: 9, bold: true } }, { text: MFG_DOC.issue, font: { name: FONT, size: 9 } }] }
-  ws.mergeCells(6, 11, 6, 14)
-  ws.getCell(6, 11).value = { richText: [{ text: "Date: ", font: { name: FONT, size: 9, bold: true } }, { text: MFG_DOC.date, font: { name: FONT, size: 9 } }] }
-  for (const r of [4, 5, 6]) ws.getCell(r, 11).alignment = { horizontal: "left", vertical: "middle", indent: 1 }
-
-  frame(ws, 1, 1, 3, 2)
-  frame(ws, 1, 3, 3, 6)
-  frame(ws, 1, 7, 3, 10)
-  frame(ws, 1, 11, 3, 14)
-  frame(ws, 4, 1, 6, 2)
-  frame(ws, 4, 3, 6, 10)
-  frame(ws, 4, 11, 6, 14)
-  for (const r of [4, 5]) ws.getCell(r, 11).border = { ...ws.getCell(r, 11).border, bottom: medium }
-  for (const r of [5, 6]) ws.getCell(r, 11).border = { ...ws.getCell(r, 11).border, top: medium }
-
-  if (logo) {
-    const id = wb.addImage({ base64: logo.base64, extension: logo.extension })
-    const { width, height } = fit(logo, 150, 38)
-    // Centre in A1:B3 (columns A+B wide, rows 1–3 at 16pt ≈ 21px each).
-    const blockW = colPx(widths[0]) + colPx(widths[1])
-    ws.addImage(id, {
-      tl: anchorAt(0, 0, (blockW - width) / 2, (64 - height) / 2),
-      ext: { width, height },
-      editAs: "oneCell",
+    ws.mergeCells(R(4), 1, R(6), 2)
+    setCell(ws, R(4), 1, "Co. No. 201401003259\n(1079333-K)")
+    ws.mergeCells(R(4), 3, R(6), 10)
+    setCell(ws, R(4), 3, "HEAD OF LOGISTICS AND WAREHOUSE\nBUBBLES O2 MARKETING SDN BHD (BOMSB)", { bold: true })
+    const metaLines: [string, string][] = [["Page: ", `${pageNo} of ${pageCount}`], ["Issue: ", MFG_DOC.issue], ["Date: ", MFG_DOC.date]]
+    metaLines.forEach(([label, value], i) => {
+      const rr = R(4 + i)
+      ws.mergeCells(rr, 11, rr, COLS)
+      const c = ws.getCell(rr, 11)
+      c.value = { richText: [{ text: label, font: { name: FONT, size: 9, bold: true } }, { text: value, font: { name: FONT, size: 9 } }] }
+      c.alignment = { horizontal: "left", vertical: "middle", indent: 1 }
     })
-  } else {
-    setCell(ws, 1, 1, "Bubbles O2", { bold: true, size: 14 })
-  }
 
-  // ── Title (rows 8–9) ──
-  ws.getRow(7).height = 8
-  ws.mergeCells(8, 1, 8, COLS)
-  setCell(ws, 8, 1, MFG_DOC.title, { bold: true, size: 13, underline: true })
-  ws.getRow(8).height = 22
-  ws.mergeCells(9, 1, 9, COLS)
-  setCell(ws, 9, 1, `MONTH: ${monthLabel}`, { bold: true, size: 10 })
-  ws.getRow(9).height = 16
-  ws.getRow(10).height = 8
+    frame(ws, R(1), 1, R(3), 2)
+    frame(ws, R(1), 3, R(3), 6)
+    frame(ws, R(1), 7, R(3), 10)
+    frame(ws, R(1), 11, R(3), COLS)
+    frame(ws, R(4), 1, R(6), 2)
+    frame(ws, R(4), 3, R(6), 10)
+    frame(ws, R(4), 11, R(6), COLS)
+    for (const n of [4, 5]) ws.getCell(R(n), 11).border = { ...ws.getCell(R(n), 11).border, bottom: medium }
+    for (const n of [5, 6]) ws.getCell(R(n), 11).border = { ...ws.getCell(R(n), 11).border, top: medium }
 
-  // ── Two-level table header (rows 11–12) ──
-  const H1 = 11
-  const H2 = 12
-  const single: [number, string][] = [[1, "DATE"], [2, "PRODUCT TYPE"], [3, "BATCH NO"], [4, "PRODUCTION DATE"], [13, "PREPARED BY"], [14, "VERIFIED BY"]]
-  for (const [c, label] of single) {
-    ws.mergeCells(H1, c, H2, c)
-    setCell(ws, H1, c, label, { bold: true, size: 8.5 })
-  }
-  const pairs: [number, string][] = [[5, "BALANCE IN WAREHOUSE"], [7, "TRANSFER IN"], [9, "TRANSFER OUT"], [11, "BALANCE CARRY FORWARD"]]
-  for (const [c, label] of pairs) {
-    ws.mergeCells(H1, c, H1, c + 1)
-    setCell(ws, H1, c, label, { bold: true, size: 8.5 })
-    setCell(ws, H2, c, "QTY (BOX)", { bold: true, size: 8 })
-    setCell(ws, H2, c + 1, "REMARK (PALLET)", { bold: true, size: 8 })
-  }
-  ws.getRow(H1).height = 26
-  ws.getRow(H2).height = 24
-  for (let r = H1; r <= H2; r++) {
-    for (let c = 1; c <= COLS; c++) {
-      const cell = ws.getCell(r, c)
-      cell.fill = HEAD_FILL
-      cell.border = {
-        top: r === H1 ? medium : thin,
-        bottom: r === H2 ? medium : thin,
-        left: c === 1 ? medium : thin,
-        right: c === COLS ? medium : thin,
+    if (logo && logoId !== null) {
+      const { width, height } = fit(logo, 150, 38)
+      // Centre in the logo block (columns A+B, three 16pt rows ≈ 64px).
+      const blockW = colPx(widths[0]) + colPx(widths[1])
+      ws.addImage(logoId, {
+        tl: anchorAt(0, R(1) - 1, (blockW - width) / 2, (64 - height) / 2),
+        ext: { width, height },
+        editAs: "oneCell",
+      })
+    } else {
+      setCell(ws, R(1), 1, "Bubbles O2", { bold: true, size: 14 })
+    }
+
+    ws.getRow(R(7)).height = 8
+    ws.mergeCells(R(8), 1, R(8), COLS)
+    setCell(ws, R(8), 1, MFG_DOC.title, { bold: true, size: 13, underline: true })
+    ws.getRow(R(8)).height = 22
+    ws.mergeCells(R(9), 1, R(9), COLS)
+    setCell(ws, R(9), 1, `MONTH: ${monthLabel}`, { bold: true, size: 10 })
+    ws.getRow(R(9)).height = 16
+    ws.getRow(R(10)).height = 8
+
+    const H1 = R(11)
+    const H2 = R(12)
+    const single: [number, string][] = [[1, "DATE"], [2, "PRODUCT TYPE"], [3, "BATCH NO"], [4, "PRODUCTION DATE"], [13, "PREPARED BY"]]
+    for (const [c, label] of single) {
+      ws.mergeCells(H1, c, H2, c)
+      setCell(ws, H1, c, label, { bold: true, size: 8.5 })
+    }
+    const pairs: [number, string][] = [[5, "BALANCE IN WAREHOUSE"], [7, "TRANSFER IN"], [9, "TRANSFER OUT"], [11, "BALANCE CARRY FORWARD"]]
+    for (const [c, label] of pairs) {
+      ws.mergeCells(H1, c, H1, c + 1)
+      setCell(ws, H1, c, label, { bold: true, size: 8.5 })
+      setCell(ws, H2, c, "QTY (BOX)", { bold: true, size: 8 })
+      setCell(ws, H2, c + 1, "REMARK (PALLET)", { bold: true, size: 8 })
+    }
+    ws.getRow(H1).height = 26
+    ws.getRow(H2).height = 24
+    for (let rr = H1; rr <= H2; rr++) {
+      for (let c = 1; c <= COLS; c++) {
+        const cell = ws.getCell(rr, c)
+        cell.fill = HEAD_FILL
+        cell.border = {
+          top: rr === H1 ? medium : thin,
+          bottom: rr === H2 ? medium : thin,
+          left: c === 1 ? medium : thin,
+          right: c === COLS ? medium : thin,
+        }
       }
     }
   }
-
-  // ── Data rows ──
-  const ROW_H = 18 // points
-  const sigId = signature ? wb.addImage({ base64: signature.base64, extension: signature.extension }) : null
-  const sigSize = signature ? fit(signature, 70, 16) : null
-  let r = H2 + 1
 
   const styleRow = (rowNum: number, groupStart: boolean, groupCont: boolean) => {
     for (let c = 1; c <= COLS; c++) {
@@ -237,22 +239,28 @@ export async function exportMonthlyFinishedGoodsExcel(opts: {
     }
   }
 
-  if (groups.length === 0) {
-    ws.mergeCells(r, 1, r, COLS)
-    const cell = setCell(ws, r, 1, "No data for this month.", {})
-    cell.font = { name: FONT, size: 9, italic: true, color: { argb: "FF6B7280" } }
-    styleRow(r, true, false)
-    ws.getRow(r).height = 22
-    r++
-  }
+  const pages = paginateMfg(groups, ROWS_PER_PAGE, VERIFY_RESERVE)
+  let r = 1
 
-  for (const group of groups) {
-    group.rows.forEach((row, i) => {
+  pages.forEach((page, p) => {
+    writePageHeader(r, p + 1, pages.length)
+    r += HEADER_ROWS
+
+    if (page.isLast && groups.length === 0) {
+      ws.mergeCells(r, 1, r, COLS)
+      const cell = setCell(ws, r, 1, "No data for this month.", {})
+      cell.font = { name: FONT, size: 9, italic: true, color: { argb: "FF6B7280" } }
+      styleRow(r, true, false)
+      ws.getRow(r).height = ROW_H
+      r++
+    }
+
+    page.lines.forEach(({ row, group, groupStart, showLead }, i) => {
       const q = mfgRowQuantities(row)
-      const first = i === 0
-      if (first) {
-        setCell(ws, r, 1, group.date, { bold: true, v: "top" })
-        setCell(ws, r, 2, mfgSkuLabel(group.sku), { bold: true, v: "top" })
+      if (showLead) {
+        // Restated on the first row of every page, so a group that runs over a page break keeps its date.
+        setCell(ws, r, 1, group.date, { bold: true })
+        setCell(ws, r, 2, mfgSkuLabel(group.sku), { bold: true })
       }
       setCell(ws, r, 3, row.batchNumber, { bold: true })
       setCell(ws, r, 4, row.productionDate)
@@ -262,42 +270,65 @@ export async function exportMonthlyFinishedGoodsExcel(opts: {
         if (typeof v === "number") cell.numFmt = "#,##0"
       }
       setCell(ws, r, 13, row.preparedBy && row.preparedBy !== "-" ? row.preparedBy : "-")
-      if (sigId !== null && sigSize) {
-        // Centre in the VERIFIED BY cell (row height 18pt = 24px).
-        ws.addImage(sigId, {
-          tl: anchorAt(13, r - 1, (colPx(widths[13]) - sigSize.width) / 2, (24 - sigSize.height) / 2),
-          ext: sigSize,
-          editAs: "oneCell",
-        })
-      }
-      styleRow(r, first, !first)
+      styleRow(r, groupStart, !groupStart && i > 0)
       ws.getRow(r).height = ROW_H
       r++
     })
-  }
 
-  // Blank rows for hand entries, like the paper form.
-  for (let i = 0; i < MFG_BLANK_ROWS; i++) {
-    styleRow(r, i === 0, false)
-    ws.getRow(r).height = ROW_H
-    r++
-  }
-  // Close the table with a thick bottom rule.
-  for (let c = 1; c <= COLS; c++) {
-    const cell = ws.getCell(r - 1, c)
-    cell.border = { ...cell.border, bottom: medium }
-  }
+    // Blank rows for hand entries, like the paper form (last page only).
+    for (let i = 0; i < page.blankRows; i++) {
+      styleRow(r, i === 0, false)
+      ws.getRow(r).height = ROW_H
+      r++
+    }
+    // Close this page's table with a thick bottom rule.
+    for (let c = 1; c <= COLS; c++) {
+      const cell = ws.getCell(r - 1, c)
+      cell.border = { ...cell.border, bottom: medium }
+    }
 
-  // ── Print setup: A4 landscape, one page wide, header repeats on every page ──
+    if (page.isLast) {
+      // One Verified By block at the bottom: label, signature, line, name.
+      ws.getRow(r).height = 10
+      r++
+      const c1 = 11
+      ws.mergeCells(r, c1, r, COLS)
+      setCell(ws, r, c1, "VERIFIED BY:", { bold: true, h: "left" })
+      ws.getRow(r).height = 14
+      r++
+      ws.mergeCells(r, c1, r, COLS)
+      ws.getRow(r).height = 36
+      if (signature) {
+        const sigId = wb.addImage({ base64: signature.base64, extension: signature.extension })
+        const blockW = colPx(widths[10]) + colPx(widths[11]) + colPx(widths[12])
+        const size = fit(signature, 150, 42)
+        ws.addImage(sigId, {
+          tl: anchorAt(c1 - 1, r - 1, (blockW - size.width) / 2, (48 - size.height) / 2),
+          ext: size,
+          editAs: "oneCell",
+        })
+      }
+      r++
+      ws.mergeCells(r, c1, r, COLS)
+      setCell(ws, r, c1, (verifierName || "").toUpperCase(), { bold: true })
+      for (let c = c1; c <= COLS; c++) ws.getCell(r, c).border = { top: thin }
+      ws.getRow(r).height = 16
+      r++
+    } else {
+      ws.getRow(r - 1).addPageBreak()
+    }
+  })
+
+  // ── Print setup: A4 landscape at a fixed scale (Fit-To would ignore the page breaks above) ──
+  const contentPx = widths.reduce((sum, w) => sum + colPx(w), 0)
+  const printablePx = (11.69 - 0.6) * 96
   ws.pageSetup = {
     paperSize: 9,
     orientation: "landscape",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
+    fitToPage: false,
+    scale: Math.max(50, Math.min(100, Math.floor((printablePx / contentPx) * 100) - 2)),
     horizontalCentered: true,
-    printArea: `A1:N${r - 1}`,
-    printTitlesRow: `1:${H2}`,
+    printArea: `A1:M${r - 1}`,
     margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.25 },
   }
   ws.headerFooter = {

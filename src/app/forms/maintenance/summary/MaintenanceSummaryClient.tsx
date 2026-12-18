@@ -188,6 +188,7 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
   ],
   "pmir": [
     { key: "time", label: "Time", type: "text" },
+    { key: "line", label: "Line", type: "text" },
     { key: "checkedBy", label: "Checked By", type: "staff" },
   ],
   "pmr": [

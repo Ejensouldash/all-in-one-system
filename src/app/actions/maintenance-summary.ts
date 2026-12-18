@@ -530,6 +530,7 @@ const SUMMARY_UPDATE_CONFIGS: Record<string, SummaryModelUpdateConfig> = {
   pmir: {
     delegate: () => prisma.maintenancePreventiveInspection as unknown as ReturnType<SummaryModelUpdateConfig["delegate"]>,
     stringFields: ["time"],
+    nullableStringFields: ["line"],
     staffFields: ["checkedBy"],
     revalidatePaths: ["/forms/maintenance/pmir", "/forms/maintenance/reports/pmir"],
   },

@@ -25,7 +25,7 @@ const MACHINE_KEYS = [
   { key: "threeInOne", label: "3 IN 1 MACHINE" },
   { key: "blower", label: "BLOWER MACHINE" },
   { key: "label", label: "LABEL MACHINE" },
-  { key: "printer", label: "PRINTER MACHINE" },
+  { key: "laser", label: "LASER MACHINE" },
   { key: "weighing", label: "WEIGHING MACHINE" },
   { key: "sealer", label: "SEALER MACHINE" },
   { key: "roboticArm", label: "ROBOTIC ARM MACHINE" },
@@ -39,6 +39,8 @@ const MACHINE_KEYS = [
   { key: "rawTank", label: "RAW TANK" },
   { key: "filteredTank", label: "FILTERED TANK" },
   { key: "well", label: "WELL" },
+  { key: "rinsing", label: "UV MACHINE RINSING" },
+  { key: "filling", label: "UV MACHINE FILLING" },
 ]
 
 export function MaintenancePMIRReportClient({
@@ -261,6 +263,7 @@ export function MaintenancePMIRReportClient({
                 <tr className="bg-gray-200 print:bg-gray-200">
                   <th rowSpan={2} className="border border-black p-0.5 w-9 align-middle text-[8px] font-bold">DATE</th>
                   <th rowSpan={2} className="border border-black p-0.5 w-8 align-middle text-[8px] font-bold">TIME</th>
+                  <th rowSpan={2} className="border border-black p-0.5 w-8 align-middle text-[8px] font-bold">LINE</th>
                   <th colSpan={MACHINE_KEYS.length} className="border border-black p-0.5 text-[8.5px] font-bold">MAINTENANCE ACTIVITY</th>
                   <th colSpan={2} className="border border-black p-0.5 text-[8.5px] font-bold">VERIFICATION</th>
                 </tr>
@@ -285,16 +288,20 @@ export function MaintenancePMIRReportClient({
                 </tr>
               </thead>
               <tbody>
-                {records.map((record, index) => (
+                {records.map((record) => (
                   <tr key={record.id} className="h-7">
                     <td className="border border-black p-0.5 font-bold text-[7.5px]"><GmpRowEditButton formType="pmir" id={record.id} className="mr-0.5" />{formatSignatureDate(record.date)}</td>
                     <td className="border border-black p-0.5 font-bold text-[7.5px]">{record.time}</td>
+                    <td className="border border-black p-0.5 font-bold text-[7.5px]">{record.line || "\u00A0"}</td>
                     
-                    {MACHINE_KEYS.map((m, i) => (
-                      <td key={i} className="border border-black p-0.5 font-black text-gray-800 text-[9px]">
-                        {record[m.key] ? "✓" : "\u00A0"}
-                      </td>
-                    ))}
+                    {MACHINE_KEYS.map((m, i) => {
+                      const isChecked = m.key === "laser" ? Boolean(record.laser || record.printer) : Boolean(record[m.key])
+                      return (
+                        <td key={i} className="border border-black p-0.5 font-black text-gray-800 text-[9px]">
+                          {isChecked ? "✓" : "\u00A0"}
+                        </td>
+                      )
+                    })}
 
                     <td className="border border-black p-0 relative min-w-[34px]">
                       {record.performedSignature && (
@@ -322,6 +329,7 @@ export function MaintenancePMIRReportClient({
                 {/* Fill empty rows to make it look like a full page if there are few records */}
                 {Array.from({ length: Math.max(0, 15 - records.length) }).map((_, idx) => (
                   <tr key={`empty-${idx}`} className="h-7">
+                    <td className="border border-black p-0.5">&nbsp;</td>
                     <td className="border border-black p-0.5">&nbsp;</td>
                     <td className="border border-black p-0.5">&nbsp;</td>
                     {MACHINE_KEYS.map((_, i) => <td key={i} className="border border-black p-0.5">&nbsp;</td>)}

@@ -143,7 +143,7 @@ const PMIR_MACHINES = [
   { key: "threeInOne", label: "3 In 1" },
   { key: "blower", label: "Blower" },
   { key: "label", label: "Label" },
-  { key: "printer", label: "Printer" },
+  { key: "laser", label: "Laser Machine" },
   { key: "weighing", label: "Weighing" },
   { key: "sealer", label: "Sealer" },
   { key: "roboticArm", label: "Robotic Arm" },
@@ -157,6 +157,8 @@ const PMIR_MACHINES = [
   { key: "rawTank", label: "Raw Tank" },
   { key: "filteredTank", label: "Filt. Tank" },
   { key: "well", label: "Well" },
+  { key: "rinsing", label: "UV Rinsing" },
+  { key: "filling", label: "UV Filling" },
 ]
 
 export async function buildPMIRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
@@ -169,14 +171,17 @@ export async function buildPMIRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilt
   const rows = records.map((r: any) => [
     fmtDate(r.date),
     r.time,
-    ...PMIR_MACHINES.map((m) => fmtCheck(r[m.key])),
+    r.line || "-",
+    ...PMIR_MACHINES.map((m) =>
+      m.key === "laser" ? fmtCheck(Boolean(r.laser || r.printer)) : fmtCheck(r[m.key])
+    ),
     r.checkedBy,
     normalizePmirMrVerifier(r.verifiedBy) || (r.verifiedSignature ? "Firdaus" : "-"),
   ])
 
   const sheetName = sanitizeSheetName("SGMP-03 PMIR", wb)
   const ws = wb.addWorksheet(sheetName)
-  const headers = ["Date", "Time", ...PMIR_MACHINES.map((m) => m.label), "Checked By", "Verified By"]
+  const headers = ["Date", "Time", "Line", ...PMIR_MACHINES.map((m) => m.label), "Checked By", "Verified By"]
   const tableStart = addOfficialGmpHeader(
     wb,
     ws,
@@ -194,11 +199,12 @@ export async function buildPMIRSheet(wb: ExcelJS.Workbook, filter: GmpExportFilt
   const dataStart = addTableHeaders(ws, tableStart, headers, [
     { label: "Date", rowSpan: 2 },
     { label: "Time", rowSpan: 2 },
+    { label: "Line", rowSpan: 2 },
     { label: "MAINTENANCE ACTIVITY", colSpan: PMIR_MACHINES.length },
     { label: "VERIFICATION", colSpan: 2 },
   ])
   addTableRows(ws, dataStart, headers.length, rows)
-  finalizeGmpSheet(ws, [12, 9, ...Array(PMIR_MACHINES.length).fill(8.5), 16, 14], dataStart - 1, true)
+  finalizeGmpSheet(ws, [12, 9, 10, ...Array(PMIR_MACHINES.length).fill(8.5), 16, 14], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
 

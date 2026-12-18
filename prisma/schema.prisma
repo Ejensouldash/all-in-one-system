@@ -2090,12 +2090,15 @@ model MaintenancePreventiveInspection {
   id   String   @id @default(uuid())
   date DateTime
   time String
+  line String?
 
   autoScrambler  Boolean @default(false)
   threeInOne     Boolean @default(false)
   blower         Boolean @default(false)
   label          Boolean @default(false)
+  /** Legacy column retained for historical records; replaced by `laser` (Laser Machine). */
   printer        Boolean @default(false)
+  laser          Boolean @default(false)
   steamGenerator Boolean @default(false)
   weighing       Boolean @default(false)
   sealer         Boolean @default(false)
@@ -2110,6 +2113,8 @@ model MaintenancePreventiveInspection {
   rawTank        Boolean @default(false)
   filteredTank   Boolean @default(false)
   well           Boolean @default(false)
+  rinsing        Boolean @default(false)
+  filling        Boolean @default(false)
 
   checkedBy          String
   performedSignature String?

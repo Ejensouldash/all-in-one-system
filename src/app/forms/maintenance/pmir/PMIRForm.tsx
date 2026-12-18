@@ -16,7 +16,7 @@ const MACHINE_KEYS = [
   { key: "threeInOne", label: "3 In 1 Machine" },
   { key: "blower", label: "Blower Machine" },
   { key: "label", label: "Label Machine" },
-  { key: "printer", label: "Printer Machine" },
+  { key: "laser", label: "Laser Machine" },
   { key: "weighing", label: "Weighing Machine" },
   { key: "sealer", label: "Sealer Machine" },
   { key: "roboticArm", label: "Robotic Arm Machine" },
@@ -30,11 +30,14 @@ const MACHINE_KEYS = [
   { key: "rawTank", label: "Raw Tank" },
   { key: "filteredTank", label: "Filtered Tank" },
   { key: "well", label: "Well" },
+  { key: "rinsing", label: "UV Machine Rinsing" },
+  { key: "filling", label: "UV Machine Filling" },
 ]
 
 export function PMIRForm({ userName }: { userName: string }) {
   const [date, setDate] = useState(new Date().toISOString().split("T")[0])
   const [time, setTime] = useState("")
+  const [line, setLine] = useState("")
   const [checks, setChecks] = useState<Record<string, boolean>>({})
   
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -50,11 +53,16 @@ export function PMIRForm({ userName }: { userName: string }) {
   }
 
   const draft = useMaintenanceDraft("pmir", {
-    values: () => ({ date, time, checks, checkedBy, verifiedBy }),
+    values: () => ({ date, time, line, checks, checkedBy, verifiedBy }),
     apply: (v) => {
       setDate(v.date)
       setTime(v.time)
-      setChecks(v.checks)
+      setLine(v.line || "")
+      const restoredChecks = { ...(v.checks || {}) }
+      if (restoredChecks.printer && !restoredChecks.laser) {
+        restoredChecks.laser = true
+      }
+      setChecks(restoredChecks)
       setCheckedBy(v.checkedBy || "")
       setVerifiedBy(v.verifiedBy || "")
     },
@@ -77,9 +85,10 @@ export function PMIRForm({ userName }: { userName: string }) {
     setIsSubmitting(true)
     setError("")
 
-    const data: any = {
+    const data: Record<string, unknown> = {
       date: new Date(date),
       time,
+      line: line.trim() || undefined,
       checkedBy: checkedBy,
       performedSignature: signature,
       verifiedBy: verifiedBy || undefined,
@@ -146,7 +155,7 @@ export function PMIRForm({ userName }: { userName: string }) {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <div className="space-y-2">
               <label className="text-xs font-black uppercase tracking-wider text-gray-500">Date</label>
               <input
@@ -165,6 +174,16 @@ export function PMIRForm({ userName }: { userName: string }) {
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-black uppercase tracking-wider text-gray-500">Line</label>
+              <input
+                type="text"
+                value={line}
+                onChange={(e) => setLine(e.target.value)}
+                placeholder="e.g. Line 1 / 800ML"
+                className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-900 font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all placeholder:font-normal placeholder:text-gray-400"
               />
             </div>
             <div className="space-y-2">

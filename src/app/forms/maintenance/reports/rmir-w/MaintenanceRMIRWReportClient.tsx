@@ -366,11 +366,11 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                     </tr>
                     <tr>
                       <td className="border border-black px-2 py-0.5 font-semibold">Rev No</td>
-                      <td className="border border-black px-2 py-0.5">: 1</td>
+                      <td className="border border-black px-2 py-0.5">: 2</td>
                     </tr>
                     <tr>
                       <td className="border border-black px-2 py-0.5 font-semibold">Effective date</td>
-                      <td className="border border-black px-2 py-0.5">: 1/4/2023</td>
+                      <td className="border border-black px-2 py-0.5">: 1/12/2026</td>
                     </tr>
                   </tbody>
                 </table>

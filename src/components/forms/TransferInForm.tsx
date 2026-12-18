@@ -1,12 +1,22 @@
 "use client"
 
 import { useForm, useFieldArray } from "react-hook-form"
-import { Plus, Trash2, Save, ArrowLeft, Truck, Loader2, QrCode, CheckCircle2, AlertTriangle } from "lucide-react"
+import { Plus, Trash2, Save, ArrowLeft, Truck, Loader2, QrCode, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react"
 import Link from "next/link"
-import { createTransferIn } from "@/app/actions/transferIn"
-import { useRef, useState } from "react"
+import { getTransferInBatchStock } from "@/app/actions/transferIn"
+import { useMemo, useRef, useState } from "react"
 import { QRScannerModal } from "@/components/forms/QRScannerModal"
 import { isKbpBatchNo } from "@/lib/kbp/batchNumber"
+import {
+  TRANSFER_IN_STOCK_OUT_FROM,
+  batchOptionsForCategory,
+  checkTransferInBatches,
+  describeBatchIssue,
+  drmBatchNoForTransferItem,
+  isStockOutCategory,
+  stockOutSkuOfRow,
+  type TransferInBatchOption,
+} from "@/lib/warehouse/transferInBatchRules"
 
 const MULTIPLIERS = {
   BOTTLE_800: [225],
@@ -61,8 +71,38 @@ const shiftForTime = (time: string) => {
   return hour >= PM_FROM_HOUR || hour < AM_FROM_HOUR ? "PM" : "AM"
 }
 
-export function TransferInForm({ userName, initialData }: { userName: string, initialData?: any }) {
+const fmtQty = (n: number) => n.toLocaleString("en-MY")
+
+export function TransferInForm({
+  userName,
+  initialData,
+  batchOptions: initialBatchOptions = [],
+}: {
+  userName: string
+  initialData?: any
+  /** Box/label batches in live warehouse stock, oldest first (see transferInBatchCheck.ts). */
+  batchOptions?: TransferInBatchOption[]
+}) {
   const isEditing = !!initialData;
+  const [batchOptions, setBatchOptions] = useState<TransferInBatchOption[]>(initialBatchOptions)
+  const [isLoadingStock, setIsLoadingStock] = useState(false)
+  const reloadBatchStock = async () => {
+    setIsLoadingStock(true)
+    try {
+      const res = await getTransferInBatchStock(initialData?.id)
+      if (res.success) setBatchOptions(res.data)
+      else alert(`Gagal muat stok warehouse: ${res.error}`)
+    } finally {
+      setIsLoadingStock(false)
+    }
+  }
+  // An edited box/label row whose batch the warehouse does not hold opens as a typed batch, so its
+  // value stays on screen; saving it still needs a reason.
+  const initialOptionKeys = new Set(initialBatchOptions.map(o => o.key))
+  const openAsManual = (item: any) => {
+    const sku = stockOutSkuOfRow(item.category, item.mult, item.batchNo)
+    return !!sku && !initialOptionKeys.has(`${sku}|${drmBatchNoForTransferItem(item.batchNo, item.category)}`)
+  }
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   // Once the clerk picks a shift by hand, stop second-guessing them.
   const shiftPickedByHand = useRef(isEditing);
@@ -71,11 +111,14 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
     defaultValues: initialData ? {
       ...initialData,
       receiveDate: new Date(initialData.receiveDate).toISOString().split('T')[0],
+      batchOverrideReason: "",
       items: initialData.items.map((item: any) => ({
         ...item,
-        weight: 0 // Optional: reset weight since we only save bags and mult in DB
+        weight: 0, // Optional: reset weight since we only save bags and mult in DB
+        batchOverride: openAsManual(item),
       }))
     } : {
+      batchOverrideReason: "",
       receiveDate: new Date().toISOString().split('T')[0],
       receiveTime: defaultReceiveTime,
       shift: shiftForTime(defaultReceiveTime),
@@ -91,6 +134,27 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
   const { fields, append, remove } = useFieldArray({ control, name: "items" })
   const watchItems = watch("items")
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Since the cutover a box/label row is a stock out on the batch it names, so it picks a batch the
+  // warehouse holds. Typing one by hand is the explicit fallback, with a reason.
+  const watchReceiveDate: string = watch("receiveDate") || ""
+  const stockOutActive = watchReceiveDate >= TRANSFER_IN_STOCK_OUT_FROM
+  const watchOverrideReason: string = watch("batchOverrideReason") || ""
+  const batchCheck = useMemo(
+    () => (stockOutActive ? checkTransferInBatches(watchItems || [], batchOptions) : { issues: [], overrides: [] }),
+    // watchItems is a fresh array on every change, so a JSON key keeps this from going stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stockOutActive, batchOptions, JSON.stringify(watchItems)]
+  )
+  const rowIssue = (index: number) => batchCheck.issues.find(i => i.rows.includes(index))
+  const rowOverride = (index: number) => batchCheck.overrides.find(i => i.rows.includes(index))
+  /** Total booked on a batch across every row of this form. */
+  const bookedOnKey = (key: string) =>
+    (watchItems || []).reduce((sum: number, item: any) => {
+      const sku = stockOutSkuOfRow(item.category, item.mult, item.batchNo)
+      if (!sku || `${sku}|${drmBatchNoForTransferItem(item.batchNo, item.category)}` !== key) return sum
+      return sum + (Number(item.bags) || 0)
+    }, 0)
 
   const handleQRScan = (decodedText: string) => {
     let scannedBatch = ""
@@ -345,6 +409,20 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
        }
     }
 
+    if (stockOutActive) {
+      const check = checkTransferInBatches(data.items, batchOptions)
+      if (check.issues.length > 0) {
+        return showErrorAndScroll(
+          `item-${check.issues[0].rows[0]}-batchNo`,
+          `Batch kotak/label tiada stok yang cukup:\n\n${check.issues.map(describeBatchIssue).join("\n")}\n\n` +
+            `Pilih batch lain dari senarai stok, atau klik "Taip manual" dan isi sebab.`
+        )
+      }
+      if (check.overrides.length > 0 && !(data.batchOverrideReason || "").trim()) {
+        return showErrorAndScroll('field-batchOverrideReason', 'Sila isi sebab untuk batch yang ditaip manual.')
+      }
+    }
+
     setIsSubmitting(true)
     
     const isBoxSubmission = data.items.some((item: any) => (item.category || "").includes("BOX"));
@@ -404,6 +482,8 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
       } else {
         alert(`Failed to save: ${result.error}`)
         setIsSubmitting(false)
+        // Stock moved since the page loaded: show the batches as they stand now.
+        if ((result as any).batchIssues) reloadBatchStock()
       }
     } catch (err: any) {
       alert(`Error: ${err.message}`)
@@ -599,6 +679,15 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
 
                 const categoryReg = register(`items.${index}.category`)
 
+                const usesPicker = stockOutActive && isStockOutCategory(cat)
+                const isManual = !!watchItems[index]?.batchOverride
+                const catIsLabel = cat.toUpperCase() === "LABEL"
+                const rowOptions = usesPicker ? batchOptionsForCategory(batchOptions, cat) : []
+                const currentBatch: string = watchItems[index]?.batchNo || ""
+                const pickedOption = rowOptions.find(o => o.batchNo === currentBatch)
+                const issue = usesPicker ? rowIssue(index) : undefined
+                const override = usesPicker ? rowOverride(index) : undefined
+
                 return (
                   <div key={field.id} className="flex flex-col md:flex-row md:items-center border-b-[3px] md:border-b-2 border-gray-200 p-5 md:p-2 gap-4 md:gap-2 relative">
                     
@@ -625,6 +714,13 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
                           if (newCat === "MACHINE STRETCH FILM") newMult = MULTIPLIERS.MACHINE_STRETCH_FILM[0];
                           if (newCat.includes("LABEL")) newMult = MULTIPLIERS.LABEL[0];
                           setValue(`items.${index}.mult`, newMult);
+                          // A picked batch belongs to its category; carry it over only if the new one stocks it.
+                          if (stockOutActive && isStockOutCategory(newCat) && !watchItems[index]?.batchOverride) {
+                            const current = watchItems[index]?.batchNo || ""
+                            if (current && !batchOptionsForCategory(batchOptions, newCat).some(o => o.batchNo === current)) {
+                              setValue(`items.${index}.batchNo`, "", { shouldDirty: true });
+                            }
+                          }
                         }}
                         className="w-full p-3 md:p-2 border-2 border-gray-300 bg-white font-bold outline-none focus:border-black uppercase text-sm"
                       >
@@ -654,20 +750,94 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
                           </span>
                         )}
                       </div>
-                      <input
-                        type="text"
-                        placeholder={needsBatchMask(cat) ? "xxxxxx-xx / BM1-425-xxxxxx-xx" : "Batch No"}
-                        {...register(`items.${index}.batchNo`)}
-                        onChange={(e) => {
-                          const val = normaliseBatchNo(e.target.value, cat);
-                          setValue(`items.${index}.batchNo`, val, { shouldValidate: true, shouldDirty: true });
-                        }}
-                        // 17 fits a KBP batch (BM1-425-032126-01). Digit-only input is
-                        // still capped at 9 by maskBatchNo itself, so the legacy format
-                        // behaves exactly as before.
-                        maxLength={needsBatchMask(cat) ? 17 : undefined}
-                        className="w-full p-3 md:p-2 border-2 border-gray-300 bg-white font-bold outline-none focus:border-black uppercase text-sm" 
-                      />
+                      {usesPicker && !isManual ? (
+                        <>
+                          <input type="hidden" {...register(`items.${index}.batchNo`)} />
+                          <select
+                            value={currentBatch}
+                            onChange={(e) => setValue(`items.${index}.batchNo`, e.target.value, { shouldValidate: true, shouldDirty: true })}
+                            className={`w-full rounded-lg border bg-white px-3 py-2.5 md:py-2 text-sm font-medium text-gray-900 outline-none transition focus:ring-2 ${
+                              issue ? "border-red-300 focus:border-red-400 focus:ring-red-500/20" : "border-gray-200 focus:border-emerald-500 focus:ring-emerald-500/20"
+                            }`}
+                          >
+                            <option value="">{rowOptions.length > 0 ? "Pilih batch dari stok…" : "Tiada stok warehouse"}</option>
+                            {currentBatch && !pickedOption && (
+                              <option value={currentBatch}>{currentBatch} (tiada stok)</option>
+                            )}
+                            {rowOptions.map((o, i) => (
+                              <option key={o.key} value={o.batchNo}>
+                                {o.batchNo} · baki {fmtQty(o.available)} {o.unit.toLowerCase()}
+                                {catIsLabel ? ` · ${o.label}` : ""}
+                                {i === 0 ? " · paling lama" : ""}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            {issue ? (
+                              <span className="inline-flex items-start gap-1 text-[11px] font-medium leading-snug text-red-600">
+                                <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                                {issue.reason === "NO_STOCK"
+                                  ? "Batch ini tiada stok dalam warehouse"
+                                  : `Melebihi baki: ${fmtQty(issue.qty)} diminta, ada ${fmtQty(issue.available)}`}
+                              </span>
+                            ) : pickedOption ? (
+                              <span className="text-[11px] font-medium text-gray-500">
+                                Baki selepas ini: <span className="font-semibold text-gray-700">{fmtQty(pickedOption.available - bookedOnKey(pickedOption.key))}</span> {pickedOption.unit.toLowerCase()}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-gray-400">Batch ikut DO supplier yang warehouse terima</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setValue(`items.${index}.batchOverride`, true, { shouldDirty: true })}
+                              className="text-[11px] font-semibold text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline"
+                            >
+                              Taip manual
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            type="text"
+                            placeholder={needsBatchMask(cat) ? "xxxxxx-xx / BM1-425-xxxxxx-xx" : "Batch No"}
+                            {...register(`items.${index}.batchNo`)}
+                            onChange={(e) => {
+                              const val = normaliseBatchNo(e.target.value, cat);
+                              setValue(`items.${index}.batchNo`, val, { shouldValidate: true, shouldDirty: true });
+                            }}
+                            // 17 fits a KBP batch (BM1-425-032126-01). Digit-only input is
+                            // still capped at 9 by maskBatchNo itself, so the legacy format
+                            // behaves exactly as before.
+                            maxLength={needsBatchMask(cat) ? 17 : undefined}
+                            className={usesPicker
+                              ? "w-full rounded-lg border border-amber-300 bg-amber-50/40 px-3 py-2.5 md:py-2 text-sm font-medium uppercase text-gray-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                              : "w-full p-3 md:p-2 border-2 border-gray-300 bg-white font-bold outline-none focus:border-black uppercase text-sm"}
+                          />
+                          {usesPicker && (
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                                <AlertTriangle className="h-3 w-3" />
+                                {override
+                                  ? override.reason === "NO_STOCK" ? "Manual · tiada stok warehouse" : `Manual · baki hanya ${fmtQty(override.available)}`
+                                  : "Manual · stok diperiksa"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setValue(`items.${index}.batchOverride`, false, { shouldDirty: true })
+                                  if (!rowOptions.some(o => o.batchNo === currentBatch)) {
+                                    setValue(`items.${index}.batchNo`, "", { shouldDirty: true })
+                                  }
+                                }}
+                                className="text-[11px] font-semibold text-emerald-700 underline-offset-2 hover:underline"
+                              >
+                                Guna senarai stok
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                       {Array.isArray(watchItems[index]?.scannedBags) && watchItems[index].scannedBags.length > 0 && (
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                           <span className="text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
@@ -724,6 +894,60 @@ export function TransferInForm({ userName, initialData }: { userName: string, in
               })}
             </div>
           </div>
+          {stockOutActive && (watchItems || []).some((item: any) => isStockOutCategory(item.category)) && (
+            <div className="space-y-3 border-t border-gray-200 bg-gray-50/60 p-4 sm:p-5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-gray-500">
+                  Kotak & label ditolak dari stok warehouse ikut batch yang dipilih. Senarai batch di atas ialah baki semasa, batch paling lama dahulu.
+                </p>
+                <button
+                  type="button"
+                  onClick={reloadBatchStock}
+                  disabled={isLoadingStock}
+                  className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50 disabled:opacity-50 sm:self-auto"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isLoadingStock ? "animate-spin" : ""}`} />
+                  Muat semula stok
+                </button>
+              </div>
+
+              {batchCheck.issues.length > 0 && (
+                <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-red-800">
+                    <AlertTriangle className="h-4 w-4" /> Tidak boleh simpan: stok batch tidak cukup
+                  </p>
+                  <ul className="mt-2 space-y-1 text-xs text-red-700">
+                    {batchCheck.issues.map(i => <li key={i.key}>• {describeBatchIssue(i)}</li>)}
+                  </ul>
+                  <p className="mt-2 text-xs text-red-600">Pilih batch lain, kurangkan kuantiti, atau klik &quot;Taip manual&quot; jika DO supplier belum dikunci masuk oleh warehouse.</p>
+                </div>
+              )}
+
+              {batchCheck.overrides.length > 0 && (
+                <div id="field-batchOverrideReason" className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+                    <AlertTriangle className="h-4 w-4" /> Batch ditaip manual tanpa stok warehouse
+                  </p>
+                  <ul className="mt-2 space-y-1 text-xs text-amber-800">
+                    {batchCheck.overrides.map(i => <li key={i.key}>• {describeBatchIssue(i)}</li>)}
+                  </ul>
+                  <p className="mt-2 text-xs text-amber-700">
+                    Batch ini akan jadi negatif dalam stok warehouse sehingga warehouse kunci masuk DO supplier untuknya. Sebab akan direkod dalam audit log.
+                  </p>
+                  <label className="mt-3 block text-xs font-semibold text-amber-900">Sebab (wajib)</label>
+                  <textarea
+                    {...register("batchOverrideReason")}
+                    rows={2}
+                    placeholder="Contoh: DO supplier 17/12 belum dikunci masuk dalam Daily Raw Material"
+                    className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 outline-none transition focus:ring-2 focus:ring-amber-500/20 ${
+                      watchOverrideReason.trim() ? "border-amber-200 focus:border-amber-400" : "border-amber-400 focus:border-amber-500"
+                    }`}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="bg-emerald-50 p-4 sm:p-6 border-t-2 border-emerald-200 flex flex-col sm:flex-row justify-end items-center gap-4 sm:gap-6">
             <div className="text-emerald-900 font-bold uppercase tracking-widest text-sm text-center sm:text-right w-full sm:w-auto">
               Total Incoming:

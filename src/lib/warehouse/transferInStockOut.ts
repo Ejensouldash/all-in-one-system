@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/prisma"
 import { isSystemTransfer } from "./systemDo"
 import { resolveRawMaterialSkuFromTransferItem } from "./rawMaterialSkus"
-import { normaliseBatchNo } from "./batchFormat"
+import {
+  TRANSFER_IN_STOCK_OUT_FROM,
+  isTransferInStockOutSku,
+  isStockOutReceiveDate,
+  drmBatchNoForTransferItem,
+} from "./transferInBatchRules"
 
 /**
  * Transfer In (carton box and label) as the warehouse's QUANTITY STOCK OUT.
@@ -19,32 +24,13 @@ import { normaliseBatchNo } from "./batchFormat"
  * batch. Until then it is pending, and live stock already subtracts it.
  */
 
-/** SKUs whose Transfer In is a stock out from the warehouse. Add a key here to extend it. */
-export const TRANSFER_IN_STOCK_OUT_SKUS: readonly string[] = [
-  "BOX 425x6",
-  "BOX 425x24",
-  "BOX 800x12",
-  "BOX 800x20",
-  "LABEL 425ml",
-  "LABEL 800ml",
-]
-
-/**
- * Go-live: Transfer Ins received before this day stay as they were (no stock out). The warehouse
- * takes a box stock count on its first DRM form from this day. Recomputing from August was tried in
- * a dry run and rejected: months of box/label Transfer In for batches never stocked in on DRM, plus August
- * reports that already typed the same stock out by hand, would have double counted.
- */
-export const TRANSFER_IN_STOCK_OUT_FROM = "2026-12-17"
-
-export function isTransferInStockOutSku(sku: string): boolean {
-  return TRANSFER_IN_STOCK_OUT_SKUS.includes(sku)
-}
-
-/** Whether a Transfer In received on this day falls inside the stock-out rule. */
-export function isStockOutReceiveDate(receiveDate: Date): boolean {
-  return receiveDate >= new Date(`${TRANSFER_IN_STOCK_OUT_FROM}T00:00:00.000Z`)
-}
+export {
+  TRANSFER_IN_STOCK_OUT_SKUS,
+  TRANSFER_IN_STOCK_OUT_FROM,
+  isTransferInStockOutSku,
+  isStockOutReceiveDate,
+  drmBatchNoForTransferItem,
+} from "./transferInBatchRules"
 
 const HANDOVER_DO_PATTERN = /^DO-\d{4}[0-9A-F]{4}$/i
 
@@ -73,11 +59,6 @@ export function isEligibleRawMaterialTransfer(transfer: {
   return items.some(
     i => Number(i.bags) > 0 && resolveRawMaterialSkuFromTransferItem(i.category, i.mult, i.batchNo) !== null
   )
-}
-
-/** The batch number a Transfer In item is booked under in Daily Raw Material. */
-export function drmBatchNoForTransferItem(batchNo: string | null | undefined, category: string): string {
-  return normaliseBatchNo(batchNo || "", category).trim() || (batchNo || "").trim() || "-"
 }
 
 export type TransferInOutLine = {

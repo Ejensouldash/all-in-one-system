@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { findSku, skuRank, sectionRank, type RawMaterialSku } from "./rawMaterialSkus"
 import { normaliseBatchNo } from "./batchFormat"
-import { getTransferInOutSincePerKey, isTransferInStockOutSku } from "./transferInStockOut"
+import { getTransferInOutSincePerKey, isTransferInStockOutSku, loadBoxTransferInOutLines } from "./transferInStockOut"
 
 /**
  * Raw material withdrawal — warehouse to production.
@@ -93,6 +93,10 @@ function daysBetween(from: string, to: string): number {
  * puts the oldest batch first; anything that does not match sorts last rather than pretending.
  */
 function batchAgeKey(batchNo: string): string {
+  // Some supplier DOs carry a four-digit year (15122026-80020). Read as DDMMYY it would be 2020
+  // and sort as the oldest batch on the rack.
+  const long = /(\d{2})(\d{2})20(\d{2})(?!\d)/.exec(batchNo || "")
+  if (long) return `${long[3]}${long[2]}${long[1]}`
   const m = /(\d{2})(\d{2})(\d{2})/.exec(batchNo || "")
   if (!m) return "999999" + batchNo
   const [, dd, mm, yy] = m
@@ -238,12 +242,20 @@ export async function getWithdrawnSincePerKey(
   return totals
 }
 
-export async function getLiveWarehouseStock(): Promise<LiveStockRow[]> {
+/**
+ * `excludeTransferInId` leaves one Transfer In out of the stock out, so editing it checks against
+ * the stock as it stood without it instead of counting its own boxes twice.
+ */
+export async function getLiveWarehouseStock(options?: { excludeTransferInId?: string }): Promise<LiveStockRow[]> {
   const anchors = await getBatchAnchors()
   const takenSince = await getWithdrawnSincePerKey(anchors)
   // Box handed to production on a Transfer In form has left the rack too, even before the next
   // DRM report counts it.
-  const transferredSince = await getTransferInOutSincePerKey(anchors)
+  const exclude = options?.excludeTransferInId
+  const lines = exclude
+    ? (await loadBoxTransferInOutLines()).filter(l => l.transferInId !== exclude)
+    : undefined
+  const transferredSince = await getTransferInOutSincePerKey(anchors, { lines })
 
   const rows: LiveStockRow[] = []
   for (const [key, anchor] of anchors) {

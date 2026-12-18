@@ -5,6 +5,7 @@ import { TransferInForm } from "@/components/forms/TransferInForm"
 import { getTransferInById } from "@/app/actions/transferIn"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
 import { systemDoSource } from "@/lib/warehouse/systemDo"
+import { getTransferInBatchOptions } from "@/lib/warehouse/transferInBatchCheck"
 
 export const metadata = {
   title: "Edit Delivery Order (Transfer In)",
@@ -100,6 +101,12 @@ export default async function EditTransferInPage({
     )
   }
 
+  // Stock as it stood without this record, whose own boxes live stock already subtracts.
+  const batchOptions = await getTransferInBatchOptions(id).catch(err => {
+    console.error("Failed to load Transfer In batch stock:", err)
+    return []
+  })
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-4">
@@ -112,7 +119,7 @@ export default async function EditTransferInPage({
             Cancel
           </Link>
         </div>
-        <TransferInForm userName={session.user?.name || "Unknown"} initialData={transfer} />
+        <TransferInForm userName={session.user?.name || "Unknown"} initialData={transfer} batchOptions={batchOptions} />
       </div>
     </div>
   )

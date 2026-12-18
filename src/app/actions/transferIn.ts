@@ -12,6 +12,7 @@ import {
   deleteSyncedWarehouseDrmForTransferIn,
 } from "@/lib/warehouse/transferInToDrmSync"
 import { getDrmReportsCountingTransferIn } from "@/lib/warehouse/transferInStockOut"
+import { getTransferInBatchOptions, validateTransferInBatches } from "@/lib/warehouse/transferInBatchCheck"
 
 // Module access must come from the DB, never from session.user.modules: the JWT
 // snapshots modules at login, so a freshly granted module stays invisible to the
@@ -203,6 +204,10 @@ export async function createTransferIn(data: any) {
   }
 
   try {
+    // Box/label rows are a stock out on the batch they name: refuse a batch the warehouse lacks.
+    const batchCheck = await validateTransferInBatches(data)
+    if (!batchCheck.ok) return { success: false, error: batchCheck.error, batchIssues: batchCheck.check.issues }
+
     const receiveDate = new Date(data.receiveDate)
     const shift = data.shift || "AM"
     const sameDayShift = await prisma.transferIn.findMany({
@@ -251,13 +256,31 @@ export async function createTransferIn(data: any) {
 
     await logUserAction(
       "Created Transfer In DO",
-      `DO: ${data.doNumber}, Receiver: ${data.receiverName}. Payload: ${JSON.stringify(data)}`
+      `DO: ${data.doNumber}, Receiver: ${data.receiverName}.` +
+        (batchCheck.overrideNote ? ` ${batchCheck.overrideNote}.` : "") +
+        ` Payload: ${JSON.stringify(data)}`
     )
 
     return { success: true, data: transferIn }
   } catch (error: any) {
     console.error("Failed to create Transfer In:", error)
     return { success: false, error: error.message }
+  }
+}
+
+/**
+ * Box/label batches the Transfer In form may pick, from live warehouse stock. Any signed-in user:
+ * production staff fill this form without warehouse access. `excludeTransferInId` is the record
+ * being edited, whose own boxes are added back.
+ */
+export async function getTransferInBatchStock(excludeTransferInId?: string) {
+  const session = await auth()
+  if (!session) return { success: false as const, error: "Unauthorized", data: [] }
+  try {
+    return { success: true as const, data: await getTransferInBatchOptions(excludeTransferInId) }
+  } catch (error: any) {
+    console.error("Failed to load Transfer In batch stock:", error)
+    return { success: false as const, error: error.message as string, data: [] }
   }
 }
 
@@ -290,6 +313,10 @@ export async function updateTransferIn(id: string, data: any) {
         return { success: false, error: "Time limit exceeded. You can only edit within 30 minutes of submission." }
       }
     }
+
+    // Checked against stock without this record's own boxes, which live stock already subtracts.
+    const batchCheck = await validateTransferInBatches(data, id)
+    if (!batchCheck.ok) return { success: false, error: batchCheck.error, batchIssues: batchCheck.check.issues }
 
     // Delete existing items to replace them (simplified approach)
     await prisma.transferInItem.deleteMany({
@@ -337,7 +364,9 @@ export async function updateTransferIn(id: string, data: any) {
 
     await logUserAction(
       "Updated Transfer In DO",
-      `DO: ${data.doNumber}, Edited within 30 minutes limit. Payload: ${JSON.stringify(data)}`
+      `DO: ${data.doNumber}, Edited within 30 minutes limit.` +
+        (batchCheck.overrideNote ? ` ${batchCheck.overrideNote}.` : "") +
+        ` Payload: ${JSON.stringify(data)}`
     )
 
     return { success: true, data: updated }

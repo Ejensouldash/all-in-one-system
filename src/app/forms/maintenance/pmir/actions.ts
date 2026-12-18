@@ -13,11 +13,14 @@ import { getPmcLinkedScheduleForMonth, syncPmcFromPmirRecord } from "@/lib/remin
 export async function createPreventiveMaintenanceInspection(data: {
   date: Date
   time: string
+  line?: string
   autoScrambler: boolean
   threeInOne: boolean
   blower: boolean
   label: boolean
-  printer: boolean
+  /** Legacy machine column; replaced by `laser` (Laser Machine). */
+  printer?: boolean
+  laser: boolean
   /** Machine retired (Dec 2026): no longer on the form; old rows keep their value. */
   steamGenerator?: boolean
   weighing: boolean
@@ -33,6 +36,8 @@ export async function createPreventiveMaintenanceInspection(data: {
   rawTank: boolean
   filteredTank: boolean
   well: boolean
+  rinsing: boolean
+  filling: boolean
   checkedBy: string
   performedSignature?: string
   verifiedBy?: string
@@ -63,8 +68,33 @@ export async function createPreventiveMaintenanceInspection(data: {
 
     const record = await prisma.maintenancePreventiveInspection.create({
       data: {
-        ...data,
+        date: data.date,
+        time: data.time,
+        line: data.line?.trim() || null,
+        autoScrambler: Boolean(data.autoScrambler),
+        threeInOne: Boolean(data.threeInOne),
+        blower: Boolean(data.blower),
+        label: Boolean(data.label),
+        laser: Boolean(data.laser),
+        printer: Boolean(data.printer ?? false),
+        steamGenerator: Boolean(data.steamGenerator ?? false),
+        weighing: Boolean(data.weighing),
+        sealer: Boolean(data.sealer),
+        roboticArm: Boolean(data.roboticArm),
+        wrapping: Boolean(data.wrapping),
+        sandFilter: Boolean(data.sandFilter),
+        carbonFilter: Boolean(data.carbonFilter),
+        hollowMembrane: Boolean(data.hollowMembrane),
+        uvMachine: Boolean(data.uvMachine),
+        airCompressor: Boolean(data.airCompressor),
+        rawWaterPump: Boolean(data.rawWaterPump),
+        rawTank: Boolean(data.rawTank),
+        filteredTank: Boolean(data.filteredTank),
+        well: Boolean(data.well),
+        rinsing: Boolean(data.rinsing),
+        filling: Boolean(data.filling),
         checkedBy: staffCheck.trimmedStaffName,
+        performedSignature: data.performedSignature,
         verifiedBy: cleanVerifiedBy,
         verifiedSignature: cleanVerifiedBy ? data.verifiedSignature : undefined,
       },

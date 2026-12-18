@@ -256,7 +256,7 @@ export function RMIRWForm({ userName }: { userName: string }) {
                   <ShieldCheck className="w-3.5 h-3.5 mr-2" /> SGMP/15/RMIR(W)
                 </div>
                 <span className="text-xs text-amber-200/80 font-medium">
-                  Issue No: 1/10/2022 • Rev No: 1 • Effective Date: 1/4/2023
+                  Issue No: 1/10/2022 • Rev No: 2 • Effective Date: 1/12/2026
                 </span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-black tracking-tight mb-2 uppercase">

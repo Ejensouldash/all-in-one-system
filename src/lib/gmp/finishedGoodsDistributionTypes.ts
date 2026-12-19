@@ -51,6 +51,24 @@ export function formatIsoToDisplayDate(isoDate: string): string {
   return `${d}/${m}/${y}`
 }
 
+/** e.g. "02/12/2026 — 4 handover · 2,016 BOX · RECEIVED" for a daily form. */
+export function formatStfOptionLabel(r: {
+  transferDate: string
+  dayDate: string | null
+  handoverNumber: string
+  handoverIds: string[]
+  receivedCount: number
+  totalBoxes: number
+  status: string
+}): string {
+  const date = formatIsoToDisplayDate(r.transferDate)
+  const boxes = `${r.totalBoxes.toLocaleString("en-US")} BOX`
+  if (!r.dayDate) return `${date} — ${r.handoverNumber} (${boxes} · ${r.status})`
+  const status =
+    r.status === "PARTIAL" ? `PARTIAL ${r.receivedCount}/${r.handoverIds.length}` : r.status
+  return `${date} — ${r.handoverIds.length} handover · ${boxes} · ${status}`
+}
+
 export interface StfBatchLine {
   batchNumber: string
   qty: number
@@ -65,14 +83,43 @@ export interface StfSkuRowData {
   lines: StfBatchLine[]
 }
 
+export interface StfDayOverrideFields {
+  transferNo: string | null
+  transferTo: string | null
+  transferTime: string | null
+  senderName: string | null
+  recipientName: string | null
+  showRecipientStamp: boolean | null
+  remarks: string | null
+  hasItems: boolean
+}
+
 export interface ResolvedStfRecord {
-  id: string // override id if present, else `ho:${handoverId}`
+  /**
+   * `day:YYYY-MM-DD` for the daily form (every handover of one date on one STF),
+   * the override id for a manual STF, or `ho:${handoverId}` / override id for a single handover.
+   */
+  id: string
   overrideId: string | null
   handoverId: string | null
+  /** Handovers on this form: one for a single-handover record, all of the day's for a daily form. */
+  handoverIds: string[]
+  handoverNumbers: string[]
+  /** Set on the daily form only: the date that groups its handovers. */
+  dayDate: string | null
+  /**
+   * Daily form only: what its saved override sets (null/false = that field follows the handovers),
+   * so an edit keeps earlier edits and leaves untouched fields on auto.
+   */
+  dayOverride?: StfDayOverrideFields | null
   handoverNumber: string
   isManual: boolean
   hasOverride: boolean
-  status: string // PENDING | RECEIVED | ACKNOWLEDGED | MANUAL
+  /** True once the warehouse has received every handover on the form. */
+  isReceived: boolean
+  /** Handovers already received, out of `handoverIds.length`. */
+  receivedCount: number
+  status: string // PENDING | PARTIAL | RECEIVED | ACKNOWLEDGED | MANUAL
   transferDate: string // YYYY-MM-DD
   transferTo: string
   transferTime: string

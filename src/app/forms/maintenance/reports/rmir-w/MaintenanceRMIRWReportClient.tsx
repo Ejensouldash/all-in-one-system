@@ -21,7 +21,13 @@ import {
   verifyRMIRWRecord,
   updateRMIRWVerifiedAt,
 } from "../../rmir-w/actions"
-import type { RMIRWRecord } from "../../rmir-w/types"
+import {
+  getRmirwTotals,
+  groupRmirwLines,
+  sanitizeRmirwLines,
+  type RMIRWRecord,
+  type RmirwReceivedLine,
+} from "../../rmir-w/types"
 
 function formatDateMYT(d: string | Date | null | undefined): string {
   if (!d) return ""
@@ -45,6 +51,79 @@ function TickBox({ checked, text }: { checked?: boolean; text?: string | null })
       {text ? <span className="font-normal text-[10px] truncate max-w-[200px]">{text}</span> : checked ? "✓" : ""}
     </div>
   )
+}
+
+/**
+ * Quantity received by batch. Each item / bag size is one block: the ITEM cell spans its
+ * batch rows and carries the block subtotal, so the table stays short enough to sit beside
+ * the Condition of Packaging tick boxes and the form still prints on one page.
+ */
+function RmirwBreakdownTable({ lines }: { lines: RmirwReceivedLine[] }) {
+  const groups = groupRmirwLines(lines)
+  const totals = getRmirwTotals(groups)
+  const fmt = (n: number) => n.toLocaleString("en-US")
+  const totalRows = (totals.bottlePcs > 0 ? 1 : 0) + (totals.capPcs > 0 ? 1 : 0)
+  // Past ~14 rows the table outgrows the tick-box column, so set it tighter.
+  const dense = 1 + lines.length + totalRows > 14
+  const cell = `border border-black px-1 ${dense ? "py-0 leading-[1.2]" : "py-px leading-tight"}`
+
+  return (
+    <table className={`w-full border-collapse border border-black ${dense ? "text-[8px]" : "text-[9px]"}`}>
+      <thead>
+        <tr className="bg-gray-100 print:bg-gray-100">
+          <th className={`${cell} text-left font-bold w-[31%]`}>ITEM</th>
+          <th className={`${cell} text-left font-bold w-[25%]`}>BATCH NO.</th>
+          <th className={`${cell} text-center font-bold w-[18%]`}>QTY</th>
+          <th className={`${cell} text-right font-bold w-[26%]`}>PCS</th>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((g) =>
+          g.lines.map((l, idx) => (
+            <tr key={`${g.item}-${g.pcsPerUnit}-${idx}`}>
+              {idx === 0 && (
+                <td rowSpan={g.lines.length} className={`${cell} align-top`}>
+                  <div className="font-bold uppercase">{g.label}</div>
+                  <div>(1 {g.unit} = {fmt(g.pcsPerUnit)} PCS)</div>
+                  {g.lines.length > 1 && (
+                    <div className="font-bold">
+                      = {fmt(g.totalQty)} {g.unit} / {fmt(g.totalPcs)}
+                    </div>
+                  )}
+                </td>
+              )}
+              <td className={`${cell} uppercase whitespace-nowrap`}>{l.batchNo || "-"}</td>
+              <td className={`${cell} text-center whitespace-nowrap`}>
+                {fmt(l.qty)} {g.unit}
+              </td>
+              <td className={`${cell} text-right tabular-nums`}>{fmt(l.qty * g.pcsPerUnit)}</td>
+            </tr>
+          ))
+        )}
+        {totals.bottlePcs > 0 && (
+          <tr className="font-black">
+            <td colSpan={2} className={`${cell} text-right`}>TOTAL BOTTLE</td>
+            <td className={`${cell} text-center whitespace-nowrap`}>{fmt(totals.bottleUnits)} BAG</td>
+            <td className={`${cell} text-right tabular-nums`}>{fmt(totals.bottlePcs)}</td>
+          </tr>
+        )}
+        {totals.capPcs > 0 && (
+          <tr className="font-black">
+            <td colSpan={2} className={`${cell} text-right`}>TOTAL CAP</td>
+            <td className={`${cell} text-center whitespace-nowrap`}>{fmt(totals.capUnits)} BOX</td>
+            <td className={`${cell} text-right tabular-nums`}>{fmt(totals.capPcs)}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )
+}
+
+/** Long Batch No. / Quantity Received text prints smaller so it does not push the form to a 2nd page. */
+function longTextClass(text: string | null | undefined): string {
+  const len = (text || "").length
+  if (len > 160) return "print:text-[8px] print:leading-tight"
+  return len > 70 ? "print:text-[9px] print:leading-tight" : ""
 }
 
 export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserName: string }) {
@@ -264,6 +343,9 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                 box-shadow: none !important;
                 border: none !important;
                 border-radius: 0 !important;
+                height: 296mm !important;
+                display: flex !important;
+                flex-direction: column !important;
               }
               .rmirw-print-page:last-of-type {
                 break-after: auto !important;
@@ -281,6 +363,9 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                 box-shadow: none !important;
                 border: none !important;
                 border-radius: 0 !important;
+                height: 296mm !important;
+                display: flex !important;
+                flex-direction: column !important;
               }
             }
           `}</style>
@@ -290,6 +375,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
             const hideInPrint = printingRecordId !== null && printingRecordId !== record.id
             const isSingleTarget = printingRecordId === record.id
             const integrity = Array.isArray(record.packagingIntegrity) ? record.packagingIntegrity : []
+            const receivedLines = sanitizeRmirwLines(record.receivedLines)
             const hasOthers = Boolean(record.packagingOthers && record.packagingOthers.trim())
 
             return (
@@ -381,7 +467,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                 </h2>
 
                 {/* Body Fields — Structured to match official PDF template */}
-                <div className="space-y-3.5 text-[10.5px] leading-snug">
+                <div className="space-y-3.5 print:space-y-0 print:flex-1 print:min-h-0 print:flex print:flex-col print:justify-between print:gap-1 text-[10.5px] leading-snug">
                   {/* DATE */}
                   <div className="grid grid-cols-2 gap-8">
                     <div className="flex items-end gap-2">
@@ -405,13 +491,13 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                     <div className="flex items-end gap-2">
                       <span className="font-semibold uppercase whitespace-nowrap w-[130px]">BATCH NO.</span>
                       <span>:</span>
-                      <span className="flex-1 border-b border-black pb-0.5 font-medium uppercase">
+                      <span className={`flex-1 border-b border-black pb-0.5 font-medium uppercase ${longTextClass(record.batchNo)}`}>
                         {record.batchNo}
                       </span>
                     </div>
                   </div>
 
-                  {/* PURCHASE ORDER NO. | INVOICE NO. */}
+                  {/* PURCHASE ORDER NO. | DO NO. (stored as invoiceNo) */}
                   <div className="grid grid-cols-2 gap-8">
                     <div className="flex items-end gap-2">
                       <span className="font-semibold uppercase whitespace-nowrap w-[155px]">PURCHASE ORDER NO.</span>
@@ -421,7 +507,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                       </span>
                     </div>
                     <div className="flex items-end gap-2">
-                      <span className="font-semibold uppercase whitespace-nowrap w-[130px]">INVOICE NO.</span>
+                      <span className="font-semibold uppercase whitespace-nowrap w-[130px]">DO NO.</span>
                       <span>:</span>
                       <span className="flex-1 border-b border-black pb-0.5 font-medium uppercase">
                         {record.invoiceNo || ""}
@@ -441,7 +527,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                     <div className="flex items-end gap-2">
                       <span className="font-semibold uppercase whitespace-nowrap w-[130px]">QUANTITY RECEIVED</span>
                       <span>:</span>
-                      <span className="flex-1 border-b border-black pb-0.5 font-medium">
+                      <span className={`flex-1 border-b border-black pb-0.5 font-medium ${longTextClass(record.quantityReceived)}`}>
                         {record.quantityReceived}
                       </span>
                     </div>
@@ -481,36 +567,47 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                     </span>
                     <span className="pt-1">:</span>
                     <div className="flex-1 space-y-2.5">
-                      {/* Clean / Not Clean */}
-                      <div>
-                        <div className="grid grid-cols-[115px_85px] items-center">
-                          <span className="uppercase py-1">CLEAN</span>
-                          <TickBox checked={record.packagingCleanliness === "CLEAN"} />
-                        </div>
-                        <div className="grid grid-cols-[115px_85px] items-center -mt-px">
-                          <span className="uppercase py-1">NOT CLEAN</span>
-                          <TickBox checked={record.packagingCleanliness === "NOT_CLEAN"} />
-                        </div>
-                      </div>
+                      <div className="flex items-start gap-5">
+                        <div className="shrink-0 space-y-2.5">
+                          {/* Clean / Not Clean */}
+                          <div>
+                            <div className="grid grid-cols-[115px_85px] items-center">
+                              <span className="uppercase py-1">CLEAN</span>
+                              <TickBox checked={record.packagingCleanliness === "CLEAN"} />
+                            </div>
+                            <div className="grid grid-cols-[115px_85px] items-center -mt-px">
+                              <span className="uppercase py-1">NOT CLEAN</span>
+                              <TickBox checked={record.packagingCleanliness === "NOT_CLEAN"} />
+                            </div>
+                          </div>
 
-                      {/* Seal & Physical Integrity */}
-                      <div>
-                        <div className="grid grid-cols-[115px_85px] items-center">
-                          <span className="uppercase py-1">PROPERLY SEALED</span>
-                          <TickBox checked={integrity.includes("PROPERLY_SEALED")} />
+                          {/* Seal & Physical Integrity */}
+                          <div>
+                            <div className="grid grid-cols-[115px_85px] items-center">
+                              <span className="uppercase py-1">PROPERLY SEALED</span>
+                              <TickBox checked={integrity.includes("PROPERLY_SEALED")} />
+                            </div>
+                            <div className="grid grid-cols-[115px_85px] items-center -mt-px">
+                              <span className="uppercase py-1">SEAL BROKEN</span>
+                              <TickBox checked={integrity.includes("SEAL_BROKEN")} />
+                            </div>
+                            <div className="grid grid-cols-[115px_85px] items-center -mt-px">
+                              <span className="uppercase py-1">SPILLAGE</span>
+                              <TickBox checked={integrity.includes("SPILLAGE")} />
+                            </div>
+                            <div className="grid grid-cols-[115px_85px] items-center -mt-px">
+                              <span className="uppercase py-1">DAMAGED</span>
+                              <TickBox checked={integrity.includes("DAMAGED")} />
+                            </div>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-[115px_85px] items-center -mt-px">
-                          <span className="uppercase py-1">SEAL BROKEN</span>
-                          <TickBox checked={integrity.includes("SEAL_BROKEN")} />
-                        </div>
-                        <div className="grid grid-cols-[115px_85px] items-center -mt-px">
-                          <span className="uppercase py-1">SPILLAGE</span>
-                          <TickBox checked={integrity.includes("SPILLAGE")} />
-                        </div>
-                        <div className="grid grid-cols-[115px_85px] items-center -mt-px">
-                          <span className="uppercase py-1">DAMAGED</span>
-                          <TickBox checked={integrity.includes("DAMAGED")} />
-                        </div>
+
+                        {/* Quantity breakdown (bottle / cap) beside the tick boxes */}
+                        {receivedLines.length > 0 && (
+                          <div className="flex-1 min-w-0">
+                            <RmirwBreakdownTable lines={receivedLines} />
+                          </div>
+                        )}
                       </div>
 
                       {/* Others (Please Mention) */}
@@ -590,7 +687,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                       SUPPLIER&apos;S ADDRESS
                     </span>
                     <span className="pt-1">:</span>
-                    <div className="flex-1 border border-black min-h-[64px] px-2.5 py-1.5 whitespace-pre-wrap max-w-[440px]">
+                    <div className="flex-1 border border-black min-h-[64px] print:min-h-[48px] px-2.5 py-1.5 whitespace-pre-wrap max-w-[440px]">
                       {record.supplierAddress || ""}
                     </div>
                   </div>
@@ -620,7 +717,7 @@ export function MaintenanceRMIRWReportClient({ currentUserName }: { currentUserN
                   </div>
 
                   {/* PREPARED BY | CHECKED BY */}
-                  <div className="grid grid-cols-2 gap-10 pt-6">
+                  <div className="grid grid-cols-2 gap-10 pt-6 print:pt-4">
                     {/* Prepared By */}
                     <div className="space-y-1">
                       <div className="flex items-end gap-2">

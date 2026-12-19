@@ -10,6 +10,10 @@ import {
   PackageCheck,
   Truck,
   ClipboardCheck,
+  Plus,
+  Trash2,
+  RotateCcw,
+  Boxes,
 } from "lucide-react"
 import { SignaturePadClient } from "@/components/ui/SignaturePadClient"
 import { GmpStaffSelect } from "@/components/ui/GmpStaffSelect"
@@ -19,13 +23,34 @@ import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createRMIRW } from "./actions"
 import {
   PACKAGING_INTEGRITY_OPTIONS,
+  RMIRW_LINE_ITEMS,
+  buildRmirwSummary,
+  getRmirwLineItem,
+  getRmirwTotals,
+  groupRmirwLines,
+  sanitizeRmirwLines,
   type LabelsStatus,
   type PackagingCleanliness,
   type PackagingIntegrityOption,
+  type RmirwLineItem,
 } from "./types"
 
 function getTodayMytString(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })
+}
+
+/** A breakdown row as typed (qty kept as text so the field can be empty). */
+type LineDraft = { item: RmirwLineItem; pcsPerUnit: number; batchNo: string; qty: string }
+
+function newLine(item: RmirwLineItem): LineDraft {
+  const meta = getRmirwLineItem(item)
+  // 425 ML comes in two bag sizes, so it has to be picked; the others have one.
+  const pcsPerUnit = meta && meta.pcsOptions.length === 1 ? meta.pcsOptions[0] : 0
+  return { item, pcsPerUnit, batchNo: "", qty: "" }
+}
+
+function toLines(drafts: LineDraft[]) {
+  return sanitizeRmirwLines(drafts.map((d) => ({ ...d, qty: Number(d.qty) || 0 })))
 }
 
 export function RMIRWForm({ userName }: { userName: string }) {
@@ -40,6 +65,35 @@ export function RMIRWForm({ userName }: { userName: string }) {
   const [dateReceived, setDateReceived] = useState(today)
   const [quantityReceived, setQuantityReceived] = useState("")
   const [quantityBalance, setQuantityBalance] = useState("")
+
+  // Quantity breakdown (bottle / cap). Batch No. and Quantity Received follow it until typed over.
+  const [lineDrafts, setLineDrafts] = useState<LineDraft[]>([])
+  const [batchEdited, setBatchEdited] = useState(false)
+  const [qtyEdited, setQtyEdited] = useState(false)
+  const breakdownLines = toLines(lineDrafts)
+  const breakdownGroups = groupRmirwLines(breakdownLines)
+  const breakdownSummary = buildRmirwSummary(breakdownLines)
+  const breakdownTotals = getRmirwTotals(breakdownGroups)
+
+  function applyLineDrafts(next: LineDraft[]) {
+    setLineDrafts(next)
+    const summary = buildRmirwSummary(toLines(next))
+    if (!batchEdited) setBatchNo(summary.batchNo)
+    if (!qtyEdited) setQuantityReceived(summary.quantityReceived)
+  }
+
+  function updateLineDraft(index: number, patch: Partial<LineDraft>) {
+    applyLineDrafts(
+      lineDrafts.map((d, i) => {
+        if (i !== index) return d
+        const merged = { ...d, ...patch }
+        // Switching item resets the bag size to that item's default.
+        return patch.item && patch.item !== d.item
+          ? { ...newLine(patch.item), batchNo: merged.batchNo, qty: merged.qty }
+          : merged
+      })
+    )
+  }
 
   // Packaging & Labels
   const [labelsOnPackaging, setLabelsOnPackaging] = useState<LabelsStatus>("PRESENT")
@@ -77,6 +131,9 @@ export function RMIRWForm({ userName }: { userName: string }) {
       dateReceived,
       quantityReceived,
       quantityBalance,
+      lineDrafts,
+      batchEdited,
+      qtyEdited,
       labelsOnPackaging,
       packagingCleanliness,
       packagingIntegrity,
@@ -100,6 +157,9 @@ export function RMIRWForm({ userName }: { userName: string }) {
       if (v.dateReceived) setDateReceived(v.dateReceived)
       if (v.quantityReceived !== undefined) setQuantityReceived(v.quantityReceived || "")
       if (v.quantityBalance !== undefined) setQuantityBalance(v.quantityBalance || "")
+      if (Array.isArray(v.lineDrafts)) setLineDrafts(v.lineDrafts)
+      if (typeof v.batchEdited === "boolean") setBatchEdited(v.batchEdited)
+      if (typeof v.qtyEdited === "boolean") setQtyEdited(v.qtyEdited)
       if (v.labelsOnPackaging) setLabelsOnPackaging(v.labelsOnPackaging)
       if (v.packagingCleanliness) setPackagingCleanliness(v.packagingCleanliness)
       if (Array.isArray(v.packagingIntegrity)) setPackagingIntegrity(v.packagingIntegrity)
@@ -150,6 +210,14 @@ export function RMIRWForm({ userName }: { userName: string }) {
       setError("Please enter Quantity Received.")
       return
     }
+    if (breakdownLines.some((l) => l.pcsPerUnit === 0)) {
+      setError("Please choose the bag size (162 or 181 pcs) for every Bottle 425 ML row in the breakdown.")
+      return
+    }
+    if (breakdownLines.some((l) => !l.batchNo || l.qty <= 0)) {
+      setError("Every breakdown row needs a Batch No. and a quantity.")
+      return
+    }
     if (packagingIntegrity.length === 0 && (!hasOthers || !packagingOthers.trim())) {
       setError("Please select at least one Condition of Packaging seal/integrity status or specify Others.")
       return
@@ -182,6 +250,7 @@ export function RMIRWForm({ userName }: { userName: string }) {
       invoiceNo: invoiceNo.trim() || undefined,
       dateReceived,
       quantityReceived: quantityReceived.trim(),
+      receivedLines: breakdownLines,
       labelsOnPackaging,
       quantityBalance: quantityBalance.trim() || undefined,
       packagingCleanliness,
@@ -330,16 +399,38 @@ export function RMIRWForm({ userName }: { userName: string }) {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                  Batch No. <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    Batch No. <span className="text-rose-500">*</span>
+                  </label>
+                  {breakdownLines.length > 0 &&
+                    (batchEdited ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBatchEdited(false)
+                          setBatchNo(breakdownSummary.batchNo)
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Isi semula dari table
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        Auto dari table
+                      </span>
+                    ))}
+                </div>
+                <textarea
                   required
+                  rows={2}
                   value={batchNo}
-                  onChange={(e) => setBatchNo(e.target.value.toUpperCase())}
-                  placeholder="e.g. B261216-01"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold uppercase focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm"
+                  onChange={(e) => {
+                    setBatchNo(e.target.value.toUpperCase())
+                    if (breakdownLines.length > 0) setBatchEdited(true)
+                  }}
+                  placeholder="e.g. B261216-01 (or fill the breakdown table below)"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold uppercase focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm resize-y"
                 />
               </div>
 
@@ -358,28 +449,50 @@ export function RMIRWForm({ userName }: { userName: string }) {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                  Invoice No.
+                  DO No.
                 </label>
                 <input
                   type="text"
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value.toUpperCase())}
-                  placeholder="e.g. INV-2026-0456"
+                  placeholder="e.g. 261586, 261587"
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold uppercase focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                  Quantity Received <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    Quantity Received <span className="text-rose-500">*</span>
+                  </label>
+                  {breakdownLines.length > 0 &&
+                    (qtyEdited ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQtyEdited(false)
+                          setQuantityReceived(breakdownSummary.quantityReceived)
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Isi semula dari table
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        Auto dari table
+                      </span>
+                    ))}
+                </div>
+                <textarea
                   required
+                  rows={2}
                   value={quantityReceived}
-                  onChange={(e) => setQuantityReceived(e.target.value)}
-                  placeholder="e.g. 500 Bags / 10 Pallets"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm"
+                  onChange={(e) => {
+                    setQuantityReceived(e.target.value)
+                    if (breakdownLines.length > 0) setQtyEdited(true)
+                  }}
+                  placeholder="e.g. 500 Bags / 10 Pallets (or fill the breakdown table below)"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm resize-y"
                 />
               </div>
 
@@ -395,6 +508,167 @@ export function RMIRWForm({ userName }: { userName: string }) {
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm"
                 />
               </div>
+            </div>
+
+            {/* Quantity breakdown: bottle / cap by batch and bag size */}
+            <div className="rounded-2xl border border-slate-200/70 bg-white p-5 space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Boxes className="w-4 h-4 text-amber-600" />
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                      Quantity Breakdown (Bottle / Cap)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                    425 ML: 1 bag = 162 or 181 pcs &bull; 800 ML: 1 bag = 225 pcs &bull; Cap 1881: 1 box = 4,000 pcs.
+                    Batch No. &amp; Quantity Received fill in from this table.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {RMIRW_LINE_ITEMS.map((meta) => (
+                    <button
+                      key={meta.key}
+                      type="button"
+                      onClick={() => applyLineDrafts([...lineDrafts, newLine(meta.key)])}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-black uppercase hover:bg-amber-100 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {meta.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {lineDrafts.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">
+                  No rows yet. Add a bottle or cap row, or leave empty for other materials and type Batch No. / Quantity Received above.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
+                    <thead>
+                      <tr className="text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                        <th className="text-left py-2 pr-2">Item</th>
+                        <th className="text-left py-2 px-2">Size (pcs / unit)</th>
+                        <th className="text-left py-2 px-2">Batch No.</th>
+                        <th className="text-right py-2 px-2">Qty</th>
+                        <th className="text-right py-2 px-2">Pieces</th>
+                        <th className="w-8" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lineDrafts.map((draft, idx) => {
+                        const meta = getRmirwLineItem(draft.item)
+                        const qty = Number(draft.qty) || 0
+                        const pcs = draft.pcsPerUnit > 0 ? qty * draft.pcsPerUnit : 0
+                        return (
+                          <tr key={idx} className="border-b border-slate-100 last:border-b-0">
+                            <td className="py-2 pr-2">
+                              <select
+                                value={draft.item}
+                                onChange={(e) => updateLineDraft(idx, { item: e.target.value as RmirwLineItem })}
+                                className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-amber-500"
+                              >
+                                {RMIRW_LINE_ITEMS.map((it) => (
+                                  <option key={it.key} value={it.key}>
+                                    {it.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-2">
+                              {meta && meta.pcsOptions.length > 1 ? (
+                                <select
+                                  value={draft.pcsPerUnit || ""}
+                                  onChange={(e) => updateLineDraft(idx, { pcsPerUnit: Number(e.target.value) || 0 })}
+                                  className={`w-full px-2.5 py-2 rounded-lg border bg-white text-xs font-bold outline-none focus:ring-2 focus:ring-amber-500 ${
+                                    draft.pcsPerUnit ? "border-slate-300 text-slate-900" : "border-rose-300 text-rose-600"
+                                  }`}
+                                >
+                                  <option value="">Pilih saiz bag</option>
+                                  {meta.pcsOptions.map((n) => (
+                                    <option key={n} value={n}>
+                                      1 {meta.unit} = {n} pcs
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="text-xs font-bold text-slate-600">
+                                  1 {meta?.unit} = {meta?.pcsOptions[0]?.toLocaleString("en-US")} pcs
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                value={draft.batchNo}
+                                onChange={(e) => updateLineDraft(idx, { batchNo: e.target.value.toUpperCase() })}
+                                placeholder="e.g. 045126-01"
+                                className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold uppercase text-slate-900 outline-none focus:ring-2 focus:ring-amber-500"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  inputMode="numeric"
+                                  value={draft.qty}
+                                  onChange={(e) => updateLineDraft(idx, { qty: e.target.value })}
+                                  placeholder="0"
+                                  className="w-20 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-right text-slate-900 outline-none focus:ring-2 focus:ring-amber-500"
+                                />
+                                <span className="text-[10px] font-bold uppercase text-slate-500 w-7">{meta?.unit}</span>
+                              </div>
+                            </td>
+                            <td className="py-2 px-2 text-right text-xs font-black tabular-nums text-slate-900">
+                              {pcs > 0 ? pcs.toLocaleString("en-US") : "-"}
+                            </td>
+                            <td className="py-2 pl-1 text-right">
+                              <button
+                                type="button"
+                                onClick={() => applyLineDrafts(lineDrafts.filter((_, i) => i !== idx))}
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                                aria-label="Remove row"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {breakdownGroups.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  {breakdownGroups.map((g) => (
+                    <span
+                      key={`${g.item}-${g.pcsPerUnit}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                    >
+                      {g.label} ({g.pcsPerUnit.toLocaleString("en-US")}/{g.unit.toLowerCase()}):
+                      <span className="text-slate-900">
+                        {g.totalQty} {g.unit.toLowerCase()} = {g.totalPcs.toLocaleString("en-US")} pcs
+                      </span>
+                    </span>
+                  ))}
+                  <span className="ml-auto flex flex-wrap gap-2">
+                    {breakdownTotals.bottlePcs > 0 && (
+                      <span className="inline-flex items-center rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-black uppercase text-amber-900">
+                        Total bottle {breakdownTotals.bottlePcs.toLocaleString("en-US")} pcs
+                      </span>
+                    )}
+                    {breakdownTotals.capPcs > 0 && (
+                      <span className="inline-flex items-center rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-black uppercase text-amber-900">
+                        Total cap {breakdownTotals.capPcs.toLocaleString("en-US")} pcs
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

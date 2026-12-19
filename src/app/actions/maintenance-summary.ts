@@ -17,8 +17,10 @@ import {
   MER_SHIFTS,
 } from "@/app/forms/maintenance/mer/constants"
 import {
+  findStfDayOverride,
   getResolvedDfgdrDays,
-  getResolvedStfRecords,
+  getResolvedDailyStfRecords,
+  parseStfDayId,
 } from "@/lib/gmp/finishedGoodsDistribution"
 import {
   DEFAULT_DESTINATION,
@@ -393,7 +395,7 @@ export async function getMaintenanceSummaryRecords(
         break
       }
       case "stf": {
-        const stfRecords = await getResolvedStfRecords()
+        const stfRecords = await getResolvedDailyStfRecords()
         const filtered = stfRecords.filter((r) => {
           if (startDate && r.transferDate < startDate) return false
           if (endDate && r.transferDate > endDate) return false
@@ -402,7 +404,7 @@ export async function getMaintenanceSummaryRecords(
         data = filtered.map((r) => ({
           id: r.id,
           date: r.transferDate,
-          handoverNumber: r.handoverNumber,
+          handoverNumber: r.dayDate && r.handoverNumbers.length > 0 ? r.handoverNumbers.join(", ") : r.handoverNumber,
           transferTo: r.transferTo,
           transferTime: r.transferTime || "-",
           totalBoxes: r.totalBoxes,
@@ -879,7 +881,28 @@ export async function updateMaintenanceRecord(formType: string, id: string, data
       const transferTo = String(data.transferTo ?? "").trim() || DEFAULT_DESTINATION
       const transferTime = String(data.transferTime ?? "").trim()
       const remarks = String(data.remarks ?? "").trim() || null
-      if (id.startsWith("ho:")) {
+      const dayDate = parseStfDayId(id)
+      if (dayDate) {
+        // Daily form: edit its day override (create one that only sets these fields).
+        const existing = await findStfDayOverride(dayDate)
+        if (existing) {
+          await prisma.gmpStockTransferOverride.update({
+            where: { id: existing.id },
+            data: { transferTo, transferTime, remarks },
+          })
+        } else {
+          await prisma.gmpStockTransferOverride.create({
+            data: {
+              handoverId: null,
+              isManual: false,
+              transferDate: new Date(`${dayDate}T00:00:00.000Z`),
+              transferTo,
+              transferTime,
+              remarks,
+            },
+          })
+        }
+      } else if (id.startsWith("ho:")) {
         const handoverId = id.slice(3)
         await prisma.gmpStockTransferOverride.upsert({
           where: { handoverId },
@@ -1191,7 +1214,17 @@ export async function deleteMaintenanceRecord(formType: string, id: string) {
       case "pallet-transfer":
         return { success: false, error: "Sila urus atau batalkan rekod Pallet Ledger terus di tab Pallet Ledger." }
       case "stf": {
-        if (id.startsWith("ho:")) {
+        const dayDate = parseStfDayId(id)
+        if (dayDate) {
+          // A daily form is built from its handovers: deleting drops its edits only.
+          await prisma.gmpStockTransferOverride.deleteMany({
+            where: {
+              isManual: false,
+              handoverId: null,
+              transferDate: new Date(`${dayDate}T00:00:00.000Z`),
+            },
+          })
+        } else if (id.startsWith("ho:")) {
           await prisma.gmpStockTransferOverride.deleteMany({
             where: { handoverId: id.slice(3) },
           })

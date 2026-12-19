@@ -213,9 +213,14 @@ export async function getResolvedStfRecords(options?: {
       id: ov?.id || `ho:${h.id}`,
       overrideId: ov?.id || null,
       handoverId: h.id,
+      handoverIds: [h.id],
+      handoverNumbers: [h.handoverNumber],
+      dayDate: null,
       handoverNumber: ov?.transferNo || h.handoverNumber,
       isManual: false,
       hasOverride: Boolean(ov),
+      isReceived,
+      receivedCount: isReceived ? 1 : 0,
       status: h.status,
       transferDate: effectiveDate,
       transferTo: ov?.transferTo || DEFAULT_DESTINATION,
@@ -236,9 +241,10 @@ export async function getResolvedStfRecords(options?: {
     })
   }
 
-  // Append manual STF records (not tied to a ProductionHandover)
+  // Append manual STF records (not tied to a ProductionHandover). Handover overrides and daily-form
+  // overrides (isManual false, no handoverId) are applied elsewhere, never shown as forms of their own.
   for (const ov of overrides) {
-    if (!ov.isManual && ov.handoverId) continue
+    if (!ov.isManual) continue
     if (options?.handoverId) continue
     const effectiveDate = ov.transferDate ? toIsoDateUTC(ov.transferDate) : toIsoDateUTC(ov.createdAt)
     if (range) {
@@ -266,9 +272,14 @@ export async function getResolvedStfRecords(options?: {
       id: ov.id,
       overrideId: ov.id,
       handoverId: null,
+      handoverIds: [],
+      handoverNumbers: [],
+      dayDate: null,
       handoverNumber: ov.transferNo || `STF-${effectiveDate.replace(/-/g, "")}`,
       isManual: true,
       hasOverride: true,
+      isReceived: false,
+      receivedCount: 0,
       status: "MANUAL",
       transferDate: effectiveDate,
       transferTo: ov.transferTo || DEFAULT_DESTINATION,
@@ -300,6 +311,176 @@ export async function getResolvedStfRecords(options?: {
   })
 
   return filtered
+}
+
+export const STF_DAY_ID_PREFIX = "day:"
+
+export function parseStfDayId(id: string): string | null {
+  if (!id.startsWith(STF_DAY_ID_PREFIX)) return null
+  const date = id.slice(STF_DAY_ID_PREFIX.length)
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
+}
+
+/** The daily form's override: not manual and tied to no handover, keyed by its transfer date. */
+export async function findStfDayOverride(dayDate: string) {
+  return prisma.gmpStockTransferOverride.findFirst({
+    where: {
+      isManual: false,
+      handoverId: null,
+      transferDate: new Date(`${dayDate}T00:00:00.000Z`),
+    },
+    orderBy: { updatedAt: "desc" },
+  })
+}
+
+function joinUnique(values: (string | null | undefined)[], separator = " / "): string {
+  const seen: string[] = []
+  for (const raw of values) {
+    const v = String(raw || "").trim()
+    if (v && !seen.some((s) => s.toLowerCase() === v.toLowerCase())) seen.push(v)
+  }
+  return seen.join(separator)
+}
+
+/**
+ * One SGMP/22/STF per transfer date: every Production Handover of that date goes on the same form,
+ * with the same batch of the same SKU added up. Manual STFs stay forms of their own. A daily-form
+ * override (isManual false, no handoverId, transferDate = the day) replaces the auto values it sets.
+ */
+export async function getResolvedDailyStfRecords(options?: {
+  month?: number
+  year?: number
+}): Promise<ResolvedStfRecord[]> {
+  const range = buildMonthRange(options?.month, options?.year)
+
+  const [perRecords, dayOverrides] = await Promise.all([
+    getResolvedStfRecords(options),
+    prisma.gmpStockTransferOverride.findMany({
+      where: {
+        isManual: false,
+        handoverId: null,
+        ...(range ? { transferDate: range } : {}),
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ])
+
+  const dayOverrideByDate = new Map<string, (typeof dayOverrides)[number]>()
+  for (const ov of dayOverrides) {
+    if (!ov.transferDate) continue
+    const date = toIsoDateUTC(ov.transferDate)
+    if (!dayOverrideByDate.has(date)) dayOverrideByDate.set(date, ov)
+  }
+
+  const results: ResolvedStfRecord[] = []
+  const handoversByDate = new Map<string, ResolvedStfRecord[]>()
+  for (const r of perRecords) {
+    if (r.isManual) {
+      results.push(r)
+      continue
+    }
+    const list = handoversByDate.get(r.transferDate) || []
+    list.push(r)
+    handoversByDate.set(r.transferDate, list)
+  }
+
+  const dates = new Set<string>([...handoversByDate.keys(), ...dayOverrideByDate.keys()])
+
+  for (const date of dates) {
+    const hs = (handoversByDate.get(date) || []).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const ov = dayOverrideByDate.get(date) || null
+    const overrideItemsMap = parseOverrideItemsJson(ov?.itemsJson)
+
+    const items: StfSkuRowData[] = STF_SKU_ROWS.map((meta) => {
+      let lines: StfBatchLine[]
+      if (overrideItemsMap) {
+        lines = overrideItemsMap[meta.key] || []
+      } else {
+        const qtyByBatch = new Map<string, number>()
+        for (const h of hs) {
+          const row = h.items.find((it) => it.sku === meta.key)
+          for (const line of row?.lines || []) {
+            const batch = String(line.batchNumber || "").trim()
+            qtyByBatch.set(batch, (qtyByBatch.get(batch) || 0) + (Number(line.qty) || 0))
+          }
+        }
+        lines = Array.from(qtyByBatch.entries()).map(([batchNumber, qty]) => ({ batchNumber, qty }))
+      }
+      return {
+        itemNo: meta.itemNo,
+        sku: meta.key,
+        line1: meta.line1,
+        line2: meta.line2,
+        description: meta.description,
+        lines,
+      }
+    })
+
+    const totalBoxes = items.reduce(
+      (sum, row) => sum + row.lines.reduce((s, l) => s + (Number(l.qty) || 0), 0),
+      0
+    )
+
+    const receivedCount = hs.filter((h) => h.isReceived).length
+    const isReceived = hs.length > 0 && receivedCount === hs.length
+    const status =
+      hs.length === 0 ? "PENDING" : isReceived ? "RECEIVED" : receivedCount > 0 ? "PARTIAL" : "PENDING"
+    const last = hs[hs.length - 1]
+    const lastSignedReceipt = [...hs].reverse().find((h) => h.isReceived && h.recipientSignature)
+
+    results.push({
+      id: `${STF_DAY_ID_PREFIX}${date}`,
+      overrideId: ov?.id || null,
+      handoverId: null,
+      handoverIds: hs.map((h) => h.handoverId as string),
+      handoverNumbers: hs.map((h) => h.handoverNumbers[0] || h.handoverNumber),
+      dayDate: date,
+      dayOverride: ov
+        ? {
+            transferNo: ov.transferNo,
+            transferTo: ov.transferTo,
+            transferTime: ov.transferTime,
+            senderName: ov.senderNameOverride,
+            recipientName: ov.recipientNameOverride,
+            showRecipientStamp: ov.showRecipientStamp,
+            remarks: ov.remarks,
+            hasItems: Boolean(overrideItemsMap),
+          }
+        : null,
+      handoverNumber: ov?.transferNo || `STF-${date.replace(/-/g, "")}`,
+      isManual: false,
+      hasOverride: Boolean(ov),
+      isReceived,
+      receivedCount,
+      status,
+      transferDate: date,
+      transferTo: ov?.transferTo || joinUnique(hs.map((h) => h.transferTo)) || DEFAULT_DESTINATION,
+      // The day's last handover is when the last stock left for the warehouse.
+      transferTime: ov?.transferTime || last?.transferTime || "",
+      items,
+      totalBoxes,
+      senderName:
+        ov?.senderNameOverride || joinUnique(hs.map((h) => h.senderName)) || DEFAULT_DFGDR_PREPARED_BY,
+      senderSignature: hs.find((h) => h.senderSignature)?.senderSignature || null,
+      showSenderStamp: ov ? ov.showSenderStamp : true,
+      recipientName: ov?.recipientNameOverride || joinUnique(hs.map((h) => h.recipientName)),
+      // The receipt is complete only when every handover of the day has been received.
+      recipientSignature: isReceived ? lastSignedReceipt?.recipientSignature || null : null,
+      showRecipientStamp:
+        ov?.showRecipientStamp !== null && ov?.showRecipientStamp !== undefined
+          ? ov.showRecipientStamp
+          : isReceived,
+      remarks: ov?.remarks || joinUnique(hs.map((h) => h.remarks), "; "),
+      createdAt: last?.createdAt || ov?.createdAt.toISOString() || `${date}T00:00:00.000Z`,
+    })
+  }
+
+  results.sort((a, b) => {
+    if (a.transferDate !== b.transferDate) return b.transferDate.localeCompare(a.transferDate)
+    return b.createdAt.localeCompare(a.createdAt)
+  })
+
+  return results
 }
 
 export async function getResolvedDfgdrDays(options?: {

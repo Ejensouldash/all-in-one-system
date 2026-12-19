@@ -2744,9 +2744,11 @@ model MaintenanceRMIRW {
   itemName             String
   batchNo              String
   purchaseOrderNo      String?
-  invoiceNo            String?
+  invoiceNo            String?   // shown as "DO No." (supplier delivery order)
   dateReceived         DateTime
   quantityReceived     String
+  /// Bottle / cap breakdown: [{ item: "B425" | "B800" | "CAP", pcsPerUnit, batchNo, qty }]. Null on older records.
+  receivedLines        Json?
   labelsOnPackaging    String    // "PRESENT" | "NOT_PRESENT"
   quantityBalance      String?
   packagingCleanliness String    // "CLEAN" | "NOT_CLEAN"

@@ -5,11 +5,16 @@ import { X, Plus, Trash2, Save, RotateCcw, Loader2 } from "lucide-react"
 import {
   DEFAULT_DESTINATION,
   STF_SKU_ROWS,
+  formatIsoToDisplayDate,
   type FinishedGoodsSkuKey,
   type ResolvedStfRecord,
   type StfBatchLine,
 } from "@/lib/gmp/finishedGoodsDistributionTypes"
-import { saveStfOverride, resetStfOverride } from "@/app/forms/maintenance/stf/actions"
+import {
+  saveStfOverride,
+  resetStfOverride,
+  resetStfDayOverride,
+} from "@/app/forms/maintenance/stf/actions"
 
 interface StfEditModalProps {
   record: ResolvedStfRecord | null // null = create manual STF
@@ -47,6 +52,24 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
     }
     return init
   })
+
+  // A daily form keeps following its handovers for every field left as it was opened.
+  const dayDate = record?.dayDate || null
+  const [initial] = useState(() => ({
+    transferTo: record?.transferTo || DEFAULT_DESTINATION,
+    transferTime: record?.transferTime || "",
+    transferNo: record?.handoverNumber || "",
+    senderName: record?.senderName || "Ariffin Halim",
+    recipientName: record?.recipientName || "",
+    showRecipientStamp: record ? record.showRecipientStamp : false,
+    remarks: record?.remarks || "",
+    items: JSON.stringify(
+      STF_SKU_ROWS.map((row) => ({
+        sku: row.key,
+        lines: record?.items.find((it) => it.sku === row.key)?.lines || [],
+      }))
+    ),
+  }))
 
   const [saving, setSaving] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -95,21 +118,46 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
       lines: skuLines[row.key] || [],
     }))
 
-    const res = await saveStfOverride({
-      handoverId: record?.handoverId || null,
-      overrideId: record?.overrideId || null,
-      isManual: isManualNew || record?.isManual,
-      transferNo: transferNo.trim() || undefined,
-      transferDate,
-      transferTo,
-      transferTime,
-      items,
-      senderNameOverride,
-      recipientNameOverride,
-      showSenderStamp,
-      showRecipientStamp,
-      remarks,
-    })
+    // Daily form: a field left as opened keeps what the saved override had (empty = follow handovers).
+    const saved = record?.dayOverride || null
+    const res = dayDate
+      ? await saveStfOverride({
+          dayDate,
+          transferDate: dayDate,
+          transferNo:
+            transferNo.trim() === initial.transferNo ? saved?.transferNo || undefined : transferNo.trim(),
+          transferTo: transferTo.trim() === initial.transferTo ? saved?.transferTo || "" : transferTo,
+          transferTime:
+            transferTime.trim() === initial.transferTime ? saved?.transferTime || "" : transferTime,
+          items: JSON.stringify(items) === initial.items && !saved?.hasItems ? undefined : items,
+          senderNameOverride:
+            senderNameOverride === initial.senderName ? saved?.senderName || "" : senderNameOverride,
+          recipientNameOverride:
+            recipientNameOverride === initial.recipientName
+              ? saved?.recipientName || ""
+              : recipientNameOverride,
+          showSenderStamp,
+          showRecipientStamp:
+            showRecipientStamp === initial.showRecipientStamp
+              ? saved?.showRecipientStamp ?? null
+              : showRecipientStamp,
+          remarks: remarks === initial.remarks ? saved?.remarks || "" : remarks,
+        })
+      : await saveStfOverride({
+          handoverId: record?.handoverId || null,
+          overrideId: record?.overrideId || null,
+          isManual: isManualNew || record?.isManual,
+          transferNo: transferNo.trim() || undefined,
+          transferDate,
+          transferTo,
+          transferTime,
+          items,
+          senderNameOverride,
+          recipientNameOverride,
+          showSenderStamp,
+          showRecipientStamp,
+          remarks,
+        })
 
     setSaving(false)
     if (res.success) {
@@ -120,10 +168,12 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
   }
 
   const handleReset = async () => {
-    if (!record?.handoverId) return
+    if (!dayDate && !record?.handoverId) return
     if (!confirm("Reset semua suntingan STF ini kepada data asal Handover Form?")) return
     setResetting(true)
-    const res = await resetStfOverride(record.handoverId)
+    const res = dayDate
+      ? await resetStfDayOverride(dayDate)
+      : await resetStfOverride(record?.handoverId as string)
     setResetting(false)
     if (res.success) {
       onSaved()
@@ -138,11 +188,20 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div>
             <h2 className="text-lg font-black uppercase tracking-wide">
-              {isManualNew ? "Tambah Manual STF (SGMP/22/STF)" : `Edit Stock Transfer Form — ${record.handoverNumber}`}
+              {isManualNew
+                ? "Tambah Manual STF (SGMP/22/STF)"
+                : dayDate
+                ? `Edit Stock Transfer Form — ${formatIsoToDisplayDate(dayDate)}`
+                : `Edit Stock Transfer Form — ${record.handoverNumber}`}
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
               Suntingan disimpan pada lapisan laporan GMP sahaja — data asal Handover &amp; Inventori tidak berubah.
             </p>
+            {dayDate && record && record.handoverNumbers.length > 0 && (
+              <p className="text-[11px] text-slate-400 mt-1">
+                {record.handoverNumbers.length} handover: {record.handoverNumbers.join(", ")}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -171,7 +230,9 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
                 required
                 value={transferDate}
                 onChange={(e) => setTransferDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-medium"
+                disabled={Boolean(dayDate)}
+                title={dayDate ? "STF harian ikut tarikh handover" : undefined}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-medium disabled:bg-gray-100 disabled:text-gray-500"
               />
             </div>
             <div>
@@ -344,7 +405,7 @@ export function StfEditModal({ record, onClose, onSaved }: StfEditModalProps) {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-200">
             <div>
-              {record?.handoverId && record.hasOverride && (
+              {(record?.handoverId || dayDate) && record?.hasOverride && (
                 <button
                   type="button"
                   onClick={handleReset}

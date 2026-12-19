@@ -22,11 +22,14 @@ import {
   verifyMTFRecord,
 } from "../../material-transfer/actions"
 import {
-  BOTTLE_PCS_PER_BAG,
+  BOTTLE_BAG_OPTIONS,
   BOTTLE_SIZES,
   CAP_TYPES,
   CARTON_BOX_SIZES,
   LABEL_SIZES,
+  describeBottleBagSizes,
+  getBottleEntryPcsPerBag,
+  parseNonNegativeNumber,
   type BottleSectionData,
   type CapRowData,
   type CartonBoxRowData,
@@ -520,9 +523,9 @@ export function MaintenanceMTFReportClient({ currentUserName }: { currentUserNam
                       </tr>
                       <tr>
                         <th className="border border-black px-1.5 py-0.5 text-center text-[9px] font-normal">
-                          425 ML (1 BAG = 190 PCS)
+                          425 ML (1 BAG = 162 / 181 PCS)
                           <br />
-                          800 ML (1 BAG = 112 PCS)
+                          800 ML (1 BAG = 225 PCS)
                         </th>
                         <th className="border border-black px-2 py-1 text-center w-[14%]">BAG</th>
                         <th className="border border-black px-2 py-1 text-center w-[14%]">PIECES</th>
@@ -536,7 +539,18 @@ export function MaintenanceMTFReportClient({ currentUserName }: { currentUserNam
                             ? sec.entries
                             : [{ batchNumber: "", quantityBag: "" }]
                         const totalBag = sec?.totalBag ?? 0
-                        const totalPieces = sec?.totalPieces ?? Math.round(totalBag * BOTTLE_PCS_PER_BAG[size])
+                        const totalPieces =
+                          sec?.totalPieces ??
+                          Math.round(
+                            entries.reduce(
+                              (sum, e) =>
+                                sum +
+                                parseNonNegativeNumber(e.quantityBag) *
+                                  getBottleEntryPcsPerBag(size, e, sec?.pcsPerBag),
+                              0
+                            )
+                          )
+                        const hasBagChoice = BOTTLE_BAG_OPTIONS[size].length > 1
 
                         return (
                           <Fragment key={size}>
@@ -548,6 +562,11 @@ export function MaintenanceMTFReportClient({ currentUserName }: { currentUserNam
                                     className="border border-black px-2 py-3 text-center font-semibold align-middle"
                                   >
                                     {size}
+                                    {sec && sec.entries?.length > 0 && (
+                                      <div className="text-[9px] font-normal">
+                                        (1 BAG = {describeBottleBagSizes(size, sec.entries, sec.pcsPerBag)} PCS)
+                                      </div>
+                                    )}
                                   </td>
                                 )}
                                 <td className="border border-black px-2 py-2 text-center">
@@ -555,6 +574,9 @@ export function MaintenanceMTFReportClient({ currentUserName }: { currentUserNam
                                 </td>
                                 <td className="border border-black px-2 py-2 text-center">
                                   {entry.quantityBag || ""}
+                                  {hasBagChoice && entry.quantityBag && typeof entry.pcsPerBag === "number" && entry.pcsPerBag > 0
+                                    ? ` (${entry.pcsPerBag})`
+                                    : ""}
                                 </td>
                                 {idx === 0 && (
                                   <>

@@ -313,7 +313,7 @@ const FIELD_CONFIG: Record<string, FieldConfig[]> = {
     { key: "itemName", label: "Name of Item", type: "text" },
     { key: "batchNo", label: "Batch No.", type: "text" },
     { key: "purchaseOrderNo", label: "PO No.", type: "text" },
-    { key: "invoiceNo", label: "Invoice No.", type: "text" },
+    { key: "invoiceNo", label: "DO No.", type: "text" },
     { key: "quantityReceived", label: "Qty Received", type: "text" },
     { key: "supplierName", label: "Supplier Name", type: "text" },
     { key: "preparedBy", label: "Prepared By", type: "staff" },

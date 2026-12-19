@@ -22,11 +22,12 @@ import { useMaintenanceDraft } from "../_components/useMaintenanceDraft"
 import { DraftBanner, SaveDraftButton } from "../_components/DraftControls"
 import { createMTF } from "./actions"
 import {
-  BOTTLE_PCS_PER_BAG,
+  BOTTLE_BAG_OPTIONS,
   BOTTLE_SIZES,
   CAP_TYPES,
   CARTON_BOX_SIZES,
   LABEL_SIZES,
+  getBottleEntryPcsPerBag,
   parseNonNegativeNumber,
   type BottleBatchEntry,
   type BottleSectionData,
@@ -60,11 +61,48 @@ function getNowMytDateTimeLocalString(): string {
   return `${lookup.year}-${lookup.month}-${lookup.day}T${hour}:${lookup.minute}`
 }
 
+/** New batch row: a size with one bag option gets it set, 425 ML must be picked. */
+function newBottleEntry(size: BottleSize): BottleBatchEntry {
+  const options = BOTTLE_BAG_OPTIONS[size]
+  return options.length === 1
+    ? { batchNumber: "", quantityBag: "", pcsPerBag: options[0] }
+    : { batchNumber: "", quantityBag: "" }
+}
+
 function createInitialBottleEntries(): Record<BottleSize, BottleBatchEntry[]> {
   return {
-    "425 ML": [{ batchNumber: "", quantityBag: "" }],
-    "800 ML": [{ batchNumber: "", quantityBag: "" }],
+    "425 ML": [newBottleEntry("425 ML")],
+    "800 ML": [newBottleEntry("800 ML")],
   }
+}
+
+/** Draft rows saved before bag sizes existed: keep only a valid per-row size. */
+function restoreBottleEntries(size: BottleSize, raw: unknown): BottleBatchEntry[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [newBottleEntry(size)]
+  const options = BOTTLE_BAG_OPTIONS[size]
+  return raw.map((r: Partial<BottleBatchEntry>) => {
+    const pcs = options.length === 1
+      ? options[0]
+      : typeof r?.pcsPerBag === "number" && options.includes(r.pcsPerBag)
+        ? r.pcsPerBag
+        : undefined
+    return {
+      batchNumber: typeof r?.batchNumber === "string" ? r.batchNumber : "",
+      quantityBag: typeof r?.quantityBag === "string" ? r.quantityBag : "",
+      ...(pcs ? { pcsPerBag: pcs } : {}),
+    }
+  })
+}
+
+function getBottleSectionTotals(size: BottleSize, rows: BottleBatchEntry[]) {
+  let totalBag = 0
+  let totalPieces = 0
+  for (const r of rows) {
+    const bags = parseNonNegativeNumber(r.quantityBag)
+    totalBag += bags
+    totalPieces += bags * getBottleEntryPcsPerBag(size, r)
+  }
+  return { totalBag, totalPieces: Math.round(totalPieces) }
 }
 
 function createInitialLabelRows(): LabelRowData[] {
@@ -134,14 +172,8 @@ export function MTForm() {
       if (Array.isArray(v.receivedBy)) setReceivedBy(v.receivedBy)
       if (v.bottleEntries && typeof v.bottleEntries === "object") {
         setBottleEntries({
-          "425 ML":
-            Array.isArray(v.bottleEntries["425 ML"]) && v.bottleEntries["425 ML"].length > 0
-              ? v.bottleEntries["425 ML"]
-              : [{ batchNumber: "", quantityBag: "" }],
-          "800 ML":
-            Array.isArray(v.bottleEntries["800 ML"]) && v.bottleEntries["800 ML"].length > 0
-              ? v.bottleEntries["800 ML"]
-              : [{ batchNumber: "", quantityBag: "" }],
+          "425 ML": restoreBottleEntries("425 ML", v.bottleEntries["425 ML"]),
+          "800 ML": restoreBottleEntries("800 ML", v.bottleEntries["800 ML"]),
         })
       }
       if (Array.isArray(v.labelRows) && v.labelRows.length > 0) setLabelRows(v.labelRows)
@@ -155,7 +187,7 @@ export function MTForm() {
   function addBottleBatchRow(size: BottleSize) {
     setBottleEntries((prev) => ({
       ...prev,
-      [size]: [...prev[size], { batchNumber: "", quantityBag: "" }],
+      [size]: [...prev[size], newBottleEntry(size)],
     }))
   }
 
@@ -169,11 +201,11 @@ export function MTForm() {
     })
   }
 
-  function updateBottleBatchRow(
+  function updateBottleBatchRow<K extends keyof BottleBatchEntry>(
     size: BottleSize,
     index: number,
-    field: keyof BottleBatchEntry,
-    value: string
+    field: K,
+    value: BottleBatchEntry[K]
   ) {
     setBottleEntries((prev) => ({
       ...prev,
@@ -305,19 +337,28 @@ export function MTForm() {
       return
     }
 
-    const bottlesPayload: BottleSectionData[] = BOTTLE_SIZES.map((size) => {
-      const pcsPerBag = BOTTLE_PCS_PER_BAG[size]
-      const entries = bottleEntries[size]
-      const totalBag = entries.reduce(
-        (sum, e) => sum + parseNonNegativeNumber(e.quantityBag),
-        0
+    for (const size of BOTTLE_SIZES) {
+      const missing = bottleEntries[size].find(
+        (e) => parseNonNegativeNumber(e.quantityBag) > 0 && getBottleEntryPcsPerBag(size, e) === 0
       )
+      if (missing) {
+        setError(
+          `Bottle ${size}: please choose the bag size (${BOTTLE_BAG_OPTIONS[size].join(" / ")} pcs) for batch "${missing.batchNumber.trim() || "-"}".`
+        )
+        return
+      }
+    }
+
+    const bottlesPayload: BottleSectionData[] = BOTTLE_SIZES.map((size) => {
+      const entries = bottleEntries[size]
+      const { totalBag, totalPieces } = getBottleSectionTotals(size, entries)
+      const used = new Set(entries.map((e) => getBottleEntryPcsPerBag(size, e)).filter((n) => n > 0))
       return {
         size,
-        pcsPerBag,
+        pcsPerBag: used.size === 1 ? [...used][0] : 0,
         entries,
         totalBag,
-        totalPieces: Math.round(totalBag * pcsPerBag),
+        totalPieces,
       }
     })
 
@@ -554,7 +595,7 @@ export function MTForm() {
                     2. Bottle
                   </h2>
                   <p className="text-xs text-slate-500 font-medium">
-                    425 ML (1 Bag = 190 Pcs) &bull; 800 ML (1 Bag = 112 Pcs). Total bags and pieces calculate automatically.
+                    425 ML (1 Bag = 162 / 181 Pcs) &bull; 800 ML (1 Bag = 225 Pcs). Pilih saiz bag untuk setiap batch 425 ML. Total bags and pieces calculate automatically.
                   </p>
                 </div>
               </div>
@@ -578,13 +619,13 @@ export function MTForm() {
                     </th>
                     <th
                       rowSpan={2}
-                      className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-700 border-r border-slate-200 w-52 text-center"
+                      className="px-4 py-3 font-black uppercase tracking-wider text-xs text-slate-700 border-r border-slate-200 w-64 text-center"
                     >
                       <div>Quantity (Bag)</div>
                       <div className="text-[10px] font-semibold normal-case text-slate-500 mt-0.5 leading-tight">
-                        425 ML (1 BAG = 190 PCS)
+                        425 ML (1 BAG = 162 / 181 PCS)
                         <br />
-                        800 ML (1 BAG = 112 PCS)
+                        800 ML (1 BAG = 225 PCS)
                       </div>
                     </th>
                     <th
@@ -606,12 +647,8 @@ export function MTForm() {
                 <tbody className="divide-y divide-slate-200">
                   {BOTTLE_SIZES.map((size) => {
                     const rows = bottleEntries[size]
-                    const pcsPerBag = BOTTLE_PCS_PER_BAG[size]
-                    const totalBag = rows.reduce(
-                      (sum, r) => sum + parseNonNegativeNumber(r.quantityBag),
-                      0
-                    )
-                    const totalPieces = Math.round(totalBag * pcsPerBag)
+                    const bagOptions = BOTTLE_BAG_OPTIONS[size]
+                    const { totalBag, totalPieces } = getBottleSectionTotals(size, rows)
 
                     return (
                       <Fragment key={size}>
@@ -627,7 +664,7 @@ export function MTForm() {
                               >
                                 <div className="font-black text-slate-900 text-sm">{size}</div>
                                 <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                                  1 Bag = {pcsPerBag} Pcs
+                                  1 Bag = {bagOptions.join(" / ")} Pcs
                                 </div>
                                 <button
                                   type="button"
@@ -664,17 +701,49 @@ export function MTForm() {
                             </td>
 
                             <td className="p-2.5 border-r border-slate-200">
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                value={entry.quantityBag}
-                                onChange={(e) =>
-                                  updateBottleBatchRow(size, idx, "quantityBag", e.target.value)
-                                }
-                                placeholder="0"
-                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold text-sm text-center focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none"
-                              />
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={entry.quantityBag}
+                                  onChange={(e) =>
+                                    updateBottleBatchRow(size, idx, "quantityBag", e.target.value)
+                                  }
+                                  placeholder="0"
+                                  className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold text-sm text-center focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none"
+                                />
+                                {bagOptions.length > 1 ? (
+                                  <select
+                                    value={entry.pcsPerBag ?? ""}
+                                    onChange={(e) =>
+                                      updateBottleBatchRow(
+                                        size,
+                                        idx,
+                                        "pcsPerBag",
+                                        e.target.value ? Number(e.target.value) : undefined
+                                      )
+                                    }
+                                    title="Pcs per bag"
+                                    className={`shrink-0 px-2 py-2 rounded-lg border bg-white text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none cursor-pointer ${
+                                      !entry.pcsPerBag && parseNonNegativeNumber(entry.quantityBag) > 0
+                                        ? "border-rose-400 text-rose-700"
+                                        : "border-slate-300 text-slate-700"
+                                    }`}
+                                  >
+                                    <option value="">Saiz bag</option>
+                                    {bagOptions.map((n) => (
+                                      <option key={n} value={n}>
+                                        {n} pcs
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="shrink-0 text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                                    × {bagOptions[0]}
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
                             {idx === 0 && (

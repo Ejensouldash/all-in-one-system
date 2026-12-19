@@ -2,7 +2,7 @@ import ExcelJS from "exceljs"
 import { prisma } from "@/lib/prisma"
 import {
   getResolvedDfgdrDays,
-  getResolvedStfRecords,
+  getResolvedDailyStfRecords,
 } from "@/lib/gmp/finishedGoodsDistribution"
 import {
   formatIsoToDisplayDate,
@@ -772,10 +772,10 @@ export async function buildWaterQualityROSheet(wb: ExcelJS.Workbook, filter: Gmp
 }
 
 export async function buildStfSheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
-  const records = await getResolvedStfRecords({ month: filter.month, year: filter.year })
+  const records = await getResolvedDailyStfRecords({ month: filter.month, year: filter.year })
   const filtered = records.filter((r) =>
     matchesSearch(
-      [r.handoverNumber, r.transferTo, r.senderName, r.recipientName, r.remarks],
+      [r.handoverNumber, ...r.handoverNumbers, r.transferTo, r.senderName, r.recipientName, r.remarks],
       filter.search
     )
   )
@@ -783,6 +783,8 @@ export async function buildStfSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
   const rows: (string | number)[][] = []
   let rowNo = 1
   for (const r of filtered) {
+    // Daily form: list the day's handovers so each line traces back to its source.
+    const ref = r.dayDate && r.handoverNumbers.length > 0 ? r.handoverNumbers.join(", ") : r.handoverNumber
     for (const skuRow of r.items) {
       if (skuRow.lines.length === 0) continue
       for (const line of skuRow.lines) {
@@ -790,7 +792,7 @@ export async function buildStfSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
           rowNo++,
           formatIsoToDisplayDate(r.transferDate),
           r.transferTime || "-",
-          r.handoverNumber,
+          ref,
           r.transferTo,
           skuRow.description,
           line.batchNumber || "-",

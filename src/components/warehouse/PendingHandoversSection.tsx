@@ -11,6 +11,7 @@ import {
   Search,
   Package,
 } from "lucide-react"
+import { getPaginationItems } from "@/components/ui/TablePagination"
 
 export type HandoverRecord = {
   id: string
@@ -154,7 +155,7 @@ export function PendingHandoversSection({ handovers }: PendingHandoversSectionPr
 
           {totalPages > 1 && (
             <div className="flex flex-col items-center justify-between gap-3 pt-2 sm:flex-row">
-              <p className="text-xs font-medium text-slate-500">
+              <p className="whitespace-nowrap text-xs font-medium text-slate-500">
                 Showing <span className="font-bold text-slate-900">{(safeCurrentPage - 1) * itemsPerPage + 1}</span> to{" "}
                 <span className="font-bold text-slate-900">
                   {Math.min(safeCurrentPage * itemsPerPage, filtered.length)}
@@ -162,7 +163,10 @@ export function PendingHandoversSection({ handovers }: PendingHandoversSectionPr
                 of <span className="font-bold text-slate-900">{filtered.length}</span> handovers
               </p>
 
-              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+              <nav
+                aria-label="Handover pages"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs"
+              >
                 <button
                   type="button"
                   onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
@@ -173,20 +177,38 @@ export function PendingHandoversSection({ handovers }: PendingHandoversSectionPr
                   <ChevronLeft className="h-4 w-4" />
                 </button>
 
-                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(pageNumber => (
-                  <button
-                    key={pageNumber}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNumber)}
-                    className={`inline-flex h-7 min-w-7 items-center justify-center rounded-lg px-2 text-xs font-bold transition ${
-                      pageNumber === safeCurrentPage
-                        ? "bg-amber-500 text-slate-950"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    {pageNumber}
-                  </button>
-                ))}
+                {/* Mobile: current / total only */}
+                <span className="px-2 text-xs font-bold tabular-nums text-slate-700 sm:hidden">
+                  {safeCurrentPage} / {totalPages}
+                </span>
+
+                {/* Desktop: first, last and the pages around the current one */}
+                <div className="hidden items-center gap-1 sm:inline-flex">
+                  {getPaginationItems(safeCurrentPage, totalPages).map((item, idx) =>
+                    item === "..." ? (
+                      <span
+                        key={`gap-${idx}`}
+                        className="inline-flex h-7 min-w-7 select-none items-center justify-center text-xs font-bold text-slate-400"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setCurrentPage(Number(item))}
+                        aria-current={item === safeCurrentPage ? "page" : undefined}
+                        className={`inline-flex h-7 min-w-7 items-center justify-center rounded-lg px-2 text-xs font-bold tabular-nums transition ${
+                          item === safeCurrentPage
+                            ? "bg-amber-500 text-slate-950"
+                            : "text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+                </div>
 
                 <button
                   type="button"
@@ -197,7 +219,7 @@ export function PendingHandoversSection({ handovers }: PendingHandoversSectionPr
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
-              </div>
+              </nav>
             </div>
           )}
         </>

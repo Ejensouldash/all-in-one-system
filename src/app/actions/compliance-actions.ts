@@ -13,7 +13,7 @@ import { MonthDataPayload } from "@/lib/compliance/types"
 import { GMP_FORM_REGISTRY } from "@/lib/compliance/gmp-registry"
 import {
   getResolvedDfgdrDays,
-  getResolvedStfRecords,
+  getResolvedDailyStfRecords,
 } from "@/lib/gmp/finishedGoodsDistribution"
 
 const MONTH_NAMES = [
@@ -154,7 +154,7 @@ export async function getComplianceMonthData(
       prisma.productionUVMachineChecklist.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),
       prisma.productionWaterQualityRO.findMany({ where: { dateTime: dateQuery }, orderBy: { dateTime: "asc" } }),
       prisma.palletTransfer.findMany({ where: { occurredAt: dateQuery }, orderBy: { occurredAt: "asc" } }),
-      getResolvedStfRecords({ month, year }),
+      getResolvedDailyStfRecords({ month, year }),
       getResolvedDfgdrDays({ month, year }),
       prisma.maintenanceRMIRW.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),
       prisma.productionChemicalControlList.findMany({ where: { date: dateQuery }, orderBy: { date: "asc" } }),

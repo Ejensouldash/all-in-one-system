@@ -4,7 +4,7 @@ import React, { useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Pencil, Plus, Printer, RefreshCw } from "lucide-react"
 import {
-  formatIsoToDisplayDate,
+  formatStfOptionLabel,
   type ResolvedStfRecord,
 } from "@/lib/gmp/finishedGoodsDistributionTypes"
 import { getStfRecordsAction } from "@/app/forms/maintenance/stf/actions"
@@ -35,7 +35,7 @@ export function MaintenanceSTFReportClient({
   const [records, setRecords] = useState<ResolvedStfRecord[]>(initialRecords)
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (initialHandoverId) {
-      const matched = initialRecords.find((r) => r.handoverId === initialHandoverId)
+      const matched = initialRecords.find((r) => r.handoverIds.includes(initialHandoverId))
       if (matched) return matched.id
     }
     return initialRecords[0]?.id || "ALL"
@@ -106,7 +106,7 @@ export function MaintenanceSTFReportClient({
                 SGMP/22/STF — Stock Transfer Form Report
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Auto-jana daripada Production Handover &middot; Lengkap dengan Cop Digital Syarikat &amp; Tandatangan Sender/Recipient
+                Auto-jana daripada Production Handover &middot; 1 form sehari (semua handover tarikh sama) &middot; Cop Digital Syarikat &amp; Tandatangan Sender/Recipient
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -182,7 +182,7 @@ export function MaintenanceSTFReportClient({
               </option>
               {records.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {formatIsoToDisplayDate(r.transferDate)} — {r.handoverNumber} ({r.totalBoxes} BOX &middot; {r.status})
+                  {formatStfOptionLabel(r)}
                 </option>
               ))}
             </select>
@@ -219,7 +219,7 @@ export function MaintenanceSTFReportClient({
               {selectedId === "ALL" && (
                 <div className="max-w-[794px] mx-auto mb-2 flex items-center justify-between text-xs text-slate-600 print:hidden">
                   <span className="font-bold">
-                    #{index + 1} &middot; {rec.handoverNumber} ({formatIsoToDisplayDate(rec.transferDate)})
+                    #{index + 1} &middot; {formatStfOptionLabel(rec)}
                   </span>
                   <button
                     type="button"

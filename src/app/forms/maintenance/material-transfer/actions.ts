@@ -12,8 +12,10 @@ import {
 } from "@/lib/access"
 import { isAllowedGmpStaffNameFromDb } from "@/lib/gmpStaffServer"
 import {
+  BOTTLE_BAG_OPTIONS,
   BOTTLE_PCS_PER_BAG,
   BOTTLE_SIZES,
+  isValidBottleBagSize,
   parseNonNegativeNumber,
   type BottleSectionData,
   type CapRowData,
@@ -108,34 +110,62 @@ export async function createMTF(data: MtfSubmissionInput) {
       }
     }
 
-    // Sanitize and recompute bottle totals authoritatively
-    const sanitizedBottles: BottleSectionData[] = BOTTLE_SIZES.map((size) => {
+    // Sanitize and recompute bottle totals authoritatively (pcs per bag is per batch row)
+    const sanitizedBottles: BottleSectionData[] = []
+    for (const size of BOTTLE_SIZES) {
       const incoming = Array.isArray(data.bottles)
         ? data.bottles.find((b) => b.size === size)
         : undefined
-      const pcsPerBag = BOTTLE_PCS_PER_BAG[size]
       const rawEntries = Array.isArray(incoming?.entries) ? incoming.entries : []
       const entries = rawEntries
-        .map((e) => ({
-          batchNumber: (e.batchNumber || "").trim(),
-          quantityBag: (e.quantityBag || "").trim(),
-        }))
+        .map((e) => {
+          const options = BOTTLE_BAG_OPTIONS[size]
+          const pcsPerBag =
+            options.length === 1
+              ? options[0]
+              : isValidBottleBagSize(size, e.pcsPerBag)
+                ? e.pcsPerBag
+                : 0
+          return {
+            batchNumber: (e.batchNumber || "").trim(),
+            quantityBag: (e.quantityBag || "").trim(),
+            pcsPerBag,
+          }
+        })
         .filter((e) => e.batchNumber !== "" || e.quantityBag !== "")
+
+      const missingBagSize = entries.find(
+        (e) => e.pcsPerBag === 0 && parseNonNegativeNumber(e.quantityBag) > 0
+      )
+      if (missingBagSize) {
+        return {
+          success: false,
+          error: `Bottle ${size}: please choose the bag size (${BOTTLE_BAG_OPTIONS[size].join(" / ")} pcs) for batch "${missingBagSize.batchNumber || "-"}".`,
+        }
+      }
 
       const totalBag = entries.reduce(
         (sum, e) => sum + parseNonNegativeNumber(e.quantityBag),
         0
       )
-      const totalPieces = Math.round(totalBag * pcsPerBag)
+      const totalPieces = Math.round(
+        entries.reduce(
+          (sum, e) => sum + parseNonNegativeNumber(e.quantityBag) * e.pcsPerBag,
+          0
+        )
+      )
+      const usedSizes = new Set(entries.map((e) => e.pcsPerBag).filter((n) => n > 0))
+      const pcsPerBag =
+        usedSizes.size === 1 ? [...usedSizes][0] : usedSizes.size === 0 ? BOTTLE_PCS_PER_BAG[size] : 0
 
-      return {
+      sanitizedBottles.push({
         size,
         pcsPerBag,
         entries,
         totalBag,
         totalPieces,
-      }
-    })
+      })
+    }
 
     const sanitizedLabels: LabelRowData[] = (Array.isArray(data.labels) ? data.labels : [])
       .map((row) => ({

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, FileText } from "lucide-react"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
-import { getResolvedStfRecords } from "@/lib/gmp/finishedGoodsDistribution"
+import { getResolvedDailyStfRecords } from "@/lib/gmp/finishedGoodsDistribution"
 import { STFFormClient } from "./STFFormClient"
 
 export const metadata = {
@@ -30,7 +30,7 @@ export default async function STFChecklistPage() {
   const now = new Date()
   const month = now.getMonth() + 1
   const year = now.getFullYear()
-  const initialRecords = await getResolvedStfRecords({ month, year })
+  const initialRecords = await getResolvedDailyStfRecords({ month, year })
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4 sm:px-6 lg:px-8">

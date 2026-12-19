@@ -63,7 +63,7 @@ export function STFFormClient({
               Stock Transfer Form (STF)
             </h1>
             <p className="text-sm text-emerald-100/80 mt-1 max-w-2xl">
-              Setiap Handover Form di Production akan dijana secara automatik sebagai Stock Transfer Form lengkap dengan cop digital syarikat serta tandatangan Sender &amp; Warehouse Recipient.
+              Semua Handover Form pada tarikh yang sama dijana secara automatik sebagai 1 Stock Transfer Form sehari, lengkap dengan cop digital syarikat serta tandatangan Sender &amp; Warehouse Recipient.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -137,6 +137,13 @@ export function STFFormClient({
               {records.map((rec) => {
                 const isSelected = selectedRecord?.id === rec.id
                 const isReceived = rec.showRecipientStamp
+                const title = rec.dayDate
+                  ? `STF ${formatIsoToDisplayDate(rec.transferDate)}`
+                  : rec.handoverNumber
+                const statusLabel =
+                  rec.status === "PARTIAL"
+                    ? `PARTIAL ${rec.receivedCount}/${rec.handoverIds.length}`
+                    : rec.status
                 return (
                   <button
                     key={rec.id}
@@ -149,7 +156,7 @@ export function STFFormClient({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-black text-sm">{rec.handoverNumber}</span>
+                      <span className="font-black text-sm">{title}</span>
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
                           rec.isManual
@@ -164,7 +171,7 @@ export function STFFormClient({
                         ) : (
                           <Clock className="w-3 h-3" />
                         )}
-                        {rec.status}
+                        {statusLabel}
                       </span>
                     </div>
                     <div
@@ -172,7 +179,10 @@ export function STFFormClient({
                         isSelected ? "text-slate-300" : "text-slate-500"
                       }`}
                     >
-                      {formatIsoToDisplayDate(rec.transferDate)} &middot; {rec.transferTime || "-"} &middot; Ke {rec.transferTo}
+                      {rec.dayDate
+                        ? `${rec.handoverIds.length} handover`
+                        : formatIsoToDisplayDate(rec.transferDate)}{" "}
+                      &middot; {rec.transferTime || "-"} &middot; Ke {rec.transferTo}
                     </div>
                     <div
                       className={`mt-2 flex items-center justify-between text-xs ${
@@ -201,7 +211,10 @@ export function STFFormClient({
               <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
                   <FileCheck2 className="w-4 h-4 text-emerald-600" />
-                  Pratonton Rasmi — {selectedRecord.handoverNumber}
+                  Pratonton Rasmi —{" "}
+                  {selectedRecord.dayDate
+                    ? `STF ${formatIsoToDisplayDate(selectedRecord.transferDate)}`
+                    : selectedRecord.handoverNumber}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -213,8 +226,8 @@ export function STFFormClient({
                   </button>
                   <Link
                     href={
-                      selectedRecord.handoverId
-                        ? `/forms/maintenance/reports/stf?handoverId=${selectedRecord.handoverId}`
+                      selectedRecord.handoverIds[0]
+                        ? `/forms/maintenance/reports/stf?handoverId=${selectedRecord.handoverIds[0]}`
                         : `/forms/maintenance/reports/stf?month=${month}&year=${year}`
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black uppercase bg-slate-900 text-white rounded-xl hover:bg-slate-800"

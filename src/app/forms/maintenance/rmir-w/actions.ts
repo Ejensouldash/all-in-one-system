@@ -10,7 +10,13 @@ import {
   requireGmpReadAccess,
   validateGmpStaffSubmission,
 } from "@/lib/access"
-import type { LabelsStatus, PackagingCleanliness } from "./types"
+import { Prisma } from "@prisma/client"
+import {
+  sanitizeRmirwLines,
+  type LabelsStatus,
+  type PackagingCleanliness,
+  type RmirwReceivedLine,
+} from "./types"
 
 function parseMytDateInput(dateStr?: string | null): Date {
   if (!dateStr || !dateStr.trim()) return new Date()
@@ -32,6 +38,7 @@ export async function createRMIRW(data: {
   invoiceNo?: string
   dateReceived: string
   quantityReceived: string
+  receivedLines?: RmirwReceivedLine[]
   labelsOnPackaging: LabelsStatus
   quantityBalance?: string
   packagingCleanliness: PackagingCleanliness
@@ -75,6 +82,12 @@ export async function createRMIRW(data: {
       return { success: false, error: "Supplier's Name is required." }
     }
 
+    // Bag/box sizes are checked against the presets; pieces are always worked out from them.
+    const receivedLines = sanitizeRmirwLines(data.receivedLines)
+    if (receivedLines.some((l) => l.pcsPerUnit === 0)) {
+      return { success: false, error: "Please choose the bag size (162 or 181 pcs) for every Bottle 425 ML row." }
+    }
+
     const record = await prisma.maintenanceRMIRW.create({
       data: {
         date: parseMytDateInput(data.date),
@@ -84,6 +97,10 @@ export async function createRMIRW(data: {
         invoiceNo: data.invoiceNo?.trim() || null,
         dateReceived: parseMytDateInput(data.dateReceived),
         quantityReceived: data.quantityReceived.trim(),
+        receivedLines:
+          receivedLines.length > 0
+            ? (receivedLines as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
         labelsOnPackaging: data.labelsOnPackaging,
         quantityBalance: data.quantityBalance?.trim() || null,
         packagingCleanliness: data.packagingCleanliness,

@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation"
 import { getAccessInfo, hasAnyModule } from "@/lib/access"
-import { getResolvedStfRecords } from "@/lib/gmp/finishedGoodsDistribution"
+import {
+  getResolvedDailyStfRecords,
+  getResolvedStfRecords,
+} from "@/lib/gmp/finishedGoodsDistribution"
 import { MaintenanceSTFReportClient } from "./MaintenanceSTFReportClient"
 
 export const metadata = {
@@ -44,17 +47,17 @@ export default async function MaintenanceSTFReportPage({ searchParams }: Props) 
   if (!Number.isFinite(month) || month < 1 || month > 12) month = now.getMonth() + 1
   if (!Number.isFinite(year) || year < 2020 || year > 2100) year = now.getFullYear()
 
-  let initialRecords = await getResolvedStfRecords(
-    handoverId ? { handoverId } : { month, year }
-  )
-
-  // If opened via handoverId, derive its month/year and also load sibling month records for easy switching
-  if (handoverId && initialRecords[0]) {
-    const [yStr, mStr] = initialRecords[0].transferDate.split("-")
-    year = Number(yStr) || year
-    month = Number(mStr) || month
-    initialRecords = await getResolvedStfRecords({ month, year })
+  // Opened from a handover: show the month of its transfer date, with that day's form selected.
+  if (handoverId) {
+    const [single] = await getResolvedStfRecords({ handoverId })
+    if (single) {
+      const [yStr, mStr] = single.transferDate.split("-")
+      year = Number(yStr) || year
+      month = Number(mStr) || month
+    }
   }
+
+  const initialRecords = await getResolvedDailyStfRecords({ month, year })
 
   return (
     <MaintenanceSTFReportClient

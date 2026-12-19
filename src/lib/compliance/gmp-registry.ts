@@ -503,7 +503,7 @@ export const GMP_FORM_REGISTRY: GMPScheduleRule[] = [
     frequency: "EVENT_BASED",
     requiresVerification: true,
     route: "/forms/maintenance/rmir-w",
-    description: "Incoming raw material warehouse inspection: batch, PO/invoice, packaging condition, COA/MSDS, supplier & storage.",
+    description: "Incoming raw material warehouse inspection: batch, PO/DO no., bottle/cap quantity breakdown, packaging condition, COA/MSDS, supplier & storage.",
     notes: "Event-based incoming raw material inspection. Prepared by Warehouse staff and checked by Supervisor.",
   },
   {

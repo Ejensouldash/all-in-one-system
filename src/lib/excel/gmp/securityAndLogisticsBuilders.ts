@@ -16,6 +16,7 @@ import {
 } from "./gmpExcelBase"
 import { findSku, sectionRank, skuRank } from "@/lib/warehouse/rawMaterialSkus"
 import { LEDGER_PREPARED_BY } from "@/lib/warehouse/drmLedgerImport"
+import { groupRmirwLines, sanitizeRmirwLines } from "@/app/forms/maintenance/rmir-w/types"
 
 export async function buildIVVISheet(wb: ExcelJS.Workbook, filter: GmpExportFilter): Promise<GmpSheetBuildResult> {
   const range = buildMonthDateRange(filter.month, filter.year)
@@ -220,6 +221,20 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
     return parts.join(", ") || "-"
   }
 
+  // "B4/162/ 045126-01 40 bag, 035126-02 111 bag = 24,462 pcs | B8/ ..." from the breakdown table.
+  const formatBreakdown = (raw: unknown) => {
+    const groups = groupRmirwLines(sanitizeRmirwLines(raw))
+    if (groups.length === 0) return "-"
+    return groups
+      .map(
+        (g) =>
+          `${g.prefix} ${g.lines
+            .map((l) => `${l.batchNo || "-"} ${l.qty} ${g.unit.toLowerCase()}`)
+            .join(", ")} = ${g.totalPcs.toLocaleString("en-US")} pcs`
+      )
+      .join(" | ")
+  }
+
   const rows = filtered.map((r, i) => [
     i + 1,
     fmtDate(r.date),
@@ -229,6 +244,7 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
     r.invoiceNo || "-",
     fmtDate(r.dateReceived),
     r.quantityReceived,
+    formatBreakdown(r.receivedLines),
     r.quantityBalance || "-",
     r.labelsOnPackaging === "PRESENT" ? "Present" : "Not Present",
     r.packagingCleanliness === "CLEAN" ? "Clean" : "Not Clean",
@@ -246,8 +262,8 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
   const sheetName = sanitizeSheetName("SGMP-15 RMIR(W)", wb)
   const ws = wb.addWorksheet(sheetName)
   const headers = [
-    "No", "Date", "Name of Item", "Batch No.", "PO No.", "Invoice No.",
-    "Date Received", "Qty Received", "Qty Balance", "Labels",
+    "No", "Date", "Name of Item", "Batch No.", "PO No.", "DO No.",
+    "Date Received", "Qty Received", "Qty Breakdown", "Qty Balance", "Labels",
     "Cleanliness", "Packaging Condition", "Transporter", "COA", "MSDS",
     "Supplier Name", "To Be Stored At", "Type of Packing", "Prepared By", "Checked By",
   ]
@@ -258,8 +274,8 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
       title: "RAW MATERIAL INSPECTION REPORT (WAREHOUSE)",
       recNo: "SGMP/15/RMIR (W)",
       issueNo: "1/10/2022",
-      revNo: "1",
-      effectiveDate: "1/4/2023",
+      revNo: "2",
+      effectiveDate: "1/12/2026",
       periodText: periodLabel(filter.month, filter.year),
       extraMeta: `TOTAL RECORDS: ${rows.length}`,
     },
@@ -268,11 +284,11 @@ export async function buildRMIRWSheet(wb: ExcelJS.Workbook, filter: GmpExportFil
   const dataStart = addTableHeaders(ws, tableStart, headers)
   addTableRows(ws, dataStart, headers.length, rows, [
     "center", "center", "left", "center", "center", "center",
-    "center", "center", "center", "center",
+    "center", "center", "left", "center", "center",
     "center", "left", "left", "center", "center",
     "left", "left", "left", "left", "left",
   ])
-  finalizeGmpSheet(ws, [6, 12, 22, 16, 15, 15, 13, 14, 13, 12, 12, 24, 18, 8, 8, 22, 18, 16, 16, 16], dataStart - 1, true)
+  finalizeGmpSheet(ws, [6, 12, 22, 16, 15, 15, 13, 14, 36, 13, 12, 12, 24, 18, 8, 8, 22, 18, 16, 16, 16], dataStart - 1, true)
   return { sheetName, recordCount: rows.length }
 }
 
@@ -409,7 +425,7 @@ export async function buildMTFSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
 
   type BottleSec = {
     size?: string
-    entries?: Array<{ batchNumber?: string; quantityBag?: string }>
+    entries?: Array<{ batchNumber?: string; quantityBag?: string; pcsPerBag?: number }>
     totalBag?: number
     totalPieces?: number
   }
@@ -427,7 +443,10 @@ export async function buildMTFSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
     const sec = bottles.find((b) => b.size === size)
     if (!sec || (!sec.totalBag && (!sec.entries || sec.entries.length === 0))) return "-"
     const batches = (sec.entries || [])
-      .map((e) => `${e.batchNumber || "-"} (${e.quantityBag || "0"} bag)`)
+      .map((e) => {
+        const bagSize = typeof e.pcsPerBag === "number" && e.pcsPerBag > 0 ? ` x ${e.pcsPerBag}` : ""
+        return `${e.batchNumber || "-"} (${e.quantityBag || "0"} bag${bagSize})`
+      })
       .join("; ")
     return `${batches ? `${batches} | ` : ""}Total: ${sec.totalBag ?? 0} bag (${sec.totalPieces ?? 0} pcs)`
   }
@@ -492,8 +511,8 @@ export async function buildMTFSheet(wb: ExcelJS.Workbook, filter: GmpExportFilte
     "Transfer In Location",
     "Prepared By",
     "Received By",
-    "Bottle 425 ML (1 Bag=190 Pcs)",
-    "Bottle 800 ML (1 Bag=112 Pcs)",
+    "Bottle 425 ML (1 Bag=162/181 Pcs)",
+    "Bottle 800 ML (1 Bag=225 Pcs)",
     "Label 425 ML",
     "Label 800 ML",
     "Carton Box",
